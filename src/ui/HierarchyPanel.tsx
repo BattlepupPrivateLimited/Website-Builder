@@ -18,6 +18,19 @@ interface HierarchyPanelProps {
 }
 
 /**
+ * All rendered child lists of a node: regular children plus component-slot
+ * children (SPEC-0002: slot-supplied nodes are real, editable page nodes
+ * shown under their instance).
+ */
+export function hierarchyChildren(node: SceneNode): SceneNode[] {
+  const children = [...node.children];
+  if (node.component?.slots) {
+    for (const slotChildren of Object.values(node.component.slots)) children.push(...slotChildren);
+  }
+  return children;
+}
+
+/**
  * Ids the hierarchy currently shows, in display order: collapsed subtrees
  * hidden normally; while searching, matches plus their ancestors AND
  * descendants (standard tree-filter semantics).
@@ -28,7 +41,7 @@ export function visibleHierarchyIds(root: SceneNode, query: string): string[] {
   if (!needle) {
     const walk = (node: SceneNode): void => {
       ids.push(node.id);
-      if (!node.editor?.collapsed) node.children.forEach(walk);
+      if (!node.editor?.collapsed) hierarchyChildren(node).forEach(walk);
     };
     walk(root);
     return ids;
@@ -39,21 +52,21 @@ export function visibleHierarchyIds(root: SceneNode, query: string): string[] {
   const visible = new Set<string>();
   const addSubtree = (node: SceneNode): void => {
     visible.add(node.id);
-    node.children.forEach(addSubtree);
+    hierarchyChildren(node).forEach(addSubtree);
   };
   const walk = (node: SceneNode): boolean => {
     if (matches(node)) {
       addSubtree(node);
       return true;
     }
-    const childVisible = node.children.map(walk).some(Boolean);
+    const childVisible = hierarchyChildren(node).map(walk).some(Boolean);
     if (childVisible) visible.add(node.id);
     return childVisible;
   };
   walk(root);
   const collect = (node: SceneNode): void => {
     if (visible.has(node.id)) ids.push(node.id);
-    node.children.forEach(collect);
+    hierarchyChildren(node).forEach(collect);
   };
   collect(root);
   return ids;
@@ -71,8 +84,9 @@ interface TreeRowProps {
 
 function TreeRow({ node, depth, selectedIds, searching, isVisible, onSelect, onToggleCollapsed }: TreeRowProps) {
   const def = resolveNodeDef(node.type);
-  const visibleChildren = searching ? node.children.filter(isVisible) : node.children;
-  const hasChildren = node.children.length > 0;
+  const allChildren = hierarchyChildren(node);
+  const visibleChildren = searching ? allChildren.filter(isVisible) : allChildren;
+  const hasChildren = allChildren.length > 0;
   const collapsed = !searching && Boolean(node.editor?.collapsed);
   const isSelected = selectedIds.includes(node.id);
 
@@ -86,15 +100,17 @@ function TreeRow({ node, depth, selectedIds, searching, isVisible, onSelect, onT
   };
 
   return (
-    <li>
+    <li
+      role="treeitem"
+      aria-selected={isSelected}
+      aria-expanded={hasChildren ? !collapsed : undefined}
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+    >
       <div
         className={`tree-row${isSelected ? ' is-selected' : ''}`}
         style={{ paddingLeft: 8 + depth * 14 }}
-        role="treeitem"
-        aria-selected={isSelected}
-        tabIndex={0}
         onClick={handleClick}
-        onKeyDown={handleKeyDown}
       >
         <button
           type="button"
@@ -113,7 +129,7 @@ function TreeRow({ node, depth, selectedIds, searching, isVisible, onSelect, onT
         <span className="tree-type">{def.label}</span>
       </div>
       {hasChildren && !collapsed && (
-        <ul className="tree-children">
+        <ul className="tree-children" role="group">
           {visibleChildren.map((child) => (
             <TreeRow
               key={child.id}

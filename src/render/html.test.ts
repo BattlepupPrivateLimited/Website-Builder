@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createComponentDef, createInstance } from '../core/components';
 import { createNode } from '../core/document';
+import { tokenRef } from '../core/tokens';
 import type { SceneNode } from '../core/types';
 import { registerBuiltinNodes } from '../elements';
 import { exportDocumentToHtml, renderNodeToHtml } from './html';
@@ -103,5 +105,42 @@ describe('static HTML export of library elements', () => {
     const html = exportDocumentToHtml(document);
     expect(html).toContain('<header');
     expect(html).toContain('</header>');
+  });
+
+  it('expands component instances and inlines token CSS (SPEC-0002 minimal export)', () => {
+    const cardRoot: SceneNode = {
+      ...createNode('section'),
+      props: { ...createNode('section').props, 'background-color': tokenRef('color/primary') },
+      children: [{ ...createNode('heading'), props: { ...createNode('heading').props, text: 'Card title' } }],
+    };
+    const def = createComponentDef({ id: 'card', name: 'Card', root: cardRoot, exposedProps: ['background-color'] });
+    const instance = createInstance(def, { overrides: { 'background-color': '#123456' } });
+    const document = {
+      version: 1 as const,
+      name: 'Site',
+      updatedAt: new Date().toISOString(),
+      root: { ...createNode('page'), children: [instance] },
+    };
+    const html = exportDocumentToHtml(document, {
+      components: [def],
+      tokens: [{ id: 'color', name: 'Color', tokens: [{ id: 'color/primary', name: 'Primary', value: '#7b6cf6' }] }],
+    });
+    // Instance expanded to the definition root with its override applied.
+    expect(html).toContain('<section');
+    expect(html).toContain('Card title');
+    expect(html).toContain('background-color: #123456');
+    // Token definitions inlined so var(--…) references resolve.
+    expect(html).toContain('--color-primary: #7b6cf6;');
+  });
+
+  it('keeps legacy export unchanged when no project options are passed', () => {
+    const document = {
+      version: 1 as const,
+      name: 'Site',
+      updatedAt: new Date().toISOString(),
+      root: createNode('page'),
+    };
+    const html = exportDocumentToHtml(document);
+    expect(html).not.toContain('<style>');
   });
 });

@@ -6,7 +6,7 @@ import {
 } from '../core/breakpoints';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
-import { PropertyUsage, type Breakpoint, type PropertyDef, type SceneNode } from '../core/types';
+import { PropertyUsage, type Breakpoint, type PropertyDef, type SceneNode, type TokenGroup } from '../core/types';
 import { InspectorField } from './InspectorField';
 
 interface InspectorProps {
@@ -22,6 +22,8 @@ interface InspectorProps {
   onClearOverride: (breakpointId: string, property: string) => void;
   onRename: (name: string) => void;
   onDelete: () => void;
+  /** Project token groups for Raw/Token pickers (SPEC-0002). */
+  tokenGroups?: readonly TokenGroup[];
 }
 
 const GROUP_ORDER = [
@@ -74,6 +76,7 @@ export function Inspector({
   onClearOverride,
   onRename,
   onDelete,
+  tokenGroups,
 }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const [overridesOnly, setOverridesOnly] = useState(false);
@@ -228,6 +231,7 @@ export function Inspector({
                 value={effectiveProps[property.name]}
                 badgeText={badge?.text}
                 badgeTone={badge?.tone}
+                tokenGroups={tokenGroups}
                 onReset={
                   overriddenHere && active
                     ? () => onClearOverride(active.id, property.name)

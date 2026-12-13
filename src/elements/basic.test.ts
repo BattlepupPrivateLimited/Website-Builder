@@ -10,7 +10,7 @@ registerBuiltinNodes();
 describe('built-in element library', () => {
   it('registers unique types with labels, categories and tags', () => {
     const defs = allNodeDefs();
-    expect(defs.length).toBe(39);
+    expect(defs.length).toBe(41); // 39 elements + component-slot + component (SPEC-0002)
     expect(new Set(defs.map((def) => def.type)).size).toBe(defs.length);
     for (const def of defs) {
       expect(def.label, def.type).not.toBe('');
@@ -26,6 +26,9 @@ describe('built-in element library', () => {
       for (const property of def.properties) {
         // custom-css is consumed directly by resolveStyle, so it maps to none of these.
         if (property.name === CUSTOM_CSS_PROPERTY) continue;
+        // The component-slot `slot` prop is consumed by component expansion
+        // (slotNameOf), not by style/attribute resolution.
+        if (def.type === 'component-slot' && property.name === 'slot') continue;
         expect(
           property.css ?? property.attr ?? (property.content ? property.name : undefined),
           `${def.type}.${property.name} must map to css, attr or content`,

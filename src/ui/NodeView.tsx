@@ -14,6 +14,14 @@ interface NodeViewProps {
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   /** Breakpoint-effective props per node id; nodes absent from the map use base props. */
   effectivePropsById?: Map<string, Record<string, PropertyValue>>;
+  /**
+   * Map a rendered (possibly expanded-instance) node id to the real node id
+   * selection should target (SPEC-0002 Q10: expanded content selects its
+   * instance). Identity when omitted.
+   */
+  resolveSelectId?: (id: string) => string;
+  /** Transient style overrides keyed by rendered node id (resize-drag preview). */
+  styleOverrides?: Map<string, Record<string, string>>;
 }
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -32,10 +40,14 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides }: NodeViewProps) {
   const def = resolveNodeDef(node.type);
   const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
-  const style = toReactStyle(resolveStyle(def, node, effectiveProps));
+  const selectId = resolveSelectId ? resolveSelectId(node.id) : node.id;
+  const style = toReactStyle({
+    ...resolveStyle(def, node, effectiveProps),
+    ...(styleOverrides?.get(node.id) ?? {}),
+  });
   const attributes = resolveAttributes(def, node, effectiveProps);
   const content = resolveContent(def, node, effectiveProps);
 
@@ -56,12 +68,15 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: No
     style,
     'data-node-id': node.id,
     'data-node-type': node.type,
-    className: selectedIds.includes(node.id) ? 'scene-node is-selected' : 'scene-node',
+    className:
+      selectedIds.includes(node.id) || selectedIds.includes(selectId)
+        ? 'scene-node is-selected'
+        : 'scene-node',
     onClick: (event: MouseEvent) => {
       // Buttons keep their authored type for export, but never submit from the canvas.
       if (def.tag === 'button') event.preventDefault();
       event.stopPropagation();
-      onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+      onSelect(selectId, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     },
   };
 
@@ -70,7 +85,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: No
     props.onClick = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+      onSelect(selectId, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     };
   }
 
@@ -93,7 +108,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: No
     props.onChange = (event: ChangeEvent<HTMLSelectElement>) => {
       event.preventDefault();
       event.stopPropagation();
-      onSelect(node.id, { toggle: false, range: false });
+      onSelect(selectId, { toggle: false, range: false });
     };
   }
 
@@ -106,6 +121,8 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: No
         selectedIds={selectedIds}
         onSelect={onSelect}
         effectivePropsById={effectivePropsById}
+        resolveSelectId={resolveSelectId}
+        styleOverrides={styleOverrides}
       />
     )),
   ];
