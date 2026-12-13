@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SceneNode } from '../core/types';
+import { registerBuiltinNodes } from '../elements';
+import { NodeView } from './NodeView';
+
+registerBuiltinNodes();
+
+function node(type: string, props: SceneNode['props'], children: SceneNode[] = []): SceneNode {
+  return { id: `id-${type}-${children.length}`, type, name: type, props, children };
+}
+
+describe('NodeView form and media rendering', () => {
+  afterEach(() => cleanup());
+
+  it('maps label for to htmlFor', () => {
+    const { container } = render(
+      <NodeView node={node('label', { text: 'Email', for: 'email-field' })} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    const label = container.querySelector('label');
+    expect(label?.htmlFor).toBe('email-field');
+    expect(label?.textContent).toBe('Email');
+  });
+
+  it('renders a required email input read-only, and checked checkboxes checked', () => {
+    const { container } = render(
+      <NodeView
+        node={node('input', { type: 'email', id: 'email-field', name: 'email', required: true, disabled: false })}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+      />,
+    );
+    const input = container.querySelector('input');
+    expect(input?.required).toBe(true);
+    expect(input?.disabled).toBe(false);
+    expect(input?.readOnly).toBe(true);
+    expect(input?.getAttribute('type')).toBe('email');
+    expect(input?.id).toBe('email-field');
+
+    const { container: checkboxBox } = render(
+      <NodeView node={node('input', { type: 'checkbox', checked: true })} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    expect((checkboxBox.querySelector('input') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('renders textarea text via value', () => {
+    const { container } = render(
+      <NodeView node={node('textarea', { name: 'bio', text: 'Hello there', rows: 3 })} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    const textarea = container.querySelector('textarea');
+    expect(textarea?.value).toBe('Hello there');
+    expect(textarea?.rows).toBe(3);
+  });
+
+  it('derives the select value from the selected option, not a selected attribute', () => {
+    const select = node('select', { name: 'choice' }, [
+      node('option', { text: 'One', value: 'one' }),
+      node('option', { text: 'Two', value: 'two', selected: true }),
+    ]);
+    const { container } = render(<NodeView node={select} selectedIds={[]} onSelect={vi.fn()} />);
+    const shown = container.querySelector('select');
+    expect((shown as HTMLSelectElement).value).toBe('two');
+    expect(container.querySelectorAll('option')).toHaveLength(2);
+  });
+
+  it('renders video controls as a boolean and a divider as a bare hr', () => {
+    const { container } = render(
+      <NodeView node={node('video', { src: 'clip.mp4', controls: true, autoplay: false })} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    const video = container.querySelector('video');
+    expect(video?.controls).toBe(true);
+    expect(video?.autoplay).toBe(false);
+    expect(video?.getAttribute('src')).toBe('clip.mp4');
+
+    const { container: dividerBox } = render(
+      <NodeView node={node('divider', {})} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    expect(dividerBox.querySelector('hr')).not.toBeNull();
+  });
+
+  it('renders a button with its authored type', () => {
+    const { container } = render(
+      <NodeView node={node('button', { text: 'Send', type: 'submit' })} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    expect(container.querySelector('button')?.getAttribute('type')).toBe('submit');
+  });
+});

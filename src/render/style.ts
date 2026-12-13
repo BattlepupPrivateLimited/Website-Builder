@@ -33,6 +33,13 @@ export function resolveStyle(
   return style;
 }
 
+/** Names of a def's boolean-typed attributes (type keyed off the contract, not a name list). */
+export function booleanAttributeNames(def: NodeDef): Set<string> {
+  return new Set(
+    def.properties.filter((p) => p.attr && p.type === 'boolean').map((p) => p.attr as string),
+  );
+}
+
 /** Resolve HTML attributes (src, href, alt, ...) for a node. */
 export function resolveAttributes(
   def: NodeDef,
@@ -45,6 +52,12 @@ export function resolveAttributes(
     if (!property.attr) continue;
     const raw = props[property.name];
     if (raw === undefined || raw === null || raw === '') continue;
+    // Boolean attributes are presence-based: false omits the attribute,
+    // true emits it bare (``), never the string "false"/"true".
+    if (typeof raw === 'boolean') {
+      if (raw) attributes[property.attr] = '';
+      continue;
+    }
     attributes[property.attr] = isTokenRef(raw) ? formatPropertyValue(raw) : String(raw);
   }
 

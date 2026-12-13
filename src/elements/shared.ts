@@ -219,6 +219,38 @@ export const textProps: PropertyDef[] = [
   }),
 ];
 
+/** String HTML-attribute property (name, placeholder, action, …). Empty values are omitted when rendering. */
+export function stringAttrProp(
+  name: string,
+  label: string,
+  options: { default?: string; hint?: PropertyHint; group?: string } = {},
+): PropertyDef {
+  return exportedProp({
+    name,
+    label,
+    type: 'string',
+    default: options.default ?? '',
+    hint: options.hint,
+    group: options.group ?? 'Content',
+    attr: name,
+  });
+}
+
+/**
+ * Boolean HTML-attribute property (required, controls, checked, …).
+ * Renderers omit it when false and emit the bare attribute when true.
+ */
+export function booleanAttrProp(name: string, label: string, group = 'Content'): PropertyDef {
+  return exportedProp({
+    name,
+    label,
+    type: 'boolean',
+    default: false,
+    group,
+    attr: name,
+  });
+}
+
 /** Text content property shared by text-like nodes. */
 export function textContentProp(
   label = 'Text',

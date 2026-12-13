@@ -22,8 +22,10 @@ export function renderNodeToHtml(node: SceneNode, indent = 0): string {
   const attributes = resolveAttributes(def, node);
   const content = resolveContent(def, node);
 
+  // baseStyle keys are camelCase (React-style); static CSS needs kebab-case.
+  const toKebab = (name: string) => name.replace(/([A-Z])/g, '-$1').toLowerCase();
   const styleAttr = Object.entries(style)
-    .map(([name, value]) => `${name}: ${value};`)
+    .map(([name, value]) => `${toKebab(name)}: ${value};`)
     .join(' ');
 
   const attrs = [

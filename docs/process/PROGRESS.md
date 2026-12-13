@@ -7,10 +7,10 @@
 ## Now
 
 - **Milestone**: M2 Editor loop - in progress (milestone #3, tickets #12-#17)
-- **State**: session/canvas (#18) and inspector overrides (#19) merged. Power-user slice
-  on `feat/m2-power-user`: ctrl/shift multi-select (canvas + hierarchy), copy/paste with
-  fresh ids, hierarchy search, canvas zoom (25–200%) and drag-to-pan. Next: broad
-  element library (#16), then Advanced CSS (#17).
+- **State**: session/canvas (#18), inspector overrides (#19) and power-user interactions
+  (#20) merged. Broad element library slice on `feat/m2-element-library`: ~30 new
+  elements (landmarks, text/lists, media, forms, tables) via `PropertyDef` only, plus
+  boolean-attribute rendering. Next after that: Advanced CSS (#17).
 
 ## Done
 
@@ -29,13 +29,11 @@
 
 ## Next
 
-1. Merge the power-user slice; close ticket #15.
-2. Broad HTML element library (#16).
-3. Advanced CSS escape hatch (#17), then M2 close-out.
+1. Merge the broad element library slice; close ticket #16.
+2. Advanced CSS escape hatch (#17), then M2 close-out.
 
 ## Blocked / open
 
 - Component/state-store choice (ADR needed).
 - ZIP implementation choice.
 - License decision.
-- Exact broad element list.
