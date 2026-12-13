@@ -11,10 +11,10 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 - [x] Scaffold Vite + React + TypeScript PWA
 - [x] Documentation tree and agent setup
-- [ ] CI workflow (type-check, build, tests once present)
-- [ ] PR title check + release-please
-- [ ] Issue/PR templates, labels, M0 milestone
-- [ ] Branch protection on `main`
+- [x] CI workflow (type-check, build, tests once present)
+- [x] PR title check + release-please
+- [x] Issue/PR templates, labels, M0 milestone
+- [x] Branch protection on `main`
 
 ## M1 - Core model
 
