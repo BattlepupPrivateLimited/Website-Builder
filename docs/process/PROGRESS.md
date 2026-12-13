@@ -6,11 +6,10 @@
 
 ## Now
 
-- **Milestone**: M2 Editor loop - in progress (milestone #3, tickets #12-#17)
-- **State**: session/canvas (#18), inspector overrides (#19) and power-user interactions
-  (#20) merged. Broad element library (#16) and Advanced CSS (#17) implemented on the
-  stacked branches `feat/m2-element-library` / `feat/m2-advanced-css`, awaiting merge.
-  Next after those merge: M2 close-out.
+- **Milestone**: M2 Editor loop - complete (milestone #3, tickets #12-#17; exit criteria
+  met: a designer can build and edit a page at all breakpoints without touching code).
+- **State**: all M2 slices merged (#18-#22). Next milestone: M3 Design system (token
+  editor UI, component creation/instances/slots, editor accessibility pass).
 
 ## Done
 
@@ -24,13 +23,18 @@
 - M1 core model (SPEC-0001, #10): breakpoints/overrides, token model + CSS export, versioned
   project/page/component formats with fixture round-trips, components with slots/expansion;
   65 Vitest unit tests. Milestone #2 and tickets #5-#9 closed.
+- M2 editor loop (#18-#22): multi-page shell, side-by-side breakpoint canvas, inspector
+  override badges/counts/filter, power-user interactions (multi-select, copy/paste,
+  hierarchy search, zoom/pan), broad element library (39 types), Advanced `custom-css`
+  escape hatch; 129 Vitest tests. Milestone #3 and tickets #12-#17 closed.
 - CI (build + Conventional PR title), release-please, issue forms, PR template.
 - Labels, `M0 - Foundation` milestone, and a `main` ruleset requiring PR + green checks.
 
 ## Next
 
-1. Merge the element library (#16) and Advanced CSS (#17) slices.
-2. M2 close-out: verify exit criteria, flip TASKS, close milestone #3.
+1. M3: token editor UI.
+2. M3: component creation, instances, slots, overrides.
+3. M3: accessibility pass on the editor.
 
 ## Blocked / open
 
