@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearOverride, setOverride } from '../core/breakpoints';
 import { createNode, findNode, findParent, insertNode, removeNode, updateNode } from '../core/document';
 import { createPage, createProject } from '../core/project';
 import { resolveNodeDef } from '../core/registry';
@@ -256,7 +257,23 @@ export function App() {
             <Inspector
               node={selectedNode}
               canDelete={selectedNode.id !== doc.id}
-              editingScope="Base props"
+              breakpoints={snapshot.project.breakpoints}
+              activeBreakpointId={session.activeBreakpointId}
+              onActivateBreakpoint={(id) => setSession(setActiveBreakpoint(sessionRef.current, id))}
+              onChangeAtBreakpoint={(breakpointId, property, value) =>
+                editNode(
+                  selectedNode.id,
+                  (n) => setOverride(n, breakpointId, property, value as PropertyValue),
+                  `${selectedNode.id}:${breakpointId}:${property}`,
+                )
+              }
+              onClearOverride={(breakpointId, property) =>
+                editNode(
+                  selectedNode.id,
+                  (n) => clearOverride(n, breakpointId, property),
+                  `${selectedNode.id}:${breakpointId}:${property}:clear:${Date.now()}`,
+                )
+              }
               onChange={(property, value) =>
                 editNode(
                   selectedNode.id,

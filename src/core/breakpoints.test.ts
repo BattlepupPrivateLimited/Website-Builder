@@ -3,11 +3,13 @@ import {
   DEFAULT_BREAKPOINTS,
   clearOverride,
   effectivePropsByNodeId,
+  overrideCounts,
   pruneBreakpointOverrides,
   removeBreakpoint,
   resolveEffectiveProps,
   resolveProperty,
   setBreakpointEnabled,
+  totalOverrideCount,
   setOverride,
   sortBreakpoints,
   upsertBreakpoint,
@@ -112,6 +114,17 @@ describe('effective props for a whole tree', () => {
 });
 
 describe('override mutation (immutable)', () => {
+  it('counts overrides per breakpoint for inspector badges', () => {
+    const n = node(
+      { a: '1' },
+      { mobile: { a: '2' }, tablet: { a: '3', b: '4' }, desktop: { c: '5' } },
+    );
+    expect(overrideCounts(n)).toEqual({ mobile: 1, tablet: 2, desktop: 1 });
+    expect(totalOverrideCount(n)).toBe(4);
+    expect(overrideCounts(node({}))).toEqual({});
+    expect(totalOverrideCount(node({}))).toBe(0);
+  });
+
   it('sets and clears overrides, omitting emptied records', () => {
     const base = node({ 'font-size': '16px' });
     const withOverride = setOverride(base, 'tablet', 'font-size', '20px');

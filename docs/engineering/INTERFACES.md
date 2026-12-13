@@ -69,6 +69,9 @@ resolveProperty(node, bps, targetId | null, property): { value, source }
 resolveEffectiveProps(node, bps, targetId | null): Record<string, PropertyValue>
 setOverride(node, breakpointId, property, value): SceneNode
 clearOverride(node, breakpointId, property?): SceneNode
+overrideCounts(node): Record<string, number>   // per-breakpoint counts (inspector chips)
+totalOverrideCount(node): number
+effectivePropsByNodeId(root, bps, targetId): Map<string, Record<string, PropertyValue>>
 pruneBreakpointOverrides(root, breakpointId): SceneNode   // removal drops overrides (ADR-0004)
 ```
 

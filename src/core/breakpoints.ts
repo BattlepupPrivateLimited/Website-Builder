@@ -175,6 +175,20 @@ function resolveWithSortedProps(
   return effective;
 }
 
+/** Per-breakpoint override counts for a node (non-zero entries only) — inspector badges. */
+export function overrideCounts(node: SceneNode): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const [bpId, values] of Object.entries(node.overrides ?? {})) {
+    const count = Object.keys(values).length;
+    if (count > 0) counts[bpId] = count;
+  }
+  return counts;
+}
+
+export function totalOverrideCount(node: SceneNode): number {
+  return Object.values(overrideCounts(node)).reduce((sum, count) => sum + count, 0);
+}
+
 /** Set (or replace) one override. Immutable; returns the same node on no change. */
 export function setOverride(
   node: SceneNode,
