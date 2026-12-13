@@ -1,6 +1,6 @@
 import { DEFAULT_BREAKPOINTS } from './breakpoints';
 import { createNode, uid } from './document';
-import type { CanvasRatio, PageFile, ProjectFile } from './types';
+import type { BuilderDocument, CanvasRatio, PageFile, ProjectFile } from './types';
 
 /** Project/page factories (SPEC-0001 req 5). Pure data; no editor UI. */
 
@@ -35,6 +35,25 @@ export function createProject(options: { name?: string; id?: string } = {}): Pro
     components: [],
     pages: [],
   };
+}
+
+/** Wrap a pre-M2 single document as a one-page project (storage migration). */
+export function migrateLegacyDocument(document: BuilderDocument): {
+  project: ProjectFile;
+  pages: Record<string, PageFile>;
+} {
+  const page: PageFile = {
+    version: 1,
+    id: uid(),
+    name: document.name,
+    slug: '',
+    title: document.name,
+    description: '',
+    root: document.root,
+  };
+  const project = createProject({ name: document.name });
+  project.pages = [{ id: page.id, slug: '' }];
+  return { project, pages: { [page.id]: page } };
 }
 
 export function createPage(

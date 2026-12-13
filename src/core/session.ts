@@ -1,0 +1,174 @@
+import { findNode } from './document';
+import { createHistory, pushHistory, redoHistory, undoHistory, type History } from './history';
+import { assertValidSlug } from './project';
+import type { PageFile, ProjectFile, SceneNode } from './types';
+
+/**
+ * Editor session (M2, INTERFACES): commands in, snapshots out.
+ *
+ * Undoable content lives in a `History<EditorSnapshot>` (project + pages).
+ * Ephemeral UI state — active page/breakpoint and selection — lives outside
+ * the history, so switching pages is not an undoable edit. All commands are
+ * immutable and framework-free; the React shell only holds the session.
+ */
+
+export interface EditorSnapshot {
+  project: ProjectFile;
+  pages: Record<string, PageFile>;
+}
+
+export interface EditorSession {
+  history: History<EditorSnapshot>;
+  activePageId: string;
+  activeBreakpointId: string | null;
+  selection: string[];
+}
+
+export function createSession(
+  project: ProjectFile,
+  pages: Record<string, PageFile>,
+  options: { activePageId?: string; activeBreakpointId?: string | null } = {},
+): EditorSession {
+  const firstEntry = project.pages[0];
+  const activePageId = options.activePageId ?? firstEntry?.id;
+  if (!activePageId || !pages[activePageId]) {
+    throw new Error(`Cannot create a session: unknown page "${activePageId ?? ''}".`);
+  }
+  const defaultBreakpoint =
+    options.activeBreakpointId === undefined
+      ? (project.breakpoints.find((bp) => bp.enabled)?.id ?? null)
+      : options.activeBreakpointId;
+  if (defaultBreakpoint !== null && !project.breakpoints.some((bp) => bp.id === defaultBreakpoint)) {
+    throw new Error(`unknown breakpoint: ${defaultBreakpoint}`);
+  }
+  return {
+    history: createHistory({ project, pages }),
+    activePageId,
+    activeBreakpointId: defaultBreakpoint,
+    selection: [],
+  };
+}
+
+export function getSnapshot(session: EditorSession): EditorSnapshot {
+  return session.history.present;
+}
+
+export function getActivePage(session: EditorSession): PageFile {
+  const page = session.history.present.pages[session.activePageId];
+  if (!page) throw new Error(`unknown page: ${session.activePageId}`);
+  return page;
+}
+
+function pruneSelection(session: EditorSession, snapshot: EditorSnapshot): string[] {
+  const page = snapshot.pages[session.activePageId] ?? Object.values(snapshot.pages)[0];
+  if (!page) return [];
+  return session.selection.filter((id) => findNode(page.root, id));
+}
+
+function withSnapshot(session: EditorSession, snapshot: EditorSnapshot): EditorSession {
+  const history = pushHistory(session.history, snapshot);
+  if (history === session.history) return session;
+  const activePageId = snapshot.pages[session.activePageId]
+    ? session.activePageId
+    : (snapshot.project.pages[0]?.id ?? Object.keys(snapshot.pages)[0]);
+  const next: EditorSession = { ...session, history, activePageId };
+  return { ...next, selection: pruneSelection(next, snapshot) };
+}
+
+/** Replace the active page via a pure page transform; no-op edits skip history. */
+export function applyToActivePage(
+  session: EditorSession,
+  update: (page: PageFile) => PageFile,
+): EditorSession {
+  const page = getActivePage(session);
+  const nextPage = update(page);
+  if (nextPage === page) return session;
+  const { project, pages } = session.history.present;
+  return withSnapshot(session, { project, pages: { ...pages, [page.id]: nextPage } });
+}
+
+/** Replace the active page's scene root via a pure root transform. */
+export function applyToActiveRoot(
+  session: EditorSession,
+  update: (root: SceneNode) => SceneNode,
+): EditorSession {
+  return applyToActivePage(session, (page) => {
+    const root = update(page.root);
+    return root === page.root ? page : { ...page, root };
+  });
+}
+
+export function setActivePage(session: EditorSession, pageId: string): EditorSession {
+  if (!session.history.present.pages[pageId]) throw new Error(`unknown page: ${pageId}`);
+  if (pageId === session.activePageId) return session;
+  return { ...session, activePageId: pageId, selection: [] };
+}
+
+export function setActiveBreakpoint(
+  session: EditorSession,
+  breakpointId: string | null,
+): EditorSession {
+  if (
+    breakpointId !== null &&
+    !session.history.present.project.breakpoints.some((bp) => bp.id === breakpointId)
+  ) {
+    throw new Error(`unknown breakpoint: ${breakpointId}`);
+  }
+  return { ...session, activeBreakpointId: breakpointId };
+}
+
+export function selectNodes(session: EditorSession, nodeIds: string[]): EditorSession {
+  const page = getActivePage(session);
+  for (const id of nodeIds) {
+    if (!findNode(page.root, id)) throw new Error(`unknown node: ${id}`);
+  }
+  return { ...session, selection: [...nodeIds] };
+}
+
+/** Add a page (project entry + page file) and activate it. */
+export function addPage(session: EditorSession, page: PageFile): EditorSession {
+  assertValidSlug(page.slug);
+  const { project, pages } = session.history.present;
+  if (pages[page.id] || project.pages.some((entry) => entry.id === page.id)) {
+    throw new Error(`Page "${page.id}" already exists.`);
+  }
+  if (project.pages.some((entry) => entry.slug === page.slug)) {
+    throw new Error(`duplicate page slug: ${page.slug}`);
+  }
+  const nextProject: ProjectFile = {
+    ...project,
+    pages: [...project.pages, { id: page.id, slug: page.slug }],
+  };
+  const next: EditorSession = {
+    ...session,
+    activePageId: page.id,
+    selection: [],
+  };
+  return {
+    ...next,
+    history: pushHistory(session.history, {
+      project: nextProject,
+      pages: { ...pages, [page.id]: page },
+    }),
+  };
+}
+
+export function undoSession(session: EditorSession): EditorSession {
+  const history = undoHistory(session.history);
+  if (history === session.history) return session;
+  const next: EditorSession = {
+    ...session,
+    history,
+    activePageId: history.present.pages[session.activePageId]
+      ? session.activePageId
+      : (history.present.project.pages[0]?.id ?? Object.keys(history.present.pages)[0]),
+  };
+  return { ...next, selection: pruneSelection(next, history.present) };
+}
+
+export function redoSession(session: EditorSession): EditorSession {
+  const history = redoHistory(session.history);
+  if (history === session.history) return session;
+  const next: EditorSession = { ...session, history };
+  return { ...next, selection: pruneSelection(next, history.present) };
+}

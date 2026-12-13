@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_BREAKPOINTS,
   clearOverride,
+  effectivePropsByNodeId,
   pruneBreakpointOverrides,
   removeBreakpoint,
   resolveEffectiveProps,
@@ -90,6 +91,23 @@ describe('mobile-first override resolution', () => {
   it('resolves all effective props for a breakpoint', () => {
     expect(resolveEffectiveProps(n, bps, 'desktop')).toEqual({ 'font-size': '24px', color: 'navy' });
     expect(resolveEffectiveProps(n, bps, null)).toEqual({ 'font-size': '16px', color: 'black' });
+  });
+});
+
+describe('effective props for a whole tree', () => {
+  it('maps every node id (including slot children) to its props at a breakpoint', () => {
+    const child = { ...node({ 'font-size': '16px' }, { desktop: { 'font-size': '24px' } }), id: 'child' };
+    const slotted = { ...node({ color: 'red' }), id: 'slotted' };
+    const root: SceneNode = {
+      ...node({ padding: '8px' }, { tablet: { padding: '16px' } }),
+      id: 'root',
+      children: [child],
+      component: { componentId: 'card', slots: { body: [slotted] } },
+    };
+    const map = effectivePropsByNodeId(root, bps, 'desktop');
+    expect(map.get('root')).toEqual({ padding: '16px' });
+    expect(map.get('child')).toEqual({ 'font-size': '24px' });
+    expect(map.get('slotted')).toEqual({ color: 'red' });
   });
 });
 
