@@ -30,8 +30,8 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Side-by-side breakpoint canvas
 - [x] Override badges, counts, filter in inspector
 - [x] Power-user interactions (multi-select, copy/paste, search, zoom/pan)
-- [~] Broad HTML element library
-- [~] Advanced CSS escape hatch
+- [x] Broad HTML element library (39 element types)
+- [x] Advanced CSS escape hatch (`custom-css`)
 
 ## M3 - Design system
 
