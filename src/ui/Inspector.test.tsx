@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BREAKPOINTS } from '../core/breakpoints';
 import { exportedProp } from '../core/properties';
 import { registerNode } from '../core/registry';
-import type { SceneNode } from '../core/types';
+import { PropertyUsage, type Breakpoint, type SceneNode } from '../core/types';
 import { Inspector } from './Inspector';
 
 registerNode({
@@ -16,6 +16,13 @@ registerNode({
     exportedProp({ name: 'font-size', label: 'Font Size', type: 'string', default: '16px', css: 'font-size' }),
     exportedProp({ name: 'padding', label: 'Padding', type: 'string', default: '8px', css: 'padding' }),
     exportedProp({ name: 'color', label: 'Color', type: 'string', default: 'black', css: 'color' }),
+    exportedProp({
+      name: 'secret',
+      label: 'Secret',
+      type: 'string',
+      default: 'x',
+      usage: PropertyUsage.Storage | PropertyUsage.Editor | PropertyUsage.Advanced,
+    }),
   ],
 });
 
@@ -31,7 +38,10 @@ const node: SceneNode = {
   children: [],
 };
 
-function setup(activeBreakpointId: string | null = 'tablet') {
+function setup(
+  activeBreakpointId: string | null = 'tablet',
+  breakpoints: Breakpoint[] = [...DEFAULT_BREAKPOINTS],
+) {
   const handlers = {
     onChange: vi.fn(),
     onChangeAtBreakpoint: vi.fn(),
@@ -44,7 +54,7 @@ function setup(activeBreakpointId: string | null = 'tablet') {
     <Inspector
       node={node}
       canDelete
-      breakpoints={[...DEFAULT_BREAKPOINTS]}
+      breakpoints={breakpoints}
       activeBreakpointId={activeBreakpointId}
       {...handlers}
     />,
@@ -56,7 +66,7 @@ describe('Inspector breakpoint editing', () => {
   afterEach(() => cleanup());
   it('shows effective values at the active breakpoint with source badges', () => {
     setup('tablet');
-    expect((screen.getByLabelText('Font Size') as HTMLInputElement).value).toBe('20px');
+    expect((screen.getByLabelText(/Font Size, Overridden here/) as HTMLInputElement).value).toBe('20px');
     expect(screen.getByText('Inherited from Mobile')).toBeTruthy();
     // Font Size and Padding are both overridden at tablet.
     expect(screen.getAllByText('Overridden here')).toHaveLength(2);
@@ -64,7 +74,7 @@ describe('Inspector breakpoint editing', () => {
 
   it('writes overrides at the active breakpoint and resets them', () => {
     const handlers = setup('tablet');
-    fireEvent.change(screen.getByLabelText('Font Size'), { target: { value: '99px' } });
+    fireEvent.change(screen.getByLabelText(/Font Size, Overridden here/), { target: { value: '99px' } });
     expect(handlers.onChangeAtBreakpoint).toHaveBeenCalledWith('tablet', 'font-size', '99px');
     expect(handlers.onChange).not.toHaveBeenCalled();
 
@@ -84,8 +94,30 @@ describe('Inspector breakpoint editing', () => {
     setup('tablet');
     fireEvent.click(screen.getByLabelText('Overrides only'));
     expect(screen.queryByLabelText('Color')).toBeNull();
-    expect(screen.getByLabelText('Font Size')).toBeTruthy();
-    expect(screen.getByLabelText('Padding')).toBeTruthy();
+    expect(screen.getByLabelText(/Font Size, Overridden here/)).toBeTruthy();
+    expect(screen.getByLabelText(/Padding, Overridden here/)).toBeTruthy();
+  });
+
+  it('falls back to base editing when the active breakpoint is disabled', () => {
+    const bps = DEFAULT_BREAKPOINTS.map((bp) => (bp.id === 'tablet' ? { ...bp, enabled: false } : { ...bp }));
+    const handlers = setup('tablet', bps);
+    expect((screen.getByLabelText('Font Size') as HTMLInputElement).value).toBe('16px');
+    expect(screen.queryByText('Overridden here')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Font Size'), { target: { value: '18px' } });
+    expect(handlers.onChange).toHaveBeenCalledWith('font-size', '18px');
+    expect(handlers.onChangeAtBreakpoint).not.toHaveBeenCalled();
+  });
+
+  it('disables the overrides-only filter in base mode', () => {
+    setup(null);
+    expect((screen.getByLabelText('Overrides only') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('keeps Advanced-flagged properties folded until expanded', () => {
+    setup('tablet');
+    expect(screen.queryByLabelText('Secret')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByLabelText('Secret')).toBeTruthy();
   });
 
   it('edits base props in base mode through onChange', () => {

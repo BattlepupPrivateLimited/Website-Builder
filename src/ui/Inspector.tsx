@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   overrideCounts,
   resolveEffectiveProps,
@@ -6,7 +6,7 @@ import {
 } from '../core/breakpoints';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
-import type { Breakpoint, PropertyDef, SceneNode } from '../core/types';
+import { PropertyUsage, type Breakpoint, type PropertyDef, type SceneNode } from '../core/types';
 import { InspectorField } from './InspectorField';
 
 interface InspectorProps {
@@ -35,17 +35,25 @@ const GROUP_ORDER = [
   'Advanced',
 ];
 
+function groupOf(property: PropertyDef): string {
+  // Advanced-flagged properties always fold into the Advanced group.
+  if ((property.usage ?? 0) & PropertyUsage.Advanced) return 'Advanced';
+  return property.group ?? 'General';
+}
+
 function groupProperties(properties: PropertyDef[]): [string, PropertyDef[]][] {
   const groups = new Map<string, PropertyDef[]>();
   for (const property of properties) {
-    const group = property.group ?? 'General';
+    const group = groupOf(property);
     const list = groups.get(group) ?? [];
     list.push(property);
     groups.set(group, list);
   }
-  return [...groups.entries()].sort(
-    ([a], [b]) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b),
-  );
+  const orderOf = (group: string) => {
+    const index = GROUP_ORDER.indexOf(group);
+    return index === -1 ? GROUP_ORDER.length : index;
+  };
+  return [...groups.entries()].sort(([a], [b]) => orderOf(a) - orderOf(b));
 }
 
 /**
@@ -69,24 +77,43 @@ export function Inspector({
 }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const [overridesOnly, setOverridesOnly] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  useEffect(() => setOverridesOnly(false), [node.id]);
+
   const enabled = breakpoints.filter((bp) => bp.enabled);
-  const active = breakpoints.find((bp) => bp.id === activeBreakpointId) ?? null;
-  const counts = useMemo(() => overrideCounts(node), [node]);
+  // A disabled active breakpoint cannot be edited (resolution skips it):
+  // fall back to Base editing instead of orphaning the scope selector.
+  const active = enabled.find((bp) => bp.id === activeBreakpointId) ?? null;
+  const activeId = active?.id ?? null;
+
+  const inspectorNames = useMemo(
+    () => new Set(def.properties.filter(isInspectorProperty).map((p) => p.name)),
+    [def],
+  );
+  const counts = useMemo(() => {
+    const result: Record<string, number> = {};
+    for (const bpId of Object.keys(overrideCounts(node))) {
+      const visible = Object.keys(node.overrides?.[bpId] ?? {}).filter((key) =>
+        inspectorNames.has(key),
+      ).length;
+      if (visible > 0) result[bpId] = visible;
+    }
+    return result;
+  }, [node, inspectorNames]);
 
   const effectiveProps = useMemo(
-    () => resolveEffectiveProps(node, breakpoints, activeBreakpointId),
-    [node, breakpoints, activeBreakpointId],
+    () => resolveEffectiveProps(node, breakpoints, activeId),
+    [node, breakpoints, activeId],
   );
 
   const isOverriddenHere = (property: string) =>
     active !== null &&
     resolveProperty(node, breakpoints, active.id, property).source === active.id;
 
+  // Overrides-only = overridden at the active breakpoint; disabled at Base.
   const visibleProperties = def.properties.filter(isInspectorProperty).filter((property) => {
-    if (!overridesOnly) return true;
-    return active
-      ? isOverriddenHere(property.name)
-      : Object.values(node.overrides ?? {}).some((bucket) => property.name in bucket);
+    if (!overridesOnly || !active) return true;
+    return isOverriddenHere(property.name);
   });
   const groups = groupProperties(visibleProperties);
 
@@ -131,7 +158,7 @@ export function Inspector({
         <select
           id="inspector-scope"
           aria-label="Editing breakpoint"
-          value={activeBreakpointId ?? ''}
+          value={activeId ?? ''}
           onChange={(event) => onActivateBreakpoint(event.target.value || null)}
         >
           <option value="">Base</option>
@@ -145,19 +172,20 @@ export function Inspector({
           <input
             type="checkbox"
             checked={overridesOnly}
+            disabled={!active}
             onChange={(event) => setOverridesOnly(event.target.checked)}
           />
           Overrides only
         </label>
       </div>
 
-      <div className="inspector-counts" aria-label="Override counts per breakpoint">
+      <div className="inspector-counts" role="group" aria-label="Override counts per breakpoint">
         {enabled.map((bp) => (
           <button
             key={bp.id}
             type="button"
-            className={`override-chip${bp.id === activeBreakpointId ? ' is-active' : ''}`}
-            aria-current={bp.id === activeBreakpointId || undefined}
+            className={`override-chip${bp.id === activeId ? ' is-active' : ''}`}
+            aria-current={bp.id === activeId || undefined}
             onClick={() => onActivateBreakpoint(bp.id)}
           >
             {bp.name} {counts[bp.id] ?? 0}
@@ -174,10 +202,23 @@ export function Inspector({
       {groups.map(([group, groupProps]) => (
         <section key={group} className="inspector-group">
           <h3 className="inspector-group-title">
-            <span>{group}</span>
-            {group === 'Advanced' && <span className="badge">Advanced</span>}
+            {group === 'Advanced' ? (
+              <button
+                type="button"
+                className="inspector-group-toggle"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen((open) => !open)}
+              >
+                <span>Advanced</span>
+                <span aria-hidden>{advancedOpen ? '▾' : '▸'}</span>
+              </button>
+            ) : (
+              <span>{group}</span>
+            )}
           </h3>
-          {groupProps.map((property) => {
+          {group === 'Advanced' && !advancedOpen
+            ? null
+            : groupProps.map((property) => {
             const badge = badgeFor(property);
             const overriddenHere = active !== null && badge?.tone === 'accent';
             return (

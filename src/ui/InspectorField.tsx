@@ -136,22 +136,30 @@ export function InspectorField({ property, value, onChange, badgeText, badgeTone
       );
   }
 
+  const showReset = Boolean(onReset) && !disabled;
   return (
     <div className="field" title={property.tooltip}>
       <label className="field-label" htmlFor={id}>
         {property.label}
+        {badgeText && <span className="sr-only">, {badgeText}</span>}
       </label>
       <div className="field-control">
         {control}
-        {badgeText && (
+        {(badgeText || showReset) && (
           <div className="field-badge-row">
-            <span className={`field-badge is-${badgeTone ?? 'muted'}`}>{badgeText}</span>
-            {onReset && (
+            {badgeText && (
+              <span className={`field-badge is-${badgeTone ?? 'muted'}`}>{badgeText}</span>
+            )}
+            {showReset && (
               <button
                 type="button"
                 className="field-reset"
                 aria-label={`Reset ${property.label} override`}
-                onClick={onReset}
+                onClick={() => {
+                  onReset?.();
+                  // The button unmounts after a reset; land focus on the control.
+                  document.getElementById(id)?.focus();
+                }}
               >
                 Reset
               </button>

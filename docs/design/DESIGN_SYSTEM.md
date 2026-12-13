@@ -66,7 +66,7 @@ and non-active canvas frames rendered inert/out of the tab order.
 
 - Grouped by task frequency: Content, Layout, Size, Spacing, Appearance, Typography.
 - Label left, control right; 92px label column.
-- Override badges: `inherited from <breakpoint>` muted, `overridden here` accent; per-breakpoint count.
+- Override badges: `Inherited from <breakpoint>` muted, `Overridden here` accent (with Reset); per-breakpoint count chips. Advanced-flagged properties fold into a collapsed Advanced group.
 - Advanced group collapsed by default and labelled.
 
 ## Hierarchy patterns
