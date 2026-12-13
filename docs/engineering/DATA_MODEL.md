@@ -130,7 +130,8 @@ interface Token {
 ```
 
 Exported as `:root { --color-primary: #7b6cf6; }`. Token ids become custom property names
-(`/` -> `-`).
+(`/` -> `-`). New projects seed `DEFAULT_TOKENS` (`project.ts`, SPEC-0002):
+`color/primary`, `color/background`, `color/text`, `spacing/md`, `radius/md`.
 
 ## Export mapping
 

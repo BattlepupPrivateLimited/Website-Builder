@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | KI-001 | Save/Load/Export buttons still round-trip the active page through the legacy single-document format; project folder IO not built | No file-based project workflow yet | M4 |
 | KI-002 | Inspector edits base props and per-breakpoint overrides, but HTML export still uses base props only (no per-breakpoint CSS yet) | Exported page is not responsive yet | M4 |
-| KI-003 | Tokens/components exist in core; no token editor or component UI yet | No shared design system in the editor yet | M3 |
+| KI-003 | Canvas drag-to-move/reparent and per-internal-node instance editing not built (resize handles shipped in M3; clicks on expanded content select the instance) | Layout rearrangement is hierarchy/inspector-only; deep instance edits go through the subscene or detach | Follow-up (core `moveNode` exists) |
 | KI-004 | No project folder access (FSA/ZIP) | Only localStorage + JSON download | M4 |
 | KI-005 | Preview uses inline styles; export uses inline attributes | Preview and export CSS can drift | M4 |
 | KI-006 | Unit/component tests cover core, render resolution and key panels; no e2e tests yet | Editor flows are regression-tested only below the browser level | M3+ |

@@ -54,6 +54,9 @@ for export.
 
 Editor shell: toolbar, palette, page list, hierarchy, inspector, viewport, node renderer.
 Holds the `EditorSession` returned by core commands; never re-implements property logic.
+M3 adds the token editor, components panel + instance inspector, subscene editing
+context (definition root targeted instead of the active page) and canvas resize
+handles in `Viewport` (instances expanded per breakpoint before rendering).
 
 ### Platform (to build)
 
@@ -76,8 +79,8 @@ Project folder adapter (FSA + ZIP), draft storage, asset handling, PWA registrat
 ## Current state
 
 M1 core model implemented and unit-tested (breakpoints/overrides, tokens, project/page
-format, components). M2 in progress: the editor runs on a pure `EditorSession`
-(project snapshot history) with a multi-page shell, a side-by-side breakpoint canvas,
-inspector override badges/editing, and power-user interactions (multi-select,
-copy/paste, hierarchy search, canvas zoom/pan); project-folder IO lands in M4.
+format, components). M2 complete: multi-page shell, side-by-side breakpoint canvas,
+inspector override badges/editing, power-user interactions. M3 complete (SPEC-0002):
+token editor + inspector binding, components with subscene editing/slots/overrides,
+layout prop bundle, resize handles, axe gate; project-folder IO lands in M4.
 See `PROGRESS.md`.
