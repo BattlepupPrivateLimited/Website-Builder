@@ -91,6 +91,129 @@ export function cloneWithNewIds(node: SceneNode): SceneNode {
   return clone;
 }
 
+type ChildListRef = { parentId: string; list: string };
+
+function locateInLists(
+  root: SceneNode,
+  id: string,
+): (ChildListRef & { index: number }) | null {
+  const walk = (node: SceneNode): (ChildListRef & { index: number }) | null => {
+    const childIndex = node.children.findIndex((child) => child.id === id);
+    if (childIndex >= 0) return { parentId: node.id, list: 'children', index: childIndex };
+    if (node.component?.slots) {
+      for (const [slotName, slotChildren] of Object.entries(node.component.slots)) {
+        const slotIndex = slotChildren.findIndex((child) => child.id === id);
+        if (slotIndex >= 0) return { parentId: node.id, list: slotName, index: slotIndex };
+      }
+    }
+    for (const list of childLists(node)) {
+      for (const child of list) {
+        const found = walk(child);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return walk(root);
+}
+
+function insertIntoList(
+  root: SceneNode,
+  parentId: string,
+  list: string,
+  node: SceneNode,
+  index: number,
+): SceneNode {
+  return updateNode(root, parentId, (parent) => {
+    if (list === 'children') {
+      const children = [...parent.children];
+      children.splice(index, 0, node);
+      return { ...parent, children };
+    }
+    const slotChildren = parent.component?.slots?.[list];
+    if (!slotChildren || !parent.component) return parent;
+    const nextSlot = [...slotChildren];
+    nextSlot.splice(index, 0, node);
+    return {
+      ...parent,
+      component: { ...parent.component, slots: { ...parent.component.slots, [list]: nextSlot } },
+    };
+  });
+}
+
+/**
+ * Paste copied subtrees into a tree (copy/paste): only topmost selected
+ * sources are pasted (an ancestor already carries its descendants), each
+ * clone lands right after its source in the source's original parent list
+ * (children or component slot), with fresh ids. Sources no longer in the
+ * tree fall back to the end of the root's children.
+ */
+export function pasteSubtrees(
+  root: SceneNode,
+  sources: readonly SceneNode[],
+): { root: SceneNode; pastedIds: string[] } {
+  const isAncestor = (ancestorId: string, id: string): boolean => {
+    let current = findParent(root, id);
+    while (current) {
+      if (current.id === ancestorId) return true;
+      current = findParent(root, current.id);
+    }
+    return false;
+  };
+  const topmost = sources.filter(
+    (source) => !sources.some((other) => other.id !== source.id && isAncestor(other.id, source.id)),
+  );
+
+  const placements = topmost.map((source) => {
+    const located = locateInLists(root, source.id);
+    return {
+      source,
+      parentId: located?.parentId ?? root.id,
+      list: located?.list ?? 'children',
+      index: located ? located.index + 1 : root.children.length,
+    };
+  });
+
+  const offsets = new Map<string, number>();
+  let nextRoot = root;
+  const pastedIds: string[] = [];
+  for (const placement of placements) {
+    const clone = cloneWithNewIds(placement.source);
+    const key = `${placement.parentId}|${placement.list}`;
+    const offset = offsets.get(key) ?? 0;
+    offsets.set(key, offset + 1);
+    nextRoot = insertIntoList(nextRoot, placement.parentId, placement.list, clone, placement.index + offset);
+    pastedIds.push(clone.id);
+  }
+  return { root: nextRoot, pastedIds };
+}
+
+/**
+ * Shift-range selection over a flattened visible id list. `additive`
+ * (Ctrl+Shift) unions the range with the existing selection in flat order.
+ */
+export function rangeSelection(
+  flatIds: readonly string[],
+  existing: readonly string[],
+  anchorId: string | null,
+  targetId: string,
+  additive: boolean,
+): string[] {
+  const anchor = anchorId ? flatIds.indexOf(anchorId) : -1;
+  const target = flatIds.indexOf(targetId);
+  if (target === -1) return [...existing];
+  if (anchor === -1) {
+    return additive ? [...existing.filter((id) => id !== targetId), targetId] : [targetId];
+  }
+  const [from, to] = anchor < target ? [anchor, target] : [target, anchor];
+  const range = flatIds.slice(from, to + 1);
+  if (!additive) return range;
+  const union = new Set([...existing, ...range]);
+  const ordered = flatIds.filter((id) => union.has(id));
+  for (const id of existing) if (!ordered.includes(id)) ordered.push(id);
+  return ordered;
+}
+
 /** Flatten a tree to node ids in document order (children, then slot children). */
 export function flattenNodeIds(root: SceneNode): string[] {
   const ids: string[] = [];
