@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "id": "proj1",
+  "name": "Fixture site",
+  "settings": {
+    "language": "en"
+  },
+  "breakpoints": [
+    {
+      "id": "mobile",
+      "name": "Mobile",
+      "width": 375,
+      "enabled": true
+    },
+    {
+      "id": "tablet",
+      "name": "Tablet",
+      "width": 768,
+      "enabled": true
+    },
+    {
+      "id": "desktop",
+      "name": "Desktop",
+      "width": 1280,
+      "enabled": true
+    }
+  ],
+  "canvasRatios": [
+    {
+      "id": "16-9",
+      "label": "16:9",
+      "ratio": 1.7777777777777777
+    }
+  ],
+  "tokens": [
+    {
+      "id": "color",
+      "name": "Color",
+      "tokens": [
+        {
+          "id": "color/primary",
+          "name": "Primary",
+          "value": "#7b6cf6"
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "card",
+      "name": "Card",
+      "root": {
+        "id": "card-root",
+        "type": "stack",
+        "name": "Card",
+        "props": {
+          "padding": "16px"
+        },
+        "children": [
+          {
+            "id": "card-slot",
+            "type": "component-slot",
+            "name": "Body",
+            "props": {
+              "slot": "body"
+            },
+            "children": []
+          }
+        ]
+      },
+      "exposedProps": [
+        "padding"
+      ],
+      "slots": [
+        {
+          "name": "body",
+          "label": "Body"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "home",
+      "slug": ""
+    }
+  ]
+}

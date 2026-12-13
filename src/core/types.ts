@@ -87,7 +87,65 @@ export interface NodeDef {
   /** Whether the node can contain children. Defaults to true. */
   allowChildren?: boolean;
   /** Defaults for newly created nodes. */
-  defaults?: { name?: string; props?: Record<string, unknown> };
+  defaults?: { name?: string; props?: Record<string, PropertyValue> };
+}
+
+/** A reference to a design token by id, e.g. `{ token: 'color/primary' }`. */
+export interface TokenRef {
+  token: string;
+}
+
+export type PropertyValue = string | number | boolean | TokenRef;
+
+export interface Breakpoint {
+  id: string;
+  name: string;
+  /** Viewport width in px. Breakpoints are ordered ascending by width. */
+  width: number;
+  enabled: boolean;
+}
+
+export interface CanvasRatio {
+  id: string;
+  label: string; // "16:9"
+  ratio: number; // width / height
+}
+
+export interface Token {
+  id: string; // "color/primary"
+  name: string; // "Primary"
+  value: string; // "#7b6cf6"
+  type?: string;
+  description?: string;
+}
+
+export interface TokenGroup {
+  id: string;
+  name: string; // "Color"
+  tokens: Token[];
+}
+
+export interface ComponentSlotDef {
+  name: string;
+  label: string;
+}
+
+export interface ComponentInstance {
+  componentId: string;
+  /** Exposed definition properties overridden by this instance. */
+  overrides?: Record<string, PropertyValue>;
+  /** Slot name -> children supplied by this instance. */
+  slots?: Record<string, SceneNode[]>;
+}
+
+export interface ComponentDef {
+  id: string;
+  name: string;
+  description?: string;
+  root: SceneNode;
+  /** Property names (on the definition root) instances may override. */
+  exposedProps: string[];
+  slots: ComponentSlotDef[];
 }
 
 export interface SceneEditorState {
@@ -100,9 +158,52 @@ export interface SceneNode {
   id: string;
   type: string;
   name: string;
-  props: Record<string, unknown>;
+  props: Record<string, PropertyValue>;
+  /** Base values. */
+  overrides?: Record<string, Record<string, PropertyValue>>; // breakpointId -> prop -> value
   children: SceneNode[];
+  component?: ComponentInstance;
   editor?: SceneEditorState;
+}
+
+export interface PageEntry {
+  id: string;
+  slug: string; // "" for home, "about", "blog/post"
+}
+
+export interface ProjectSettings {
+  baseUrl?: string;
+  favicon?: string;
+  language: string; // "en"
+}
+
+export interface ProjectFile {
+  version: 1;
+  id: string;
+  name: string;
+  settings: ProjectSettings;
+  breakpoints: Breakpoint[]; // sorted ascending by width
+  canvasRatios: CanvasRatio[];
+  tokens: TokenGroup[];
+  components: ComponentDef[];
+  pages: PageEntry[]; // order = navigation order
+}
+
+export interface PageFile {
+  version: 1;
+  id: string;
+  name: string;
+  slug: string; // "" for home, "about", "blog/post"
+  title: string;
+  description: string;
+  socialImage?: string; // asset path
+  root: SceneNode;
+}
+
+/** A portable, standalone component file for reuse across projects. */
+export interface ComponentFile {
+  version: 1;
+  component: ComponentDef;
 }
 
 export interface BuilderDocument {

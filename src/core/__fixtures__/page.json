@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "home",
+  "name": "Home",
+  "slug": "",
+  "title": "Home",
+  "description": "Fixture home page",
+  "root": {
+    "id": "root",
+    "type": "page",
+    "name": "Page",
+    "props": {
+      "background-color": {
+        "token": "color/primary"
+      }
+    },
+    "children": [
+      {
+        "id": "title",
+        "type": "heading",
+        "name": "Heading",
+        "props": {
+          "text": "Hello",
+          "font-size": "16px"
+        },
+        "children": [],
+        "overrides": {
+          "tablet": {
+            "font-size": "24px"
+          }
+        }
+      }
+    ]
+  }
+}

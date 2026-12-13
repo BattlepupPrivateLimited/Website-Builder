@@ -18,7 +18,7 @@ import {
 } from '../core/history';
 import { resolveNodeDef } from '../core/registry';
 import { parseDocument, serializeDocument } from '../core/serialize';
-import type { BuilderDocument } from '../core/types';
+import type { BuilderDocument, PropertyValue } from '../core/types';
 import { downloadFile, slugify } from '../lib/download';
 import { loadDocument, saveDocument } from '../lib/storage';
 import { exportDocumentToHtml } from '../render/html';
@@ -152,7 +152,7 @@ export function App() {
               canDelete={selectedNode.id !== doc.root.id}
               onChange={(property, value) =>
                 commit((current) =>
-                  updateProperty(current, selectedNode.id, property, value),
+                  updateProperty(current, selectedNode.id, property, value as PropertyValue),
                 )
               }
               onRename={(name) =>

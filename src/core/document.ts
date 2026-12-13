@@ -1,5 +1,6 @@
+import { clearOverride, setOverride } from './breakpoints';
 import { resolveNodeDef } from './registry';
-import type { BuilderDocument, SceneNode } from './types';
+import type { BuilderDocument, PropertyValue, SceneNode } from './types';
 
 export function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -11,9 +12,9 @@ export function uid(): string {
 /** Create a node with every property set to its default. */
 export function createNode(type: string, overrides: Partial<SceneNode> = {}): SceneNode {
   const def = resolveNodeDef(type);
-  const props: Record<string, unknown> = {};
+  const props: Record<string, PropertyValue> = {};
   for (const property of def.properties) {
-    props[property.name] = property.default;
+    props[property.name] = property.default as PropertyValue;
   }
   Object.assign(props, def.defaults?.props);
 
@@ -36,25 +37,36 @@ export function createDocument(): BuilderDocument {
   };
 }
 
+/** Every child list of a node: its own children plus any component-slot children. */
+function childLists(node: SceneNode): SceneNode[][] {
+  const lists = [node.children];
+  if (node.component?.slots) lists.push(...Object.values(node.component.slots));
+  return lists;
+}
+
 export function findNode(root: SceneNode, id: string): SceneNode | undefined {
   if (root.id === id) return root;
-  for (const child of root.children) {
-    const found = findNode(child, id);
-    if (found) return found;
+  for (const list of childLists(root)) {
+    for (const child of list) {
+      const found = findNode(child, id);
+      if (found) return found;
+    }
   }
   return undefined;
 }
 
 export function findParent(root: SceneNode, id: string): SceneNode | undefined {
-  for (const child of root.children) {
-    if (child.id === id) return root;
-    const found = findParent(child, id);
-    if (found) return found;
+  for (const list of childLists(root)) {
+    for (const child of list) {
+      if (child.id === id) return root;
+      const found = findParent(child, id);
+      if (found) return found;
+    }
   }
   return undefined;
 }
 
-/** Walk the tree and replace one node, sharing untouched branches. */
+/** Walk the tree (including slot children) and replace one node, sharing untouched branches. */
 export function updateNode(
   root: SceneNode,
   id: string,
@@ -68,8 +80,26 @@ export function updateNode(
     if (next !== child) changed = true;
     return next;
   });
+  let next: SceneNode = changed ? { ...root, children } : root;
 
-  return changed ? { ...root, children } : root;
+  const rootComponent = root.component;
+  if (rootComponent?.slots) {
+    const slots: Record<string, SceneNode[]> = {};
+    let slotsChanged = false;
+    for (const [name, slotChildren] of Object.entries(rootComponent.slots)) {
+      slots[name] = slotChildren.map((child) => {
+        const updated = updateNode(child, id, update);
+        if (updated !== child) slotsChanged = true;
+        return updated;
+      });
+    }
+    if (slotsChanged) {
+      changed = true;
+      next = { ...next, component: { ...rootComponent, slots } };
+    }
+  }
+
+  return changed ? next : root;
 }
 
 export function insertNode(
@@ -94,17 +124,35 @@ export function removeNode(root: SceneNode, id: string): SceneNode {
 
   const strip = (node: SceneNode): SceneNode => {
     let changed = false;
-    const children: SceneNode[] = [];
-    for (const child of node.children) {
-      if (child.id === id) {
-        changed = true;
-        continue;
+    const stripList = (list: SceneNode[]): SceneNode[] =>
+      list.flatMap((child) => {
+        if (child.id === id) {
+          changed = true;
+          return [];
+        }
+        const next = strip(child);
+        if (next !== child) changed = true;
+        return [next];
+      });
+    const children = stripList(node.children);
+    let next: SceneNode = changed ? { ...node, children } : node;
+
+    const nodeComponent = node.component;
+    if (nodeComponent?.slots) {
+      const slots: Record<string, SceneNode[]> = {};
+      let slotsChanged = false;
+      for (const [name, slotChildren] of Object.entries(nodeComponent.slots)) {
+        slots[name] = stripList(slotChildren);
+        if (slots[name].length !== slotChildren.length || slots[name].some((c, i) => c !== slotChildren[i])) {
+          slotsChanged = true;
+        }
       }
-      const next = strip(child);
-      if (next !== child) changed = true;
-      children.push(next);
+      if (slotsChanged) {
+        changed = true;
+        next = { ...next, component: { ...nodeComponent, slots } };
+      }
     }
-    return changed ? { ...node, children } : node;
+    return changed ? next : node;
   };
 
   return strip(root);
@@ -118,6 +166,9 @@ export function moveNode(
 ): SceneNode {
   const node = findNode(root, id);
   if (!node || id === parentId) return root;
+  // Moving a node into itself or its own descendant would delete the subtree:
+  // after removal the target parent no longer exists. Reject as a no-op.
+  if (findNode(node, parentId)) return root;
   return insertNode(removeNode(root, id), parentId, node, index);
 }
 
@@ -129,7 +180,7 @@ export function updateProperty(
   document: BuilderDocument,
   nodeId: string,
   property: string,
-  value: unknown,
+  value: PropertyValue,
 ): BuilderDocument {
   return withRoot(
     document,
@@ -137,6 +188,33 @@ export function updateProperty(
       ...node,
       props: { ...node.props, [property]: value },
     })),
+  );
+}
+
+/** Set a per-breakpoint override on a node (see `breakpoints.ts`). */
+export function updatePropertyOverride(
+  document: BuilderDocument,
+  nodeId: string,
+  breakpointId: string,
+  property: string,
+  value: PropertyValue,
+): BuilderDocument {
+  return withRoot(
+    document,
+    updateNode(document.root, nodeId, (node) => setOverride(node, breakpointId, property, value)),
+  );
+}
+
+/** Clear one override, or all overrides for a breakpoint when property is omitted. */
+export function clearPropertyOverride(
+  document: BuilderDocument,
+  nodeId: string,
+  breakpointId: string,
+  property?: string,
+): BuilderDocument {
+  return withRoot(
+    document,
+    updateNode(document.root, nodeId, (node) => clearOverride(node, breakpointId, property)),
   );
 }
 

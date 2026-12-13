@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { enumOptions, placeholderFor, rangeOptions } from '../core/properties';
+import { formatPropertyValue, isTokenRef } from '../core/tokens';
 import { PropertyHint, PropertyUsage, type PropertyDef } from '../core/types';
 
 interface InspectorFieldProps {
@@ -13,6 +14,7 @@ export function InspectorField({ property, value, onChange }: InspectorFieldProp
   const id = `prop-${property.name}`;
   const disabled =
     property.usage !== undefined && (property.usage & PropertyUsage.ReadOnly) !== 0;
+  const displayValue = isTokenRef(value) ? formatPropertyValue(value) : value;
 
   let control: ReactNode;
 
@@ -22,7 +24,7 @@ export function InspectorField({ property, value, onChange }: InspectorFieldProp
       control = (
         <select
           id={id}
-          value={String(value ?? '')}
+          value={String(displayValue ?? '')}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
         >
@@ -42,11 +44,11 @@ export function InspectorField({ property, value, onChange }: InspectorFieldProp
           <input
             id={id}
             type="color"
-            value={String(value ?? '#000000')}
+            value={String(displayValue ?? '#000000')}
             disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
           />
-          <span className="color-value">{String(value ?? '')}</span>
+          <span className="color-value">{String(displayValue ?? '')}</span>
         </div>
       );
       break;
@@ -109,7 +111,7 @@ export function InspectorField({ property, value, onChange }: InspectorFieldProp
         <textarea
           id={id}
           rows={4}
-          value={String(value ?? '')}
+          value={String(displayValue ?? '')}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
         />
@@ -121,7 +123,7 @@ export function InspectorField({ property, value, onChange }: InspectorFieldProp
         <input
           id={id}
           type="text"
-          value={String(value ?? '')}
+          value={String(displayValue ?? '')}
           placeholder={placeholderFor(property)}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}

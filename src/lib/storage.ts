@@ -1,3 +1,4 @@
+import { parseDocument } from '../core/serialize';
 import type { BuilderDocument } from '../core/types';
 
 const STORAGE_KEY = 'website-builder:document';
@@ -6,8 +7,7 @@ export function loadDocument(): BuilderDocument | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as BuilderDocument;
-    return parsed.version === 1 && parsed.root ? parsed : null;
+    return parseDocument(raw);
   } catch {
     return null;
   }

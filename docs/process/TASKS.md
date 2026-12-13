@@ -18,11 +18,11 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## M1 - Core model
 
-- [ ] Breakpoint schema + override resolution
-- [ ] Token model + CSS custom-property export
-- [ ] Page/project file schema + serialization round-trip
-- [ ] Component definition/instance model
-- [ ] Unit tests for tree ops, overrides, serialization
+- [x] Breakpoint schema + override resolution
+- [x] Token model + CSS custom-property export
+- [x] Page/project file schema + serialization round-trip
+- [x] Component definition/instance model
+- [x] Unit tests for tree ops, overrides, serialization
 
 ## M2 - Editor loop
 

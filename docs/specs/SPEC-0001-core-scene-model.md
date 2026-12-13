@@ -1,9 +1,9 @@
 # SPEC-0001: Core scene model
 
-- **Status**: draft
+- **Status**: implemented
 - **Owner**: programmer
 - **Milestone**: M1 Core model
-- **Issues**: to be created
+- **Issues**: #5, #6, #7, #8, #9
 - **Supersedes / superseded by**: none
 
 ## Summary
@@ -41,13 +41,14 @@ See `DATA_MODEL.md` and `INTERFACES.md`. Override cascade is recorded in ADR-000
 
 ## Acceptance criteria
 
-- [ ] Unit tests cover override resolution including disabled breakpoints.
-- [ ] A fixture project serializes and deserializes identically.
-- [ ] Editing a component definition updates linked instance output.
-- [ ] `npm run build` passes.
+- [x] Unit tests cover override resolution including disabled breakpoints.
+- [x] A fixture project serializes and deserializes identically.
+- [x] Editing a component definition updates linked instance output.
+- [x] `npm run build` passes.
 
-## Open questions
+## Resolved questions (ADR-0004)
 
-- Breakpoint removal policy for existing overrides (drop / merge into next / ask).
-- Component definitions in `project.json` vs separate files.
-- Draft storage backend.
+- Breakpoint removal drops its overrides (disabling retains them).
+- Components live in `project.json` v1 and in portable standalone component files for
+  cross-project reuse.
+- Draft storage backend deferred to M4 (project IO).

@@ -15,8 +15,8 @@
 ## Commands
 
 ```bash
-npm run test        # once configured
-npm run test:e2e    # once configured
+npm run test        # Vitest unit tests (src/core)
+npm run test:e2e    # once configured (Playwright, M2+)
 npm run build       # type-check + build (always)
 ```
 

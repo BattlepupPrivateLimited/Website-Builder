@@ -8,12 +8,12 @@
 
 | ID | Issue | Impact | Plan |
 | --- | --- | --- | --- |
-| KI-001 | Single document only; no multi-page project model | No project workflow yet | M1/M2 |
-| KI-002 | No breakpoints or overrides | Can't design responsively | M1 |
-| KI-003 | No tokens or components | No shared design system | M1/M3 |
+| KI-001 | Editor still opens the legacy single document; multi-page `ProjectFile`/`PageFile` model exists in core but is not wired into the UI | No project workflow in the editor yet | M2 |
+| KI-002 | Breakpoint overrides exist in core but the editor has no breakpoint UI; preview/export still use base props only (token refs format to `var(--…)`) | Can't design responsively in the editor yet | M2/M4 |
+| KI-003 | Tokens/components exist in core; no token editor or component UI yet | No shared design system in the editor yet | M3 |
 | KI-004 | No project folder access (FSA/ZIP) | Only localStorage + JSON download | M4 |
 | KI-005 | Preview uses inline styles; export uses inline attributes | Preview and export CSS can drift | M4 |
-| KI-006 | No tests yet | Regressions are manual | M0/M1 |
+| KI-006 | Unit tests cover `src/core` only; no component/e2e tests yet | UI regressions are manual | M2 |
 | KI-007 | Element library is limited to 9 types | "Broad HTML coverage" unmet | M2 |
 | KI-08 | No asset pipeline | Images are URLs only | M4 |
 
