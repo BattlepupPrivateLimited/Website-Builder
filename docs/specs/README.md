@@ -1,0 +1,25 @@
+# SPECS
+
+- **Status**: living
+- **Owner**: programmer
+- **Update when**: a spec is added or changes lifecycle.
+
+A **spec** is a durable, numbered statement of *what* to build and *why*, before tickets turn
+it into code. Issues implement specs; ADRs record architectural decisions made along the way.
+
+## Lifecycle
+
+`draft` -> `accepted` -> `implemented` -> `superseded`
+
+- **draft**: open questions; not a commitment.
+- **accepted**: agreed scope; tickets may be cut.
+- **implemented**: shipped and verified.
+- **superseded**: replaced by a newer spec (link it).
+
+## Index
+
+| Spec | Title | Status |
+| --- | --- | --- |
+| [SPEC-0001](SPEC-0001-core-scene-model.md) | Core scene model | draft |
+
+Template: [SPEC-0000-template.md](SPEC-0000-template.md).

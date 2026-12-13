@@ -1,0 +1,48 @@
+# ROADMAP
+
+- **Status**: draft
+- **Owner**: user (product), maintainer (milestones)
+- **Update when**: a phase starts, ends or changes scope.
+
+No dates - phases ship when their exit criteria are met. Each phase maps to a GitHub
+milestone of the same name.
+
+## M0 - Foundation
+
+Docs, agent setup, conventions, CI, templates, milestone structure.
+
+**Exit:** docs tree exists, PR workflow enforced, CI green on `main`.
+
+## M1 - Core model
+
+Breakpoints and cascading overrides, tokens, node schema, project/page file format, pure
+document operations, unit tests.
+
+**Exit:** core module tests cover tree ops, override resolution and serialization.
+
+## M2 - Editor loop
+
+Multi-page editor, hierarchy, inspector with override badges, live canvas, undo/redo,
+power-user interactions, broad element library.
+
+**Exit:** a designer can build and edit a page at all breakpoints without touching code.
+
+## M3 - Design system
+
+Token editor, components with slots and overrides, design-system docs, WCAG pass on the editor.
+
+**Exit:** components and tokens usable across pages; axe reports no serious issues.
+
+## M4 - Project IO and export
+
+File System Access project folder, ZIP fallback, asset import, save/draft model, static export
+with shared CSS and media queries, page metadata.
+
+**Exit:** open a folder, build a site, export it, and it renders correctly standalone.
+
+## M5 - PWA and release
+
+Offline shell, install flow, GitHub Pages deploy, performance pass, public README and license
+decision.
+
+**Exit:** installable PWA deployed from `main`, Lighthouse targets met.

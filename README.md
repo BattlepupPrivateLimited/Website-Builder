@@ -1,105 +1,56 @@
 # Website Builder
 
 A visual website builder that treats a page as a **node tree** and exposes HTML/CSS through
-**artist-friendly properties** instead of code. The property system is modelled after Godot's
-inspector: every value has a type, an editor hint and usage flags.
+**artist-friendly, Godot-style properties** instead of code.
 
-- **Tree-based scene**: pages are built from nodes (`Page`, `Section`, `Stack`, `Grid`, `Heading`, …).
-- **Godot-style flags**: properties declare `Storage`, `Editor`, `NoInspector`, `ReadOnly`,
-  `Advanced`, … plus hints like `Range`, `Enum`, `Color` and `CssLength`.
-- **Artist-friendly output**: nodes own the HTML tag and base styles; the inspector edits labels
-  like "Corner Radius" or "Background", and the renderer turns them into real CSS.
-- **PWA**: installable, offline-capable, deployable to GitHub Pages.
+Built for visual designers: multi-page projects, responsive editing at several breakpoints side
+by side, shared design tokens, reusable components, and a clean static HTML/CSS export. Ships as
+an installable PWA.
 
-## Getting started
+## Status
+
+Early scaffold. The editor shell runs; the core project/responsive/component model is being
+specced. See [PROGRESS](docs/process/PROGRESS.md) and [ROADMAP](docs/product/ROADMAP.md).
+
+## Quick start
 
 ```bash
 npm install
-npm run dev        # local dev server
+npm run dev        # http://localhost:5173
 npm run build      # type-check + production build
-npm run preview    # preview the production build
-npm run icons      # regenerate PWA icons / favicon
+npm run preview    # preview the build
+npm run icons      # regenerate PWA icons/favicon
 ```
 
-Autosave keeps the current document in `localStorage`. Use **Save** / **Load** for JSON
-documents and **Export HTML** for a standalone page.
+## Documentation
 
-## Project layout
+Start at [docs/README.md](docs/README.md) - one home per fact.
 
-```
-src/
-  core/            data model, property system, registry, history, serialization
-    types.ts       ValueType, PropertyHint, PropertyUsage, PropertyDef, NodeDef, SceneNode
-    properties.ts  property helpers (exportedProp, enum/range parsing)
-    registry.ts    node-type registry
-    document.ts    immutable tree operations (insert, remove, move, update)
-    history.ts     undo / redo stack
-  elements/        the artist-facing element library
-    shared.ts      reusable property bundles (layout, size, spacing, appearance, type)
-    basic.ts       Page, Section, Stack, Grid, Heading, Paragraph, Image, Button, Link
-  render/          scene -> DOM / HTML
-    style.ts       resolves properties into CSS declarations and attributes
-    html.ts        static HTML export
-  ui/              React editor shell (toolbar, palette, hierarchy, inspector, viewport)
-  lib/             download + storage helpers
-  styles/          editor theme
-scripts/           icon generator (no image dependencies)
-.github/workflows/ GitHub Pages deployment
-```
+- [VISION](docs/product/VISION.md) - audience and principles
+- [REQUIREMENTS](docs/product/REQUIREMENTS.md) - scope
+- [ARCHITECTURE](docs/engineering/ARCHITECTURE.md) - layers and modules
+- [DATA_MODEL](docs/engineering/DATA_MODEL.md) - project/page/node schemas
+- [DESIGN_SYSTEM](docs/design/DESIGN_SYSTEM.md) - editor design language
+- [CONVENTIONS](docs/process/CONVENTIONS.md) - git, code, docs
+- [GLOSSARY](docs/GLOSSARY.md) - shared vocabulary
+- [AGENTS.md](AGENTS.md) - agent entry point
 
-## The property model
+## How it works
 
-A node definition describes a piece of HTML:
+- `src/core` - pure TypeScript model: property descriptors, node registry, tree operations,
+  history, serialization.
+- `src/elements` - artist-facing element definitions (HTML tag + properties + defaults).
+- `src/render` - resolves properties into CSS, attributes and text; exports static HTML.
+- `src/ui` - React editor shell (palette, hierarchy, inspector, canvas).
 
-```ts
-{
-  type: 'heading',
-  label: 'Heading',
-  category: 'Text',
-  tag: 'h2',
-  properties: [
-    exportedProp({
-      name: 'text',
-      label: 'Text',
-      type: 'string',
-      default: 'Heading',
-      group: 'Content',
-      content: true,        // becomes the element's text content
-    }),
-    // ...typography properties
-  ],
-}
-```
-
-A property can write to CSS (`css: 'background-color'`), an HTML attribute (`attr: 'src'`),
-the text content (`content: true`) or nothing at all (editor-only metadata). The optional
-`format` hook maps artist values to CSS, e.g. a grid column count of `3` becomes
-`repeat(3, minmax(0, 1fr))`.
-
-Usage flags decide what happens to a property:
-
-| Flag          | Meaning                                        |
-| ------------- | ---------------------------------------------- |
-| `Storage`     | included when the document is serialized       |
-| `Editor`      | shown in the inspector                         |
-| `NoInspector` | stored, but never shown                        |
-| `ReadOnly`    | shown, but not editable                        |
-| `Advanced`    | grouped under the Advanced fold                |
-| `Animate`     | reserved for a future timeline                 |
+A property can write CSS, an HTML attribute, text content, or nothing. Hints and usage flags
+decide how the inspector edits it - the same contract everywhere.
 
 ## Deployment
 
-Pushing to `main` runs `.github/workflows/deploy.yml`, builds the PWA and publishes it to
-GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions**.
+GitHub Pages via Actions (`.github/workflows/deploy.yml`). Set **Pages -> Source** to
+**GitHub Actions**. Base path comes from `BASE_PATH`, set by the workflow from the repo name.
 
-The Vite `base` path comes from `BASE_PATH`, which the workflow sets to `/<repo-name>/`, so
-renaming the repository needs no code changes.
+## License
 
-## Roadmap ideas
-
-- Drag & drop in the hierarchy and viewport
-- Cross-node references (graph edges between nodes, like Godot signals)
-- A style sheet per node instead of inline styles
-- Reusable components / prefabs
-- Responsive breakpoints and a pages list
-- Animation timeline (`Animate` usage flag is already reserved)
+TBD.
