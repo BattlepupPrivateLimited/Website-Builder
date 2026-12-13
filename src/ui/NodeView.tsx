@@ -1,7 +1,7 @@
-import { createElement, type MouseEvent } from 'react';
+import { createElement, type ChangeEvent, type MouseEvent } from 'react';
 import { resolveNodeDef } from '../core/registry';
 import type { PropertyValue, SceneNode } from '../core/types';
-import { resolveAttributes, resolveContent, resolveStyle } from '../render/style';
+import { booleanAttributeNames, resolveAttributes, resolveContent, resolveStyle } from '../render/style';
 
 export interface SelectModifiers {
   toggle: boolean;
@@ -38,19 +38,32 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: No
   const attributes = resolveAttributes(def, node, effectiveProps);
   const content = resolveContent(def, node, effectiveProps);
 
+  // Translate HTML attribute names/values to what React DOM expects.
+  // Which attributes are boolean comes from the PropertyDef contract, not a name list.
+  const booleanAttrs = booleanAttributeNames(def);
+  const reactAttributes: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(attributes)) {
+    if (booleanAttrs.has(name)) reactAttributes[name] = value === '';
+    else if (name === 'for') reactAttributes.htmlFor = value;
+    else reactAttributes[name] = value;
+  }
+  // An option's selected state is expressed via the parent select's value in React.
+  if (def.tag === 'option') delete reactAttributes.selected;
+
   const props: Record<string, unknown> = {
-    ...attributes,
+    ...reactAttributes,
     style,
     'data-node-id': node.id,
     'data-node-type': node.type,
     className: selectedIds.includes(node.id) ? 'scene-node is-selected' : 'scene-node',
     onClick: (event: MouseEvent) => {
+      // Buttons keep their authored type for export, but never submit from the canvas.
+      if (def.tag === 'button') event.preventDefault();
       event.stopPropagation();
       onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     },
   };
 
-  if (def.tag === 'button') props.type = 'button';
   if (def.tag === 'a') {
     props.href = attributes.href ?? '#';
     props.onClick = (event: MouseEvent) => {
@@ -60,8 +73,31 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: No
     };
   }
 
+  // The canvas is a selection surface, not a live form: text controls are
+  // read-only here (quieting React's controlled-field warnings) and edited
+  // through the inspector instead. A select has no read-only semantics, so
+  // its value is controlled by the model and change attempts just re-select.
+  if (def.tag === 'input' || def.tag === 'textarea') {
+    props.readOnly = true;
+  }
+  if (def.tag === 'textarea') {
+    // React wants textarea text via defaultValue, not children.
+    if (content) props.defaultValue = content;
+  }
+  if (def.tag === 'select') {
+    const selectedOption = node.children
+      .map((child) => effectivePropsById?.get(child.id) ?? child.props)
+      .find((childProps) => childProps.selected === true);
+    if (selectedOption) props.value = String(selectedOption.value ?? '');
+    props.onChange = (event: ChangeEvent<HTMLSelectElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onSelect(node.id, { toggle: false, range: false });
+    };
+  }
+
   const children = [
-    ...(content ? [content] : []),
+    ...(content && def.tag !== 'textarea' ? [content] : []),
     ...node.children.map((child) => (
       <NodeView
         key={child.id}

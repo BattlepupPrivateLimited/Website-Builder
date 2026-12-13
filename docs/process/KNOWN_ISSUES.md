@@ -13,9 +13,9 @@
 | KI-003 | Tokens/components exist in core; no token editor or component UI yet | No shared design system in the editor yet | M3 |
 | KI-004 | No project folder access (FSA/ZIP) | Only localStorage + JSON download | M4 |
 | KI-005 | Preview uses inline styles; export uses inline attributes | Preview and export CSS can drift | M4 |
-| KI-006 | Unit tests cover `src/core` only; no component/e2e tests yet | UI regressions are manual | M2 |
-| KI-007 | Element library is limited to 9 types | "Broad HTML coverage" unmet | M2 |
+| KI-006 | Unit/component tests cover core, render resolution and key panels; no e2e tests yet | Editor flows are regression-tested only below the browser level | M2 |
 | KI-08 | No asset pipeline | Images are URLs only | M4 |
+| KI-009 | Parent-type constraints are not enforced (list items, options, table parts, captions can nest anywhere) | Invalid HTML nesting is possible; browsers repair it unpredictably on export | Follow-up (needs parent rules beyond boolean `allowChildren`) |
 
 ## Technical debt
 

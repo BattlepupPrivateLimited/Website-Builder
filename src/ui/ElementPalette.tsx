@@ -10,6 +10,8 @@ const CATEGORY_GLYPHS: Record<string, string> = {
   Text: 'T',
   Media: '◉',
   Actions: '⬒',
+  Forms: '✎',
+  Tables: '▤',
 };
 
 export function categoryGlyph(category: string): string {
@@ -17,7 +19,11 @@ export function categoryGlyph(category: string): string {
 }
 
 export function ElementPalette({ onAdd }: ElementPaletteProps) {
-  const groups = nodeDefsByCategory().filter((group) => group.category !== 'Structure');
+  // The page root is the canvas itself, so it is never offered as a new element;
+  // other Structure landmarks (header, nav, main, …) are.
+  const groups = nodeDefsByCategory()
+    .map((group) => ({ category: group.category, defs: group.defs.filter((def) => def.type !== 'page') }))
+    .filter((group) => group.defs.length > 0);
 
   return (
     <section className="panel-section palette">

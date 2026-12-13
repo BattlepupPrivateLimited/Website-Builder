@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tokenRef } from '../core/tokens';
 import { exportedProp } from '../core/properties';
 import type { NodeDef, SceneNode } from '../core/types';
-import { resolveContent, resolveStyle } from './style';
+import { resolveAttributes, resolveContent, resolveStyle } from './style';
 
 const def: NodeDef = {
   type: 'test/grid',
@@ -33,6 +33,34 @@ describe('token-valued properties in rendering', () => {
     });
     expect(resolveStyle(def, node({ columns: 3 }))).toEqual({
       'grid-template-columns': 'repeat(3, minmax(0, 1fr))',
+    });
+  });
+
+  it('omits false boolean attributes and emits true ones bare', () => {
+    const boolDef: NodeDef = {
+      type: 'test/input',
+      label: 'Input',
+      category: 'Test',
+      tag: 'input',
+      properties: [
+        exportedProp({ name: 'required', label: 'Required', type: 'boolean', default: false, attr: 'required' }),
+        exportedProp({ name: 'disabled', label: 'Disabled', type: 'boolean', default: false, attr: 'disabled' }),
+        exportedProp({ name: 'name', label: 'Name', type: 'string', default: '', attr: 'name' }),
+      ],
+    };
+    const boolNode = (props: SceneNode['props']): SceneNode => ({
+      id: 'n',
+      type: 'test/input',
+      name: 'N',
+      props,
+      children: [],
+    });
+    expect(resolveAttributes(boolDef, boolNode({ required: false, disabled: true, name: 'email' }))).toEqual({
+      disabled: '',
+      name: 'email',
+    });
+    expect(resolveAttributes(boolDef, boolNode({ required: true, disabled: false, name: '' }))).toEqual({
+      required: '',
     });
   });
 

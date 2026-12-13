@@ -143,7 +143,10 @@ exportDocumentToHtml(doc): string
 Pass breakpoint-effective props (from `effectivePropsByNodeId`) as `props` to render a
 node at a given breakpoint; the canvas frame strip does this per enabled breakpoint.
 
-Two consumers (React canvas, HTML export) share these resolvers.
+Two consumers (React canvas, HTML export) share these resolvers. Boolean attribute
+properties are presence-based: `false` omits the attribute, `true` emits it bare;
+the React canvas additionally maps boolean attributes to real booleans, `for` to
+`htmlFor`, renders form controls read-only, and passes textarea text as `defaultValue`.
 
 ## Editor state (`src/core/session.ts`, ADR-0005)
 

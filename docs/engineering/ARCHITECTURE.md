@@ -38,7 +38,9 @@ Platform adapters   File System Access, localStorage, service worker
 ### Elements (`src/elements`)
 
 Artist-facing node definitions. Each owns its HTML tag, base styles, property list and
-defaults. `shared.ts` holds reusable property bundles.
+defaults. `shared.ts` holds reusable property bundles (plus attribute helpers for
+string/boolean HTML attributes). Coverage spans semantic landmarks, layout, text and
+lists, media, actions, forms and tables — all expressed through `PropertyDef` only.
 
 ### Render (`src/render`)
 

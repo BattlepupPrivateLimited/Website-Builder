@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { createNode } from '../core/document';
+import { allNodeDefs, getNodeDef } from '../core/registry';
+import { registerBuiltinNodes } from './index';
+
+registerBuiltinNodes();
+
+describe('built-in element library', () => {
+  it('registers unique types with labels, categories and tags', () => {
+    const defs = allNodeDefs();
+    expect(defs.length).toBe(39);
+    expect(new Set(defs.map((def) => def.type)).size).toBe(defs.length);
+    for (const def of defs) {
+      expect(def.label, def.type).not.toBe('');
+      expect(def.category, def.type).not.toBe('');
+      expect(def.tag, def.type).toMatch(/^[a-z][a-z0-9-]*$/);
+    }
+  });
+
+  it('gives every property a unique name that maps to CSS, an attribute or content', () => {
+    for (const def of allNodeDefs()) {
+      const names = def.properties.map((property) => property.name);
+      expect(new Set(names).size, `${def.type} has duplicate property names`).toBe(names.length);
+      for (const property of def.properties) {
+        expect(
+          property.css ?? property.attr ?? (property.content ? property.name : undefined),
+          `${def.type}.${property.name} must map to css, attr or content`,
+        ).toBeTruthy();
+      }
+      for (const key of Object.keys(def.defaults?.props ?? {})) {
+        expect(names, `${def.type} default "${key}" is not a declared property`).toContain(key);
+      }
+    }
+  });
+
+  it('covers landmarks, lists, media, forms and tables via the PropertyDef contract', () => {
+    const expectedTags: Record<string, string> = {
+      header: 'header',
+      nav: 'nav',
+      main: 'main',
+      footer: 'footer',
+      aside: 'aside',
+      article: 'article',
+      'unordered-list': 'ul',
+      'ordered-list': 'ol',
+      'list-item': 'li',
+      blockquote: 'blockquote',
+      divider: 'hr',
+      video: 'video',
+      audio: 'audio',
+      iframe: 'iframe',
+      figure: 'figure',
+      figcaption: 'figcaption',
+      form: 'form',
+      label: 'label',
+      input: 'input',
+      textarea: 'textarea',
+      select: 'select',
+      option: 'option',
+      table: 'table',
+      'table-head': 'thead',
+      'table-body': 'tbody',
+      'table-row': 'tr',
+      'table-header-cell': 'th',
+      'table-cell': 'td',
+    };
+    for (const [type, tag] of Object.entries(expectedTags)) {
+      expect(getNodeDef(type)?.tag, type).toBe(tag);
+    }
+    const categories = new Set(allNodeDefs().map((def) => def.category));
+    for (const category of ['Structure', 'Forms', 'Tables', 'Media', 'Text']) {
+      expect(categories.has(category), category).toBe(true);
+    }
+  });
+
+  it('creates a node of every type with its defaults applied', () => {
+    for (const def of allNodeDefs()) {
+      const node = createNode(def.type);
+      expect(node.type).toBe(def.type);
+      expect(node.name).not.toBe('');
+      for (const property of def.properties) {
+        expect(node.props, `${def.type}.${property.name}`).toHaveProperty(property.name);
+      }
+    }
+  });
+
+  it('marks void and leaf elements as childless and containers as parents', () => {
+    for (const type of ['input', 'divider', 'video', 'audio', 'iframe']) {
+      expect(getNodeDef(type)?.allowChildren, type).toBe(false);
+    }
+    for (const type of ['header', 'main', 'form', 'select', 'table', 'unordered-list', 'figure']) {
+      expect(getNodeDef(type)?.allowChildren, type).toBe(true);
+    }
+  });
+});
