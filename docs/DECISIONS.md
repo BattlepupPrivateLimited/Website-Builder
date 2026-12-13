@@ -13,6 +13,7 @@ supersede them with a new record instead of rewriting history.
 | [0002](engineering/decisions/ADR-0002-property-descriptors-as-single-contract.md) | Property descriptors are the single contract | Accepted |
 | [0003](engineering/decisions/ADR-0003-breakpoint-overrides-cascade-mobile-first.md) | Breakpoint overrides cascade mobile-first | Accepted |
 | [0004](engineering/decisions/ADR-0004-breakpoint-removal-and-component-storage.md) | Breakpoint removal drops overrides; components are portable | Accepted |
+| [0005](engineering/decisions/ADR-0005-editor-session-and-canvas.md) | Editor session snapshots, project autosave, breakpoint frame strip | Accepted |
 
 ## Format
 

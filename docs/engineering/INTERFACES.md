@@ -128,26 +128,39 @@ invalid slugs, and component slot-contract mismatches.
 ## Renderer (`src/render`)
 
 ```ts
-resolveStyle(def, node): Record<string, string>     // CSS declarations
-resolveAttributes(def, node): Record<string, string>
-resolveContent(def, node): string | null
+resolveStyle(def, node, props?): Record<string, string>     // CSS declarations
+resolveAttributes(def, node, props?): Record<string, string>
+resolveContent(def, node, props?): string | null
 renderNodeToHtml(node): string
 exportDocumentToHtml(doc): string
 ```
 
+Pass breakpoint-effective props (from `effectivePropsByNodeId`) as `props` to render a
+node at a given breakpoint; the canvas frame strip does this per enabled breakpoint.
+
 Two consumers (React canvas, HTML export) share these resolvers.
 
-## Editor state (planned)
+## Editor state (`src/core/session.ts`, ADR-0005)
 
 ```ts
+interface EditorSnapshot { project: ProjectFile; pages: Record<string, PageFile> }
 interface EditorSession {
-  project: ProjectFile | null;
-  pages: Record<string, PageFile>;
-  activePageId: string;
+  history: History<EditorSnapshot>;   // undoable content (crosses pages)
+  activePageId: string;               // ephemeral, outside history
   activeBreakpointId: string | null;
-  selection: string[];          // node ids, multi-select
-  history: History<EditorSnapshot>;
+  selection: string[];                // node ids in the active page
 }
+
+createSession(project, pages, options?): EditorSession
+getActivePage(session): PageFile
+applyToActivePage(session, update): EditorSession
+applyToActiveRoot(session, update): EditorSession
+setActivePage(session, pageId): EditorSession        // clears selection
+setActiveBreakpoint(session, breakpointId | null): EditorSession
+selectNodes(session, nodeIds): EditorSession         // validates against active page
+addPage(session, page): EditorSession                // project entry + page, activates it
+undoSession(session) / redoSession(session): EditorSession   // selection pruned
+migrateLegacyDocument(doc): { project, pages }       // in project.ts
 ```
 
 Commands in, snapshots out. UI never mutates a `SceneNode`.

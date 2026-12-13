@@ -73,6 +73,7 @@ Project folder adapter (FSA + ZIP), draft storage, asset handling, PWA registrat
 ## Current state
 
 M1 core model implemented and unit-tested (breakpoints/overrides, tokens, project/page
-format, components). The editor shell still runs on the legacy single `BuilderDocument` with
-an inline-style preview; multi-page UI, breakpoint canvas and project-folder IO land in
-M2-M4. See `PROGRESS.md`.
+format, components). M2 first slice: the editor runs on a pure `EditorSession`
+(project snapshot history) with a multi-page shell and a side-by-side breakpoint canvas;
+inspector override editing, power-user interactions and project-folder IO land in
+remaining M2/M4 work. See `PROGRESS.md`.
