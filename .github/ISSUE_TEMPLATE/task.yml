@@ -1,0 +1,33 @@
+name: Task
+description: A concrete piece of work that is not a new feature
+title: "chore: "
+labels: ["type/task", "status/needs-triage"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in, what is out.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options: [Editor, Core model, Elements, Renderer, UI, PWA, Docs, CI]
+    validations:
+      required: true
