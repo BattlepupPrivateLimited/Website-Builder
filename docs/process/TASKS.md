@@ -31,7 +31,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Override badges, counts, filter in inspector
 - [x] Power-user interactions (multi-select, copy/paste, search, zoom/pan)
 - [~] Broad HTML element library
-- [ ] Advanced CSS escape hatch
+- [~] Advanced CSS escape hatch
 
 ## M3 - Design system
 

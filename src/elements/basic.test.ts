@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createNode } from '../core/document';
+import { CUSTOM_CSS_PROPERTY } from '../core/properties';
 import { allNodeDefs, getNodeDef } from '../core/registry';
+import { PropertyUsage } from '../core/types';
 import { registerBuiltinNodes } from './index';
 
 registerBuiltinNodes();
@@ -22,6 +24,8 @@ describe('built-in element library', () => {
       const names = def.properties.map((property) => property.name);
       expect(new Set(names).size, `${def.type} has duplicate property names`).toBe(names.length);
       for (const property of def.properties) {
+        // custom-css is consumed directly by resolveStyle, so it maps to none of these.
+        if (property.name === CUSTOM_CSS_PROPERTY) continue;
         expect(
           property.css ?? property.attr ?? (property.content ? property.name : undefined),
           `${def.type}.${property.name} must map to css, attr or content`,
@@ -81,6 +85,17 @@ describe('built-in element library', () => {
       for (const property of def.properties) {
         expect(node.props, `${def.type}.${property.name}`).toHaveProperty(property.name);
       }
+    }
+  });
+
+  it('gives every built-in def the Advanced custom-css property', () => {
+    for (const def of allNodeDefs()) {
+      const prop = def.properties.find((p) => p.name === CUSTOM_CSS_PROPERTY);
+      expect(prop, def.type).toBeTruthy();
+      expect(prop?.type).toBe('text');
+      expect((prop?.usage ?? 0) & PropertyUsage.Advanced).toBeTruthy();
+      expect((prop?.usage ?? 0) & PropertyUsage.Editor).toBeTruthy();
+      expect(createNode(def.type).props[CUSTOM_CSS_PROPERTY]).toBe('');
     }
   });
 
