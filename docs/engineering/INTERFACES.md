@@ -47,6 +47,8 @@ updateProperty(doc, nodeId, property, value): BuilderDocument
 renameNode(doc, nodeId, name): BuilderDocument
 addChildNode(doc, parentId, node): BuilderDocument
 deleteNode(doc, nodeId): BuilderDocument
+cloneWithNewIds(node): SceneNode          // copy/paste subtree clone, fresh ids
+flattenNodeIds(root): string[]            // document-order ids (children + slots)
 ```
 
 All operations are immutable and share untouched branches. Tree walks include component-slot

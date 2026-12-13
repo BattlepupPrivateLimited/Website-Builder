@@ -7,10 +7,10 @@
 ## Now
 
 - **Milestone**: M2 Editor loop - in progress (milestone #3, tickets #12-#17)
-- **State**: session/canvas slice merged (#18). Inspector slice on
-  `feat/m2-inspector-overrides`: scope selector (Base/breakpoint), effective values with
-  source badges, per-breakpoint override count chips, overrides-only filter, override
-  editing and reset. Next: power-user interactions (#15).
+- **State**: session/canvas (#18) and inspector overrides (#19) merged. Power-user slice
+  on `feat/m2-power-user`: ctrl/shift multi-select (canvas + hierarchy), copy/paste with
+  fresh ids, hierarchy search, canvas zoom (25–200%) and drag-to-pan. Next: broad
+  element library (#16), then Advanced CSS (#17).
 
 ## Done
 
@@ -29,9 +29,9 @@
 
 ## Next
 
-1. Merge the inspector overrides slice; close ticket #14.
-2. Power-user interactions (#15): multi-select, copy/paste, hierarchy search, zoom/pan.
-3. Then broad element library (#16) and Advanced CSS escape hatch (#17).
+1. Merge the power-user slice; close ticket #15.
+2. Broad HTML element library (#16).
+3. Advanced CSS escape hatch (#17), then M2 close-out.
 
 ## Blocked / open
 
