@@ -24,6 +24,8 @@ interface ViewportProps {
   onResizeCommit?: (nodeId: string, size: { width?: string; height?: string }) => void;
   /** Whether width/height resizing applies to the current selection (Q20). */
   resizeAxes?: { width: boolean; height: boolean };
+  /** Resolve local asset paths to canvas object URLs (M4 Q25). */
+  assetUrlForPath?: (path: string) => string | undefined;
 }
 
 interface FrameProps {
@@ -35,6 +37,7 @@ interface FrameProps {
   selectedIds: string[];
   zoom: number;
   resizeAxes?: { width: boolean; height: boolean };
+  assetUrlForPath?: ViewportProps['assetUrlForPath'];
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivate: (id: string) => void;
   onResizeCommit?: ViewportProps['onResizeCommit'];
@@ -220,6 +223,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
   selectedIds,
   zoom,
   resizeAxes,
+  assetUrlForPath,
   onSelect,
   onActivate,
   onResizeCommit,
@@ -328,6 +332,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
           effectivePropsById={effectivePropsById}
           resolveSelectId={resolveSelectId}
           styleOverrides={styleOverrides}
+          assetUrlForPath={assetUrlForPath}
         />
         {showHandles && box && resizeAxes && selectedId && (
           <ResizeHandles
@@ -360,6 +365,7 @@ export function Viewport({
   onActivateBreakpoint,
   onResizeCommit,
   resizeAxes,
+  assetUrlForPath,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
@@ -415,6 +421,7 @@ export function Viewport({
             selectedIds={selectedIds}
             zoom={zoom}
             resizeAxes={resizeAxes}
+            assetUrlForPath={assetUrlForPath}
             onSelect={onSelect}
             onActivate={onActivateBreakpoint}
             onResizeCommit={onResizeCommit}

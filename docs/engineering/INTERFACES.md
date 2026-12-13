@@ -155,6 +155,18 @@ With M3 options the export expands component instances and inlines
 `tokensToCss` as a `:root` `<style>` block; without options the legacy
 single-document output is unchanged.
 
+M4 adds the multi-page site export (`src/render/site.ts`):
+
+```ts
+exportSite(project, pages, assetBytes): { files: Record<string, string | Uint8Array>, warnings: string[] }
+```
+
+Shared `styles.css` (tokens, per-page-prefixed classes, base rules +
+`min-width` diffs per enabled breakpoint; components expanded per CSS level
+so instance breakpoint overrides land in the right media query), one HTML
+file per page plus `404.html`, `robots.txt`, conditional `sitemap.xml`, and
+asset files. Asset references rewrite relative to page depth.
+
 Pass breakpoint-effective props (from `effectivePropsByNodeId`) as `props` to render a
 node at a given breakpoint; the canvas frame strip does this per enabled breakpoint.
 
@@ -205,22 +217,51 @@ migrateLegacyDocument(doc): { project, pages }       // in project.ts
 
 Commands in, snapshots out. UI never mutates a `SceneNode`.
 
-## Platform adapters (planned)
+## Assets & project files (`src/core/assets.ts`, `src/core/projectFiles.ts`)
 
 ```ts
-interface ProjectStorage {
-  openFolder(): Promise<ProjectHandle | null>;
-  read(handle): Promise<ProjectData>;
-  write(handle, data): Promise<void>;
-  exportZip(data): Promise<Blob>;
-  importZip(file: File): Promise<ProjectData>;
-}
+planAssetImport(manifest, { name, size, hash?, mime? }): { entry: AssetEntry, deduped: boolean }
+removeAssetEntry(manifest, path): AssetEntry[]
+normalizeAssetRef(value): string | null        // "assets/x" | "./assets/x" | "/assets/x"
+relativizeAssetRef(value, depth): string
+collectAssetReferenceCounts(project, pages): Map<string, number>
+assertValidAssetPath(path): void               // exactly "assets/<file>"
 
-interface DraftStore {
-  load(): Promise<ProjectData | null>;
-  save(data): Promise<void>;
-  clear(): Promise<void>;
-}
+interface ProjectBundle { project; pages: Record<string, PageFile>; assets: Record<string, Uint8Array> }
+projectToFiles(bundle): Record<string, string | Uint8Array>   // throws naming byte-less manifest entries
+filesToProject(files, { hashes? }?): ProjectBundle            // unwraps one folder; derives unlisted assets
+snapshotKey(project, pages): string                           // dirtycheck key vs last explicit save
+pageFilePath(slug): string                                    // home -> pages/index.json
 ```
 
-Adapters are swappable so core logic is testable without a browser.
+## Platform adapters (`src/lib`, ADR-0006)
+
+```ts
+// zip.ts (fflate; 200MB/10k-entry/traversal guards on import)
+zipFiles(files): Uint8Array
+unzipBytes(data): Record<string, Uint8Array>
+downloadBytes(filename, bytes): void
+
+// draft.ts (IndexedDB; memory backend fallback; localStorage v2 migrates in)
+createDraftStore(backend, persistent): DraftStore
+interface DraftStore {
+  load(): Promise<DraftData | null>;   // { project, pages, assets, savedKey, folderName }
+  save(data): Promise<void>;
+  clear(): Promise<void>;
+  loadFolderHandle<T>(): Promise<{ handle: T, projectId: string | null } | null>;
+  saveFolderHandle(handle, projectId): Promise<void>;
+  hasCorruptDraft(): Promise<boolean>;   // backs up raw record, then true
+  clearFolderHandle(): Promise<void>;
+}
+hashBytes(bytes): Promise<string>      // SHA-256 hex; FNV-1a fallback
+
+// project-fs.ts (File System Access; narrow local handle typings)
+supportsFileSystemAccess(): boolean
+pickProjectFolder(): Promise<FsDirectoryHandle | null>
+readProjectFolder(handle): Promise<Record<string, Uint8Array>>   // managed tree only
+writeProjectFolder(handle, files): Promise<void>                  // + stale managed-file cleanup
+ensureReadWritePermission(handle): Promise<boolean>
+```
+
+Adapters are swappable so core logic is testable without a browser (fake-FSA
+and memory-backend tests cover the seams in Vitest).

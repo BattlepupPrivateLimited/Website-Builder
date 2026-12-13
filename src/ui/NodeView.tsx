@@ -1,5 +1,7 @@
 import { createElement, type ChangeEvent, type MouseEvent } from 'react';
+import { normalizeAssetRef } from '../core/assets';
 import { resolveNodeDef } from '../core/registry';
+import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
 import type { PropertyValue, SceneNode } from '../core/types';
 import { booleanAttributeNames, resolveAttributes, resolveContent, resolveStyle } from '../render/style';
 
@@ -22,6 +24,11 @@ interface NodeViewProps {
   resolveSelectId?: (id: string) => string;
   /** Transient style overrides keyed by rendered node id (resize-drag preview). */
   styleOverrides?: Map<string, Record<string, string>>;
+  /**
+   * Resolve a local asset path (`assets/<file>`) to a canvas URL (object URL
+   * over the imported bytes, M4 Q25). Unresolved paths render as authored.
+   */
+  assetUrlForPath?: (path: string) => string | undefined;
 }
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -40,7 +47,7 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath }: NodeViewProps) {
   const def = resolveNodeDef(node.type);
   const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
   const selectId = resolveSelectId ? resolveSelectId(node.id) : node.id;
@@ -55,11 +62,23 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   // Which attributes are boolean comes from the PropertyDef contract, not a name list.
   const booleanAttrs = booleanAttributeNames(def);
   const reactAttributes: Record<string, unknown> = {};
+  // Object URLs resolve only for media elements — never iframes, whose
+  // (same-origin blob) content could script against the editor (review fix).
+  const isMediaTag = def.tag === 'img' || def.tag === 'video' || def.tag === 'audio';
   for (const [name, value] of Object.entries(attributes)) {
     if (booleanAttrs.has(name)) reactAttributes[name] = value === '';
     else if (name === 'for') reactAttributes.htmlFor = value;
-    else reactAttributes[name] = value;
+    else if ((name === 'src' || name === 'poster') && assetUrlForPath && isMediaTag) {
+      const assetPath = normalizeAssetRef(value);
+      reactAttributes[name] =
+        (assetPath ? assetUrlForPath(assetPath) : undefined) ??
+        sanitizeUrl(value, { allowDataMedia: true }) ??
+        '#';
+    } else if (URL_ATTRIBUTE_NAMES.has(name)) {
+      reactAttributes[name] = sanitizeUrl(value, { allowDataMedia: isMediaTag }) ?? '#';
+    } else reactAttributes[name] = value;
   }
+  if (def.tag === 'iframe' && !('sandbox' in reactAttributes)) reactAttributes.sandbox = '';
   // An option's selected state is expressed via the parent select's value in React.
   if (def.tag === 'option') delete reactAttributes.selected;
 
@@ -81,7 +100,8 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   };
 
   if (def.tag === 'a') {
-    props.href = attributes.href ?? '#';
+    // Use the sanitized href from the attribute pass above (review minor).
+    props.href = typeof reactAttributes.href === 'string' ? reactAttributes.href : '#';
     props.onClick = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
@@ -123,6 +143,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
         effectivePropsById={effectivePropsById}
         resolveSelectId={resolveSelectId}
         styleOverrides={styleOverrides}
+        assetUrlForPath={assetUrlForPath}
       />
     )),
   ];

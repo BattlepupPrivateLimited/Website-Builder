@@ -7,12 +7,14 @@ import { createNode } from '../core/document';
 import { DEFAULT_BREAKPOINTS } from '../core/breakpoints';
 import type { TokenGroup } from '../core/types';
 import { registerBuiltinNodes } from '../elements';
+import { AssetsPanel } from './AssetsPanel';
 import { ComponentInspector } from './ComponentInspector';
 import { ComponentsPanel } from './ComponentsPanel';
 import { ElementPalette } from './ElementPalette';
 import { HierarchyPanel } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 import { PageList } from './PageList';
+import { PageMetaPanel } from './PageMetaPanel';
 import { TokenPanel } from './TokenPanel';
 import { Toolbar } from './Toolbar';
 import { createPage, createProject } from '../core/project';
@@ -60,7 +62,8 @@ describe('editor accessibility (axe)', () => {
         <Toolbar
           canUndo canRedo
           onUndo={() => {}} onRedo={() => {}} onNew={() => {}} onSave={() => {}}
-          onLoad={() => {}} onExport={() => {}}
+          onLoad={() => {}} onExport={() => {}} onOpenFolder={() => {}}
+          folderName={null} fsaSupported dirty={false}
         />
         <PageList
           project={project}
@@ -71,6 +74,33 @@ describe('editor accessibility (axe)', () => {
         />
         <ElementPalette onAdd={() => {}} />
         <HierarchyPanel root={root} selectedIds={[root.id]} onSelect={() => {}} onToggleCollapsed={() => {}} />
+      </div>,
+    );
+    await expectNoSeriousAxe(container);
+  });
+
+  it('assets and page-meta panels have no serious violations (M4)', async () => {
+    const page = createPage({ name: 'Home', slug: '', title: 'Home', description: 'Desc' });
+    const project = createProject({ name: 'Site', pages: [{ id: page.id, slug: '' }] });
+    project.assets = [{ path: 'assets/hero.jpg', name: 'hero.jpg', size: 2048 }];
+    const { container } = render(
+      <div>
+        <AssetsPanel
+          assets={project.assets}
+          presentPaths={new Set(['assets/hero.jpg'])}
+          refCounts={new Map([['assets/hero.jpg', 2]])}
+          canApply
+          onImport={() => {}}
+          onApply={() => {}}
+          onDelete={() => {}}
+        />
+        <PageMetaPanel
+          page={page}
+          project={project}
+          onPageField={() => {}}
+          onSlugChange={() => undefined}
+          onSettingsField={() => undefined}
+        />
       </div>,
     );
     await expectNoSeriousAxe(container);

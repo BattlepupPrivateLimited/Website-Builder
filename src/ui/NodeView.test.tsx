@@ -93,6 +93,31 @@ describe('NodeView form and media rendering', () => {
     expect(span.style.color).toBe('red');
   });
 
+  it('resolves asset object URLs for images but never for iframes, and sandboxes iframes (review blocker 3)', () => {
+    const assetUrlForPath = (path: string) => `blob:mock/${path}`;
+    const { container: imgBox } = render(
+      <NodeView
+        node={node('image', { src: 'assets/hero.jpg', alt: 'Hero' })}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        assetUrlForPath={assetUrlForPath}
+      />,
+    );
+    expect(imgBox.querySelector('img')?.getAttribute('src')).toBe('blob:mock/assets/hero.jpg');
+
+    const { container: frameBox } = render(
+      <NodeView
+        node={node('iframe', { src: 'assets/evil.html', title: 'Embed' })}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        assetUrlForPath={assetUrlForPath}
+      />,
+    );
+    const frame = frameBox.querySelector('iframe');
+    expect(frame?.getAttribute('src')).toBe('assets/evil.html');
+    expect(frame?.hasAttribute('sandbox')).toBe(true);
+  });
+
   it('renders a button with its authored type', () => {
     const { container } = render(
       <NodeView node={node('button', { text: 'Send', type: 'submit' })} selectedIds={[]} onSelect={vi.fn()} />,

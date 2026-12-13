@@ -1,0 +1,217 @@
+import { useState } from 'react';
+import type { PageFile, ProjectFile } from '../core/types';
+
+interface PageMetaPanelProps {
+  page: PageFile;
+  project: ProjectFile;
+  onPageField: (field: 'name' | 'title' | 'description' | 'socialImage', value: string) => void;
+  /** Returns an error message when the slug is rejected (collision/invalid/home). */
+  onSlugChange: (slug: string) => string | undefined;
+  onSettingsField: (field: 'name' | 'baseUrl' | 'language' | 'favicon', value: string) => string | undefined;
+}
+
+function isValidBaseUrl(value: string): boolean {
+  if (value.trim() === '') return true;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Page metadata + project settings for the active page (M4, Q21/Q22): the
+ * values the site export writes into each page's <head> and the sitemap.
+ * Slug commits on blur/Enter with inline errors; the home slug is fixed.
+ */
+export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSettingsField }: PageMetaPanelProps) {
+  const [slugDraft, setSlugDraft] = useState(page.slug);
+  const [slugError, setSlugError] = useState<string | undefined>(undefined);
+  const [baseUrlDraft, setBaseUrlDraft] = useState(project.settings.baseUrl ?? '');
+  const [baseUrlError, setBaseUrlError] = useState<string | undefined>(undefined);
+
+  const commitSlug = () => {
+    const next = slugDraft.trim();
+    if (next === page.slug) {
+      setSlugError(undefined);
+      return;
+    }
+    const error = onSlugChange(next);
+    if (error) {
+      setSlugError(error);
+      setSlugDraft(page.slug);
+    } else {
+      setSlugError(undefined);
+    }
+  };
+
+  const commitBaseUrl = () => {
+    const next = baseUrlDraft.trim();
+    if (!isValidBaseUrl(next)) {
+      setBaseUrlError('Enter an http(s) URL, e.g. https://example.com');
+      setBaseUrlDraft(project.settings.baseUrl ?? '');
+      return;
+    }
+    setBaseUrlError(undefined);
+    onSettingsField('baseUrl', next);
+  };
+
+  const isHome = page.slug === '';
+
+  return (
+    <section className="panel-section page-meta-panel" aria-label="Page and project metadata">
+      <h2 className="panel-title">Page</h2>
+      <div className="field">
+        <label className="field-label" htmlFor="page-meta-name">
+          Page name
+        </label>
+        <div className="field-control">
+          <input
+            id="page-meta-name"
+            type="text"
+            value={page.name}
+            onChange={(e) => onPageField('name', e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="page-meta-title">
+          Title (browser tab)
+        </label>
+        <div className="field-control">
+          <input
+            id="page-meta-title"
+            type="text"
+            value={page.title}
+            placeholder={page.name}
+            onChange={(e) => onPageField('title', e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="page-meta-slug">
+          Slug (URL path)
+        </label>
+        <div className="field-control">
+          <input
+            id="page-meta-slug"
+            type="text"
+            value={slugDraft}
+            disabled={isHome}
+            placeholder={isHome ? 'Home page — always /' : 'about, blog/post'}
+            onChange={(e) => setSlugDraft(e.target.value)}
+            onBlur={commitSlug}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
+          />
+        </div>
+        {slugError ? (
+          <p className="field-error" role="alert">
+            {slugError}
+          </p>
+        ) : isHome ? (
+          <p className="field-hint">The home page always lives at /</p>
+        ) : (
+          <p className="field-hint">Lowercase words joined by - and /</p>
+        )}
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="page-meta-description">
+          Description
+        </label>
+        <div className="field-control">
+          <textarea
+            id="page-meta-description"
+            rows={2}
+            value={page.description}
+            placeholder="Shown in search results and previews"
+            onChange={(e) => onPageField('description', e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="page-meta-social">
+          Social image
+        </label>
+        <div className="field-control">
+          <input
+            id="page-meta-social"
+            type="text"
+            value={page.socialImage ?? ''}
+            placeholder="assets/share.jpg or https://…"
+            onChange={(e) => onPageField('socialImage', e.target.value)}
+          />
+        </div>
+      </div>
+
+      <h2 className="panel-title page-meta-settings-title">Project</h2>
+      <div className="field">
+        <label className="field-label" htmlFor="project-meta-name">
+          Site name
+        </label>
+        <div className="field-control">
+          <input
+            id="project-meta-name"
+            type="text"
+            value={project.name}
+            onChange={(e) => onSettingsField('name', e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="project-meta-baseurl">
+          Base URL (for sitemap)
+        </label>
+        <div className="field-control">
+          <input
+            id="project-meta-baseurl"
+            type="text"
+            value={baseUrlDraft}
+            placeholder="https://example.com"
+            onChange={(e) => setBaseUrlDraft(e.target.value)}
+            onBlur={commitBaseUrl}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
+          />
+        </div>
+        {baseUrlError ? (
+          <p className="field-error" role="alert">
+            {baseUrlError}
+          </p>
+        ) : (
+          <p className="field-hint">Leave empty to skip sitemap.xml</p>
+        )}
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="project-meta-language">
+          Language
+        </label>
+        <div className="field-control">
+          <input
+            id="project-meta-language"
+            type="text"
+            value={project.settings.language}
+            onChange={(e) => onSettingsField('language', e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="project-meta-favicon">
+          Favicon
+        </label>
+        <div className="field-control">
+          <input
+            id="project-meta-favicon"
+            type="text"
+            value={project.settings.favicon ?? ''}
+            placeholder="assets/favicon.ico or https://…"
+            onChange={(e) => onSettingsField('favicon', e.target.value)}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
