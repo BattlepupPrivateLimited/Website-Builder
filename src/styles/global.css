@@ -274,6 +274,71 @@ textarea {
   white-space: nowrap;
 }
 
+/* ------------------------------------------------------------------ pages */
+
+.page-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.page-list-header .panel-title {
+  margin-bottom: 0;
+}
+
+.page-add-button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.page-list-items {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.page-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.page-row:hover {
+  background: var(--panel-2);
+}
+
+.page-row.is-active {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.page-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-row-slug {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ------------------------------------------------------------- hierarchy */
 
 .hierarchy {
@@ -357,20 +422,69 @@ textarea {
   position: relative;
   height: 100%;
   overflow: auto;
-  padding: 32px;
+}
+
+.viewport-strip {
   display: flex;
-  justify-content: center;
   align-items: flex-start;
+  gap: 24px;
+  padding: 32px;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+
+.breakpoint-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.breakpoint-frame-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.breakpoint-frame-header:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.breakpoint-frame-header.is-active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.breakpoint-frame-width {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 .viewport-canvas {
-  width: min(100%, 920px);
-  min-height: 100%;
+  min-height: 420px;
   background: #fff;
   color: #1b1e28;
   border-radius: 8px;
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
   overflow: auto;
+}
+
+.viewport-empty {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .viewport-badge {
@@ -608,7 +722,7 @@ textarea {
     border-bottom: 1px solid var(--border);
   }
 
-  .viewport {
+  .viewport-strip {
     padding: 16px;
   }
 }

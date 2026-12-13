@@ -1,73 +1,97 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  addChildNode,
-  createDocument,
-  createNode,
-  deleteNode,
-  findNode,
-  findParent,
-  renameNode,
-  toggleCollapsed,
-  updateProperty,
-} from '../core/document';
-import {
-  createHistory,
-  pushHistory,
-  redoHistory,
-  undoHistory,
-} from '../core/history';
+import { createNode, findNode, findParent, insertNode, removeNode, updateNode } from '../core/document';
+import { createPage, createProject } from '../core/project';
 import { resolveNodeDef } from '../core/registry';
 import { parseDocument, serializeDocument } from '../core/serialize';
+import {
+  addPage,
+  applyToActivePage,
+  applyToActiveRoot,
+  createSession,
+  getActivePage,
+  getSnapshot,
+  redoSession,
+  selectNodes,
+  setActiveBreakpoint,
+  setActivePage,
+  undoSession,
+  type EditorSession,
+} from '../core/session';
 import type { BuilderDocument, PropertyValue } from '../core/types';
 import { downloadFile, slugify } from '../lib/download';
-import { loadDocument, saveDocument } from '../lib/storage';
+import { loadEditorData, saveEditorData } from '../lib/storage';
 import { exportDocumentToHtml } from '../render/html';
 import { ElementPalette } from './ElementPalette';
 import { HierarchyPanel } from './HierarchyPanel';
 import { Inspector } from './Inspector';
+import { PageList } from './PageList';
 import { Toolbar } from './Toolbar';
 import { Viewport } from './Viewport';
 
-export function App() {
-  const [history, setHistory] = useState(() =>
-    createHistory(loadDocument() ?? createDocument()),
-  );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const doc = history.present;
+function freshSession(): EditorSession {
+  const home = createPage({ name: 'Home', slug: '', title: 'Home' });
+  const project = createProject({ name: 'Untitled site' });
+  project.pages = [{ id: home.id, slug: '' }];
+  return createSession(project, { [home.id]: home });
+}
 
-  const selectedNode = selectedId ? findNode(doc.root, selectedId) : undefined;
+function initialSession(): EditorSession {
+  const stored = loadEditorData();
+  return stored ? createSession(stored.project, stored.pages) : freshSession();
+}
+
+function activePageAsDocument(session: EditorSession): BuilderDocument {
+  const page = getActivePage(session);
+  return {
+    version: 1,
+    name: page.title || page.name,
+    root: page.root,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function App() {
+  const [session, setSession] = useState<EditorSession>(initialSession);
+  const snapshot = getSnapshot(session);
+  const page = getActivePage(session);
+  const doc = page.root;
+  const selectedId = session.selection[0] ?? null;
+  const selectedNode = selectedId ? findNode(doc, selectedId) : undefined;
 
   useEffect(() => {
-    saveDocument(doc);
-  }, [doc]);
+    saveEditorData(snapshot);
+  }, [snapshot]);
 
-  const commit = useCallback((update: (document: BuilderDocument) => BuilderDocument) => {
-    setHistory((current) => pushHistory(current, update(current.present)));
+  const select = useCallback((id: string | null) => {
+    setSession((current) => (id === null ? { ...current, selection: [] } : selectNodes(current, [id])));
   }, []);
 
   const addElement = useCallback(
     (type: string) => {
-      const selected = selectedId ? findNode(doc.root, selectedId) : undefined;
-      const canHoldChildren = selected
-        ? resolveNodeDef(selected.type).allowChildren !== false
-        : false;
-      const parent = canHoldChildren
-        ? selected!
-        : (selected ? findParent(doc.root, selected.id) : undefined) ?? doc.root;
-
       const node = createNode(type);
-      commit((current) => addChildNode(current, parent.id, node));
-      setSelectedId(node.id);
+      setSession((current) => {
+        const root = getActivePage(current).root;
+        const selected = selectedId ? findNode(root, selectedId) : undefined;
+        const canHoldChildren = selected ? resolveNodeDef(selected.type).allowChildren !== false : false;
+        const parent = canHoldChildren
+          ? selected!
+          : (selected ? findParent(root, selected.id) : undefined) ?? root;
+        return selectNodes(applyToActiveRoot(current, (r) => insertNode(r, parent.id, node)), [node.id]);
+      });
     },
-    [commit, doc.root, selectedId],
+    [selectedId],
   );
 
   const deleteSelected = useCallback(() => {
-    if (!selectedNode || selectedNode.id === doc.root.id) return;
-    const parent = findParent(doc.root, selectedNode.id);
-    commit((current) => deleteNode(current, selectedNode.id));
-    setSelectedId(parent?.id ?? null);
-  }, [commit, doc.root, selectedNode]);
+    if (!selectedNode || selectedNode.id === doc.id) return;
+    const parent = findParent(doc, selectedNode.id);
+    setSession((current) =>
+      selectNodes(
+        applyToActiveRoot(current, (r) => removeNode(r, selectedNode.id)),
+        parent ? [parent.id] : [],
+      ),
+    );
+  }, [doc, selectedNode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -79,7 +103,7 @@ export function App() {
 
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        setHistory(event.shiftKey ? redoHistory : undoHistory);
+        setSession(event.shiftKey ? redoSession : undoSession);
         return;
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && !isTyping) {
@@ -93,37 +117,53 @@ export function App() {
   }, [deleteSelected]);
 
   const handleNew = () => {
-    if (!window.confirm('Start a new document? Unsaved changes are lost.')) return;
-    const next = createDocument();
-    setHistory(createHistory(next));
-    setSelectedId(next.root.id);
+    if (!window.confirm('Start a new project? Unsaved changes are lost.')) return;
+    setSession(() => freshSession());
   };
 
   const handleSave = () => {
-    downloadFile(`${slugify(doc.name)}.json`, serializeDocument(doc), 'application/json');
+    const document = activePageAsDocument(session);
+    downloadFile(`${slugify(document.name)}.json`, serializeDocument(document), 'application/json');
   };
 
   const handleLoad = async (file: File) => {
     try {
       const parsed = parseDocument(await file.text());
-      setHistory(createHistory(parsed));
-      setSelectedId(parsed.root.id);
+      setSession((current) =>
+        selectNodes(
+          applyToActivePage(current, (p) => ({ ...p, name: parsed.name, title: parsed.name, root: parsed.root })),
+          [parsed.root.id],
+        ),
+      );
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not load that file.');
     }
   };
 
   const handleExport = () => {
-    downloadFile(`${slugify(doc.name)}.html`, exportDocumentToHtml(doc), 'text/html');
+    const document = activePageAsDocument(session);
+    downloadFile(`${slugify(document.name)}.html`, exportDocumentToHtml(document), 'text/html');
+  };
+
+  const handleAddPage = () => {
+    const name = window.prompt('Page name');
+    if (!name?.trim()) return;
+    const slug = snapshot.project.pages.length === 0 ? '' : slugify(name);
+    const newPage = createPage({ name: name.trim(), slug, title: name.trim() });
+    try {
+      setSession((current) => addPage(current, newPage));
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not add that page.');
+    }
   };
 
   return (
     <div className="app-shell">
       <Toolbar
-        canUndo={history.past.length > 0}
-        canRedo={history.future.length > 0}
-        onUndo={() => setHistory(undoHistory)}
-        onRedo={() => setHistory(redoHistory)}
+        canUndo={session.history.past.length > 0}
+        canRedo={session.history.future.length > 0}
+        onUndo={() => setSession(undoSession)}
+        onRedo={() => setSession(redoSession)}
         onNew={handleNew}
         onSave={handleSave}
         onLoad={handleLoad}
@@ -132,31 +172,60 @@ export function App() {
 
       <div className="app-body">
         <aside className="panel panel-left">
+          <PageList
+            project={snapshot.project}
+            pages={snapshot.pages}
+            activePageId={session.activePageId}
+            onSwitch={(id) => setSession((current) => setActivePage(current, id))}
+            onAdd={handleAddPage}
+          />
           <ElementPalette onAdd={addElement} />
           <HierarchyPanel
-            root={doc.root}
+            root={doc}
             selectedId={selectedId}
-            onSelect={setSelectedId}
-            onToggleCollapsed={(id) => commit((current) => toggleCollapsed(current, id))}
+            onSelect={select}
+            onToggleCollapsed={(id) =>
+              setSession((current) =>
+                applyToActiveRoot(current, (root) =>
+                  updateNode(root, id, (n) => ({ ...n, editor: { ...n.editor, collapsed: !n.editor?.collapsed } })),
+                ),
+              )
+            }
           />
         </aside>
 
         <main className="workspace">
-          <Viewport doc={doc} selectedId={selectedId} onSelect={setSelectedId} />
+          <Viewport
+            project={snapshot.project}
+            page={page}
+            selectedId={selectedId}
+            activeBreakpointId={session.activeBreakpointId}
+            onSelect={select}
+            onActivateBreakpoint={(id) => setSession((current) => setActiveBreakpoint(current, id))}
+          />
         </main>
 
         <aside className="panel panel-right">
           {selectedNode ? (
             <Inspector
               node={selectedNode}
-              canDelete={selectedNode.id !== doc.root.id}
+              canDelete={selectedNode.id !== doc.id}
               onChange={(property, value) =>
-                commit((current) =>
-                  updateProperty(current, selectedNode.id, property, value as PropertyValue),
+                setSession((current) =>
+                  applyToActiveRoot(current, (root) =>
+                    updateNode(root, selectedNode.id, (n) => ({
+                      ...n,
+                      props: { ...n.props, [property]: value as PropertyValue },
+                    })),
+                  ),
                 )
               }
               onRename={(name) =>
-                commit((current) => renameNode(current, selectedNode.id, name))
+                setSession((current) =>
+                  applyToActiveRoot(current, (root) =>
+                    updateNode(root, selectedNode.id, (n) => ({ ...n, name })),
+                  ),
+                )
               }
               onDelete={deleteSelected}
             />
