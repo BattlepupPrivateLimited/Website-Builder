@@ -65,8 +65,8 @@ function encodePng(size, pixels) {
 
 // -------------------------------------------------------------- icon art
 
-const BG_TOP = [124, 108, 246];
-const BG_BOTTOM = [58, 47, 143];
+// Flat brand mark: one solid accent fill, no gradient.
+const BG = [103, 83, 232]; // --accent-action #6753e8
 
 function roundRectSdf(x, y, cx, cy, w, h, r) {
   const qx = Math.abs(x - cx) - (w / 2 - r);
@@ -91,9 +91,9 @@ function segmentDistance(x, y, x1, y1, x2, y2) {
 function insideGlyph(x, y) {
   const half = 0.0175;
   const shapes = [
-    roundRectSdf(x, y, 0.5, 0.29, 0.34, 0.18, 0.055),
-    roundRectSdf(x, y, 0.29, 0.7, 0.28, 0.16, 0.045),
-    roundRectSdf(x, y, 0.71, 0.7, 0.28, 0.16, 0.045),
+    roundRectSdf(x, y, 0.5, 0.29, 0.34, 0.18, 0.015),
+    roundRectSdf(x, y, 0.29, 0.7, 0.28, 0.16, 0.015),
+    roundRectSdf(x, y, 0.71, 0.7, 0.28, 0.16, 0.015),
   ];
   const lines = [
     segmentDistance(x, y, 0.5, 0.38, 0.5, 0.5),
@@ -124,12 +124,10 @@ function renderIcon(size, { maskable = false, rounded = true } = {}) {
           const py = (y + (sy + 0.5) / samples) / size;
 
           const bgInside =
-            maskable || !rounded || roundRectSdf(px, py, 0.5, 0.5, 1, 1, 0.22) <= 0;
+            maskable || !rounded || roundRectSdf(px, py, 0.5, 0.5, 1, 1, 0.06) <= 0;
           if (!bgInside) continue;
 
-          let cr = BG_TOP[0] + (BG_BOTTOM[0] - BG_TOP[0]) * py;
-          let cg = BG_TOP[1] + (BG_BOTTOM[1] - BG_TOP[1]) * py;
-          let cb = BG_TOP[2] + (BG_BOTTOM[2] - BG_TOP[2]) * py;
+          let [cr, cg, cb] = BG;
 
           const gx = (px - 0.5) / scale + 0.5;
           const gy = (py - 0.5) / scale + 0.5;
@@ -158,17 +156,11 @@ function renderIcon(size, { maskable = false, rounded = true } = {}) {
 }
 
 const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7c6cf6"/>
-      <stop offset="1" stop-color="#3a2f8f"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <rect width="64" height="64" rx="4" fill="#6753e8"/>
   <g fill="#fff">
-    <rect x="21" y="13" width="22" height="12" rx="3.5"/>
-    <rect x="10" y="39" width="18" height="10" rx="3"/>
-    <rect x="36" y="39" width="18" height="10" rx="3"/>
+    <rect x="21" y="13" width="22" height="12" rx="1.5"/>
+    <rect x="10" y="39" width="18" height="10" rx="1.5"/>
+    <rect x="36" y="39" width="18" height="10" rx="1.5"/>
   </g>
   <g stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none">
     <path d="M32 25v7M32 32H19v7M32 32h13v7"/>

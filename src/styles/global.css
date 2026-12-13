@@ -1,19 +1,23 @@
 :root {
+  /* Flat dark chrome: solid neutral surfaces separated by 1px borders.
+     No gradients, translucency, shadows or pill radii (see DESIGN_SYSTEM). */
   color-scheme: dark;
-  --bg: #101117;
-  --panel: #161821;
-  --panel-2: #1c1f2b;
-  --panel-3: #222636;
-  --border: #272b3a;
-  --border-strong: #343a4d;
-  --text: #e7e9f2;
-  --muted: #979db4;
+  --bg: #121212;
+  --panel: #1a1a1a;
+  --panel-2: #212121;
+  --panel-3: #2b2b2b;
+  --border: #3d3d3d;
+  --border-strong: #6b6b6b;
+  --text: #f5f5f5;
+  --muted: #a8a8a8;
   --accent: #7b6cf6;
-  --accent-strong: #8f82ff;
-  --accent-soft: rgba(123, 108, 246, 0.16);
-  --danger: #e46a7a;
-  --radius: 10px;
-  --radius-sm: 7px;
+  --accent-strong: #a99bff;
+  --accent-action: #6753e8;
+  --accent-action-hover: #6a5ae0;
+  --accent-soft: #2c2749;
+  --danger: #ff7a86;
+  --radius: 2px;
+  --radius-sm: 2px;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 14px;
 }
@@ -78,10 +82,7 @@ textarea {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background:
-    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.045) 1px, transparent 0)
-    0 0 / 22px 22px,
-    var(--bg);
+  background: var(--bg);
 }
 
 /* -------------------------------------------------------------- toolbar */
@@ -110,9 +111,9 @@ textarea {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: #fff;
-  background: linear-gradient(160deg, var(--accent), #463a9e);
+  background: var(--accent-action);
 }
 
 .toolbar-actions {
@@ -150,7 +151,7 @@ textarea {
 }
 
 .button:hover:not(:disabled) {
-  background: #2a2f42;
+  background: var(--panel-3);
 }
 
 .button:disabled {
@@ -169,24 +170,24 @@ textarea {
 }
 
 .button.primary {
-  background: var(--accent);
+  background: var(--accent-action);
   color: #fff;
 }
 
-.button.primary:hover {
-  background: var(--accent-strong);
+.button.primary:hover:not(:disabled) {
+  background: var(--accent-action-hover);
 }
 
 .button.danger {
   margin-top: 10px;
   width: 100%;
   background: transparent;
-  border-color: rgba(228, 106, 122, 0.4);
+  border-color: var(--danger);
   color: var(--danger);
 }
 
-.button.danger:hover {
-  background: rgba(228, 106, 122, 0.12);
+.button.danger:hover:not(:disabled) {
+  background: var(--panel-3);
 }
 
 button:focus-visible,
@@ -270,7 +271,7 @@ a:focus-visible,
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--panel-3);
   color: var(--accent-strong);
   font-size: 11px;
@@ -379,7 +380,7 @@ a:focus-visible,
   height: 28px;
   padding: 4px 28px 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-2);
   color: var(--text);
   font-size: 12px;
@@ -392,7 +393,7 @@ a:focus-visible,
   min-width: 24px;
   min-height: 24px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
   font-size: 14px;
@@ -438,8 +439,8 @@ a:focus-visible,
   gap: 6px;
   height: 28px;
   padding-right: 8px;
-  border-radius: 6px;
-  color: #cfd3e2;
+  border-radius: var(--radius-sm);
+  color: #d9d9d9;
   font-size: 13px;
   cursor: pointer;
   user-select: none;
@@ -567,8 +568,8 @@ a:focus-visible,
   min-height: 420px;
   background: #fff;
   color: #1b1e28;
-  border-radius: 8px;
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   overflow: auto;
 }
 
@@ -589,8 +590,8 @@ a:focus-visible,
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: rgba(22, 24, 33, 0.92);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
 }
 
 .viewport-control {
@@ -598,7 +599,7 @@ a:focus-visible,
   min-height: 24px;
   padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -621,8 +622,8 @@ a:focus-visible,
   right: 14px;
   padding: 3px 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  background: rgba(22, 24, 33, 0.8);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
   color: var(--muted);
   font-size: 11px;
   letter-spacing: 0.04em;
@@ -696,7 +697,7 @@ a:focus-visible,
 
 .badge {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--panel-3);
   color: var(--muted);
   font-size: 9px;
@@ -728,7 +729,7 @@ a:focus-visible,
   min-height: 24px;
   padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
   font-size: 10px;
@@ -756,7 +757,7 @@ a:focus-visible,
   min-height: 24px;
   padding: 2px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -794,7 +795,7 @@ a:focus-visible,
   min-height: 24px;
   padding: 5px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-2);
   color: var(--text);
   font-size: 12px;
@@ -824,7 +825,7 @@ a:focus-visible,
   min-height: 24px;
   padding: 3px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--panel-2);
   color: var(--muted);
   font-size: 11px;
@@ -853,7 +854,7 @@ a:focus-visible,
 
 .field-label {
   overflow: hidden;
-  color: #c3c8da;
+  color: #d9d9d9;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -870,7 +871,7 @@ a:focus-visible,
   width: 100%;
   padding: 5px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-2);
   font-size: 12px;
 }
@@ -893,7 +894,7 @@ a:focus-visible,
   height: 24px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: none;
   cursor: pointer;
 }
@@ -998,7 +999,6 @@ a:focus-visible,
   pointer-events: auto;
   background: var(--accent);
   border: 1px solid #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
 
 .resize-handle.is-east {
@@ -1073,7 +1073,7 @@ a:focus-visible,
   min-width: 0;
   padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel);
   font-size: 12px;
 }
@@ -1092,7 +1092,7 @@ a:focus-visible,
   height: 16px;
   flex: 0 0 auto;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .token-color-input {
@@ -1100,7 +1100,7 @@ a:focus-visible,
   height: 24px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: none;
   cursor: pointer;
   flex: 0 0 auto;
@@ -1111,7 +1111,7 @@ a:focus-visible,
   min-width: 24px;
   min-height: 24px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
   font-size: 14px;
@@ -1137,7 +1137,7 @@ a:focus-visible,
   min-width: 0;
   padding: 3px 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel);
   color: var(--text);
   font-size: 11px;
@@ -1188,14 +1188,14 @@ a:focus-visible,
   min-height: 28px;
   padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-2);
   color: var(--text);
   font-size: 12px;
 }
 
 .token-form-label {
-  color: #c3c8da;
+  color: #d9d9d9;
   font-size: 11px;
   font-weight: 600;
 }
@@ -1230,7 +1230,7 @@ a:focus-visible,
   min-height: 28px;
   padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
@@ -1273,7 +1273,7 @@ a:focus-visible,
   min-height: 28px;
   padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel);
   color: var(--text);
   font-size: 13px;
@@ -1327,7 +1327,7 @@ a:focus-visible,
   min-height: 26px;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-2);
   color: var(--text);
   font-size: 12px;
@@ -1365,7 +1365,7 @@ a:focus-visible,
   margin-bottom: 4px;
   padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-3);
   color: var(--muted);
   font-size: 11px;
@@ -1377,7 +1377,7 @@ a:focus-visible,
   min-height: 26px;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-3);
   color: var(--accent-strong);
   font-size: 11px;

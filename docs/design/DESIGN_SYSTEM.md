@@ -6,10 +6,21 @@
 
 ## Two surfaces, two languages
 
-- **Editor chrome** - dark, dense, quiet. Product-owned tokens.
+- **Editor chrome** - flat dark, dense, quiet. Product-owned tokens.
 - **Canvas** - the user's page, light by default. Styled only by the project, never by chrome.
 
 Never leak editor styles into the canvas (`NodeView` renders inline resolved styles only).
+
+## Flat principles (chrome)
+
+- Solid colours only: no gradients, no translucency (`rgba` fills), no dot/texture
+  patterns, no drop shadows. Surfaces are separated by 1px solid borders, not elevation.
+- One corner language: 2px (`--radius`/`--radius-sm`) everywhere - no pills, no large radii.
+- The canvas page is delimited by a 1px `--border-strong` outline, never a shadow.
+- Selection/active left bars keep the `inset 2px` box-shadow technique: it paints a flat
+  bar without layout shift; it is not an elevation shadow.
+- One violet accent, reserved for selection/focus/primary action; danger red is never
+  reused as accent and accent is never used for destructive actions.
 
 ## Editor tokens
 
@@ -17,20 +28,22 @@ Defined in `src/styles/global.css` as custom properties.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--bg` | `#101117` | Workspace background |
-| `--panel` | `#161821` | Panels, toolbar |
-| `--panel-2` | `#1c1f2b` | Inputs, hover rows |
-| `--panel-3` | `#222636` | Buttons, badges |
-| `--border` | `#272b3a` | Default dividers |
-| `--border-strong` | `#343a4d` | Emphasis, hover |
-| `--text` | `#e7e9f2` | Primary text |
-| `--muted` | `#979db4` | Secondary text |
-| `--accent` | `#7b6cf6` | Selection, primary action |
-| `--accent-strong` | `#8f82ff` | Hover/active accent |
-| `--accent-soft` | `rgba(123,108,246,.16)` | Selected rows |
-| `--danger` | `#e46a7a` | Destructive |
+| `--bg` | `#121212` | Workspace background |
+| `--panel` | `#1a1a1a` | Panels, toolbar |
+| `--panel-2` | `#212121` | Inputs, hover rows |
+| `--panel-3` | `#2b2b2b` | Buttons, badges |
+| `--border` | `#3d3d3d` | Default dividers |
+| `--border-strong` | `#6b6b6b` | Emphasis, hover, canvas outline |
+| `--text` | `#f5f5f5` | Primary text |
+| `--muted` | `#a8a8a8` | Secondary text |
+| `--accent` | `#7b6cf6` | Selection, focus rings, borders (non-text) |
+| `--accent-strong` | `#a99bff` | Accent text on dark surfaces |
+| `--accent-action` | `#6753e8` | Primary-button fill (white text on it: 5.28:1) |
+| `--accent-action-hover` | `#6a5ae0` | Primary-button hover fill |
+| `--accent-soft` | `#2c2749` | Selected rows (solid, replaces translucent accent) |
+| `--danger` | `#ff7a86` | Destructive |
 
-Canvas: white page, dark text, shadow `0 30px 70px rgba(0,0,0,.5)`.
+Canvas: white page, dark text, 1px `--border-strong` outline, no shadow.
 
 ## Type scale (chrome)
 
@@ -45,7 +58,7 @@ Tabular numerals for values.
 ## Spacing & radius
 
 - Space scale: 4, 6, 8, 12, 14, 16, 24, 32.
-- Radii: 6 (controls), 7 (buttons), 8 (canvas/icon), 10 (panels), 999 (badges).
+- Radii: 2px everywhere (`--radius`, `--radius-sm`) - controls, buttons, panels, badges, chips, canvas.
 
 ## Layout
 
@@ -137,8 +150,10 @@ M3 gate: axe-core runs in Vitest (`src/ui/a11y.test.tsx`) over the toolbar, page
 palette, hierarchy, token panel, components panel, instance inspector and inspector
 token picker — zero serious/critical violations required. jsdom cannot compute
 contrast (lands in axe "incomplete"), so colour contrast is audited manually:
-`--muted #979db4` on `--panel #161821`/`--panel-2 #1c1f2b`, `--text #e7e9f2` on both,
-`--accent-strong #8f82ff` small text on panels, `--danger #e46a7a` errors on panels —
-all ≥ 4.5:1 by token design; re-verify if tokens change. Keyboard pass: hierarchy
+`--muted #a8a8a8` on `--panel #1a1a1a` (7.32:1) / `--panel-2 #212121` (6.77:1),
+`--text #f5f5f5` on both (15.96:1 / 14.77:1), `--accent-strong #a99bff` small text on
+panels (7.31:1 / 6.76:1), `--danger #ff7a86` errors on panels (6.95:1 / 6.43:1), white
+text on `--accent-action #6753e8` (5.28:1) — all ≥ 4.5:1 by token design (computed
+WCAG relative-luminance ratios); re-verify if tokens change. Keyboard pass: hierarchy
 treeitems (Enter/Space/Ctrl/Shift), resize via inspector fields, token picker is a
 native select, subscene banner is reachable before the canvas in tab order.
