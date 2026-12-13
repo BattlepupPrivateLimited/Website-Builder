@@ -8,6 +8,7 @@ import {
   createSession,
   getActivePage,
   redoSession,
+  replaceActivePage,
   selectNodes,
   setActiveBreakpoint,
   setActivePage,
@@ -94,6 +95,44 @@ describe('editor session', () => {
     expect(edited.selection).toEqual([]);
     const undone = undoSession(selectNodes(edited, ['replaced-root']));
     expect(undone.selection).toEqual([]);
+  });
+
+  it('undoes across pages: edits on each page revert in reverse order', () => {
+    const { project, pages } = fixture();
+    let session = createSession(project, pages);
+    session = applyToActivePage(session, (p) => ({ ...p, title: 'Home v2' }));
+    session = setActivePage(session, 'about');
+    session = applyToActivePage(session, (p) => ({ ...p, title: 'About v2' }));
+    expect(session.history.present.pages.about.title).toBe('About v2');
+
+    session = undoSession(session);
+    expect(session.activePageId).toBe('about');
+    expect(session.history.present.pages.about.title).toBe('About');
+    expect(session.history.present.pages.home.title).toBe('Home v2');
+
+    session = undoSession(session);
+    expect(session.history.present.pages.home.title).toBe('Home');
+  });
+
+  it('undoes addPage back to the previous page set', () => {
+    const { project, pages } = fixture();
+    const s0 = createSession(project, pages);
+    const s1 = addPage(s0, createPage({ name: 'Contact', slug: 'contact', id: 'contact' }));
+    const undone = undoSession(s1);
+    expect(Object.keys(undone.history.present.pages)).not.toContain('contact');
+    expect(undone.history.present.project.pages).toHaveLength(2);
+    expect(getActivePage(undone).id).toBe('home');
+  });
+
+  it('replaceActivePage changes content without a history entry', () => {
+    const { project, pages } = fixture();
+    const s0 = createSession(project, pages);
+    const s1 = applyToActivePage(s0, (p) => ({ ...p, title: 'Committed' }));
+    const page = getActivePage(s1);
+    const s2 = replaceActivePage(s1, { ...page, title: 'Typed…' });
+    expect(getActivePage(s2).title).toBe('Typed…');
+    expect(s2.history.past).toHaveLength(s1.history.past.length);
+    expect(getActivePage(undoSession(s2)).title).toBe('Home');
   });
 
   it('adds pages to the project entries and page map, activating the new page', () => {

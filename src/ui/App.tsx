@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createNode, findNode, findParent, insertNode, removeNode, updateNode } from '../core/document';
 import { createPage, createProject } from '../core/project';
 import { resolveNodeDef } from '../core/registry';
@@ -6,18 +6,18 @@ import { parseDocument, serializeDocument } from '../core/serialize';
 import {
   addPage,
   applyToActivePage,
-  applyToActiveRoot,
   createSession,
   getActivePage,
   getSnapshot,
   redoSession,
+  replaceActivePage,
   selectNodes,
   setActiveBreakpoint,
   setActivePage,
   undoSession,
   type EditorSession,
 } from '../core/session';
-import type { BuilderDocument, PropertyValue } from '../core/types';
+import type { BuilderDocument, PropertyValue, SceneNode } from '../core/types';
 import { downloadFile, slugify } from '../lib/download';
 import { loadEditorData, saveEditorData } from '../lib/storage';
 import { exportDocumentToHtml } from '../render/html';
@@ -30,14 +30,18 @@ import { Viewport } from './Viewport';
 
 function freshSession(): EditorSession {
   const home = createPage({ name: 'Home', slug: '', title: 'Home' });
-  const project = createProject({ name: 'Untitled site' });
-  project.pages = [{ id: home.id, slug: '' }];
+  const project = createProject({ name: 'Untitled site', pages: [{ id: home.id, slug: '' }] });
   return createSession(project, { [home.id]: home });
 }
 
-function initialSession(): EditorSession {
-  const stored = loadEditorData();
-  return stored ? createSession(stored.project, stored.pages) : freshSession();
+function loadInitial(): { session: EditorSession; recoveredFromCorrupt: boolean } {
+  const result = loadEditorData();
+  if (result.kind === 'stored' || result.kind === 'legacy') {
+    return { session: createSession(result.data.project, result.data.pages), recoveredFromCorrupt: false };
+  }
+  // Corrupt autosave was preserved under a backup key; start fresh but do not
+  // overwrite storage until the user makes an edit (see save effect below).
+  return { session: freshSession(), recoveredFromCorrupt: result.kind === 'corrupt' };
 }
 
 function activePageAsDocument(session: EditorSession): BuilderDocument {
@@ -51,7 +55,13 @@ function activePageAsDocument(session: EditorSession): BuilderDocument {
 }
 
 export function App() {
-  const [session, setSession] = useState<EditorSession>(initialSession);
+  const [initial] = useState(loadInitial);
+  const [session, setSession] = useState<EditorSession>(initial.session);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const recoveredFromCorrupt = useRef(initial.recoveredFromCorrupt);
+  const lastEditRef = useRef<{ key: string; at: number } | null>(null);
+
   const snapshot = getSnapshot(session);
   const page = getActivePage(session);
   const doc = page.root;
@@ -59,39 +69,70 @@ export function App() {
   const selectedNode = selectedId ? findNode(doc, selectedId) : undefined;
 
   useEffect(() => {
+    if (recoveredFromCorrupt.current && session.history.past.length === 0) return;
+    recoveredFromCorrupt.current = false;
     saveEditorData(snapshot);
-  }, [snapshot]);
+  }, [snapshot, session.history.past.length]);
 
   const select = useCallback((id: string | null) => {
-    setSession((current) => (id === null ? { ...current, selection: [] } : selectNodes(current, [id])));
+    const current = sessionRef.current;
+    setSession(id === null ? { ...current, selection: [] } : selectNodes(current, [id]));
   }, []);
+
+  /**
+   * Edit one node in the active page. `mutate` returning the same node is a
+   * no-op. With a coalesce key, rapid repeated edits (typing) replace the
+   * present snapshot instead of growing history per keystroke.
+   */
+  const editNode = useCallback(
+    (nodeId: string, mutate: (node: SceneNode) => SceneNode, coalesceKey: string | null) => {
+      const current = sessionRef.current;
+      const currentPage = getActivePage(current);
+      const node = findNode(currentPage.root, nodeId);
+      if (!node) return;
+      const nextNode = mutate(node);
+      if (nextNode === node) return;
+
+      const nextPage = { ...currentPage, root: updateNode(currentPage.root, nodeId, () => nextNode) };
+      const now = Date.now();
+      // A null coalesce key means editor-only state (e.g. hierarchy collapse):
+      // replace the present snapshot so it never becomes an undo step.
+      const coalesce =
+        coalesceKey === null ||
+        (lastEditRef.current?.key === coalesceKey && now - lastEditRef.current.at < 1000);
+      lastEditRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
+      setSession(coalesce ? replaceActivePage(current, nextPage) : applyToActivePage(current, () => nextPage));
+    },
+    [],
+  );
 
   const addElement = useCallback(
     (type: string) => {
       const node = createNode(type);
-      setSession((current) => {
-        const root = getActivePage(current).root;
-        const selected = selectedId ? findNode(root, selectedId) : undefined;
-        const canHoldChildren = selected ? resolveNodeDef(selected.type).allowChildren !== false : false;
-        const parent = canHoldChildren
-          ? selected!
+      const current = sessionRef.current;
+      const root = getActivePage(current).root;
+      const selected = current.selection[0] ? findNode(root, current.selection[0]) : undefined;
+      const parent =
+        selected && resolveNodeDef(selected.type).allowChildren !== false
+          ? selected
           : (selected ? findParent(root, selected.id) : undefined) ?? root;
-        return selectNodes(applyToActiveRoot(current, (r) => insertNode(r, parent.id, node)), [node.id]);
-      });
+      const nextPage = { ...getActivePage(current), root: insertNode(root, parent.id, node) };
+      setSession(selectNodes(applyToActivePage(current, () => nextPage), [node.id]));
     },
-    [selectedId],
+    [],
   );
 
   const deleteSelected = useCallback(() => {
-    if (!selectedNode || selectedNode.id === doc.id) return;
-    const parent = findParent(doc, selectedNode.id);
-    setSession((current) =>
-      selectNodes(
-        applyToActiveRoot(current, (r) => removeNode(r, selectedNode.id)),
-        parent ? [parent.id] : [],
-      ),
-    );
-  }, [doc, selectedNode]);
+    const current = sessionRef.current;
+    const currentPage = getActivePage(current);
+    const id = current.selection[0];
+    if (!id || id === currentPage.root.id) return;
+    const parent = findParent(currentPage.root, id);
+    const nextPage = { ...currentPage, root: removeNode(currentPage.root, id) };
+    const applied = applyToActivePage(current, () => nextPage);
+    setSession(parent ? selectNodes(applied, [parent.id]) : { ...applied, selection: [] });
+    lastEditRef.current = null;
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -118,40 +159,45 @@ export function App() {
 
   const handleNew = () => {
     if (!window.confirm('Start a new project? Unsaved changes are lost.')) return;
-    setSession(() => freshSession());
+    recoveredFromCorrupt.current = false;
+    lastEditRef.current = null;
+    setSession(freshSession());
   };
 
   const handleSave = () => {
-    const document = activePageAsDocument(session);
+    const document = activePageAsDocument(sessionRef.current);
     downloadFile(`${slugify(document.name)}.json`, serializeDocument(document), 'application/json');
   };
 
   const handleLoad = async (file: File) => {
     try {
       const parsed = parseDocument(await file.text());
-      setSession((current) =>
-        selectNodes(
-          applyToActivePage(current, (p) => ({ ...p, name: parsed.name, title: parsed.name, root: parsed.root })),
-          [parsed.root.id],
-        ),
-      );
+      const current = sessionRef.current;
+      const currentPage = getActivePage(current);
+      const nextPage = { ...currentPage, name: parsed.name, title: parsed.name, root: parsed.root };
+      setSession(selectNodes(applyToActivePage(current, () => nextPage), [parsed.root.id]));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not load that file.');
     }
   };
 
   const handleExport = () => {
-    const document = activePageAsDocument(session);
+    const document = activePageAsDocument(sessionRef.current);
     downloadFile(`${slugify(document.name)}.html`, exportDocumentToHtml(document), 'text/html');
   };
 
   const handleAddPage = () => {
     const name = window.prompt('Page name');
     if (!name?.trim()) return;
-    const slug = snapshot.project.pages.length === 0 ? '' : slugify(name);
+    const slug = slugify(name);
+    const current = sessionRef.current;
+    if (getSnapshot(current).project.pages.some((entry) => entry.slug === slug)) {
+      window.alert(`A page with slug "/${slug}" already exists.`);
+      return;
+    }
     const newPage = createPage({ name: name.trim(), slug, title: name.trim() });
     try {
-      setSession((current) => addPage(current, newPage));
+      setSession(addPage(current, newPage));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not add that page.');
     }
@@ -176,7 +222,7 @@ export function App() {
             project={snapshot.project}
             pages={snapshot.pages}
             activePageId={session.activePageId}
-            onSwitch={(id) => setSession((current) => setActivePage(current, id))}
+            onSwitch={(id) => setSession(setActivePage(sessionRef.current, id))}
             onAdd={handleAddPage}
           />
           <ElementPalette onAdd={addElement} />
@@ -185,10 +231,10 @@ export function App() {
             selectedId={selectedId}
             onSelect={select}
             onToggleCollapsed={(id) =>
-              setSession((current) =>
-                applyToActiveRoot(current, (root) =>
-                  updateNode(root, id, (n) => ({ ...n, editor: { ...n.editor, collapsed: !n.editor?.collapsed } })),
-                ),
+              editNode(
+                id,
+                (n) => ({ ...n, editor: { ...n.editor, collapsed: !n.editor?.collapsed } }),
+                null,
               )
             }
           />
@@ -201,7 +247,7 @@ export function App() {
             selectedId={selectedId}
             activeBreakpointId={session.activeBreakpointId}
             onSelect={select}
-            onActivateBreakpoint={(id) => setSession((current) => setActiveBreakpoint(current, id))}
+            onActivateBreakpoint={(id) => setSession(setActiveBreakpoint(sessionRef.current, id))}
           />
         </main>
 
@@ -210,21 +256,22 @@ export function App() {
             <Inspector
               node={selectedNode}
               canDelete={selectedNode.id !== doc.id}
+              editingScope="Base props"
               onChange={(property, value) =>
-                setSession((current) =>
-                  applyToActiveRoot(current, (root) =>
-                    updateNode(root, selectedNode.id, (n) => ({
-                      ...n,
-                      props: { ...n.props, [property]: value as PropertyValue },
-                    })),
-                  ),
+                editNode(
+                  selectedNode.id,
+                  (n) =>
+                    Object.is(n.props[property], value)
+                      ? n
+                      : { ...n, props: { ...n.props, [property]: value as PropertyValue } },
+                  `${selectedNode.id}:${property}`,
                 )
               }
               onRename={(name) =>
-                setSession((current) =>
-                  applyToActiveRoot(current, (root) =>
-                    updateNode(root, selectedNode.id, (n) => ({ ...n, name })),
-                  ),
+                editNode(
+                  selectedNode.id,
+                  (n) => (n.name === name ? n : { ...n, name }),
+                  `${selectedNode.id}:__name`,
                 )
               }
               onDelete={deleteSelected}

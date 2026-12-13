@@ -23,7 +23,9 @@ export const DEFAULT_CANVAS_RATIOS: CanvasRatio[] = [
   { id: '1-1', label: '1:1', ratio: 1 },
 ];
 
-export function createProject(options: { name?: string; id?: string } = {}): ProjectFile {
+export function createProject(
+  options: { name?: string; id?: string; pages?: ProjectFile['pages'] } = {},
+): ProjectFile {
   return {
     version: 1,
     id: options.id ?? uid(),
@@ -33,7 +35,7 @@ export function createProject(options: { name?: string; id?: string } = {}): Pro
     canvasRatios: DEFAULT_CANVAS_RATIOS.map((ratio) => ({ ...ratio })),
     tokens: [],
     components: [],
-    pages: [],
+    pages: options.pages ?? [],
   };
 }
 
@@ -51,8 +53,7 @@ export function migrateLegacyDocument(document: BuilderDocument): {
     description: '',
     root: document.root,
   };
-  const project = createProject({ name: document.name });
-  project.pages = [{ id: page.id, slug: '' }];
+  const project = createProject({ name: document.name, pages: [{ id: page.id, slug: '' }] });
   return { project, pages: { [page.id]: page } };
 }
 

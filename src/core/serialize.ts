@@ -1,7 +1,7 @@
 import { sortBreakpoints } from './breakpoints';
 import { assertSlotContract } from './components';
 import { assertValidSlug } from './project';
-import { tokenCssVar } from './tokens';
+import { assertValidTokenValue, tokenCssVar } from './tokens';
 import type {
   Breakpoint,
   BuilderDocument,
@@ -196,6 +196,7 @@ function parseTokenGroup(value: unknown, ctx: string): TokenGroup {
       name: reqString(entry, 'name', `${ctx}.tokens[${i}]`),
       value: reqString(entry, 'value', `${ctx}.tokens[${i}]`),
     };
+    assertValidTokenValue(token);
     const type = optString(entry, 'type', `${ctx}.tokens[${i}]`);
     if (type !== undefined) token.type = type;
     const description = optString(entry, 'description', `${ctx}.tokens[${i}]`);

@@ -30,7 +30,8 @@ Platform adapters   File System Access, localStorage, service worker
 - `breakpoints.ts` - breakpoint list ops + mobile-first override resolution.
 - `tokens.ts` - token lookup/upsert, `TokenRef` formatting, `:root` CSS export.
 - `components.ts` - component definitions/instances, slot filling, expansion.
-- `project.ts` - project/page factories with documented defaults.
+- `project.ts` - project/page factories with documented defaults; legacy migration.
+- `session.ts` - editor session: snapshot history + ephemeral UI state (ADR-0005).
 - `history.ts` - undo/redo stack.
 - `serialize.ts` - versioned project/page/component/document JSON round-trips.
 
@@ -49,8 +50,8 @@ for export.
 
 ### UI (`src/ui`)
 
-Editor shell: toolbar, palette, hierarchy, inspector, viewport, node renderer. Holds
-selection and history; never re-implements property logic.
+Editor shell: toolbar, palette, page list, hierarchy, inspector, viewport, node renderer.
+Holds the `EditorSession` returned by core commands; never re-implements property logic.
 
 ### Platform (to build)
 

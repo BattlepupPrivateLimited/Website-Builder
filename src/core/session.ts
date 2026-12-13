@@ -34,6 +34,9 @@ export function createSession(
   if (!activePageId || !pages[activePageId]) {
     throw new Error(`Cannot create a session: unknown page "${activePageId ?? ''}".`);
   }
+  if (project.pages.length > 0 && !project.pages.some((entry) => entry.id === activePageId)) {
+    throw new Error(`Cannot create a session: page "${activePageId}" is not in the project.`);
+  }
   const defaultBreakpoint =
     options.activeBreakpointId === undefined
       ? (project.breakpoints.find((bp) => bp.enabled)?.id ?? null)
@@ -98,6 +101,21 @@ export function applyToActiveRoot(
   });
 }
 
+/**
+ * Replace the active page in the present snapshot WITHOUT a history entry —
+ * for editor-only state (hierarchy collapse) and coalesced typing edits,
+ * where undo should revert to the last discrete edit, skipping intermediates.
+ */
+export function replaceActivePage(session: EditorSession, page: PageFile): EditorSession {
+  if (page.id !== session.activePageId) throw new Error(`unknown page: ${page.id}`);
+  const { project, pages } = session.history.present;
+  const next: EditorSession = {
+    ...session,
+    history: { ...session.history, present: { project, pages: { ...pages, [page.id]: page } } },
+  };
+  return { ...next, selection: pruneSelection(next, next.history.present) };
+}
+
 export function setActivePage(session: EditorSession, pageId: string): EditorSession {
   if (!session.history.present.pages[pageId]) throw new Error(`unknown page: ${pageId}`);
   if (pageId === session.activePageId) return session;
@@ -108,6 +126,7 @@ export function setActiveBreakpoint(
   session: EditorSession,
   breakpointId: string | null,
 ): EditorSession {
+  if (breakpointId === session.activeBreakpointId) return session;
   if (
     breakpointId !== null &&
     !session.history.present.project.breakpoints.some((bp) => bp.id === breakpointId)

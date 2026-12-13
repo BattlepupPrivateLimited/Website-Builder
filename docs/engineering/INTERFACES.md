@@ -152,9 +152,11 @@ interface EditorSession {
 }
 
 createSession(project, pages, options?): EditorSession
+getSnapshot(session): EditorSnapshot
 getActivePage(session): PageFile
 applyToActivePage(session, update): EditorSession
 applyToActiveRoot(session, update): EditorSession
+replaceActivePage(session, page): EditorSession   // present-only: no history entry
 setActivePage(session, pageId): EditorSession        // clears selection
 setActiveBreakpoint(session, breakpointId | null): EditorSession
 selectNodes(session, nodeIds): EditorSession         // validates against active page

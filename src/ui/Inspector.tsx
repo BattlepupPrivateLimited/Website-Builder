@@ -6,6 +6,8 @@ import { InspectorField } from './InspectorField';
 interface InspectorProps {
   node: SceneNode;
   canDelete: boolean;
+  /** e.g. "Base props" while override editing is not wired up yet (#14). */
+  editingScope?: string;
   onChange: (property: string, value: unknown) => void;
   onRename: (name: string) => void;
   onDelete: () => void;
@@ -35,7 +37,7 @@ function groupProperties(properties: PropertyDef[]): [string, PropertyDef[]][] {
   );
 }
 
-export function Inspector({ node, canDelete, onChange, onRename, onDelete }: InspectorProps) {
+export function Inspector({ node, canDelete, editingScope, onChange, onRename, onDelete }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const properties = def.properties.filter(isInspectorProperty);
   const groups = groupProperties(properties);
@@ -53,6 +55,12 @@ export function Inspector({ node, canDelete, onChange, onRename, onDelete }: Ins
           <span>{def.category}</span>
           <span className="node-meta-sep">/</span>
           <span>{def.label}</span>
+          {editingScope && (
+            <>
+              <span className="node-meta-sep">/</span>
+              <span>{editingScope}</span>
+            </>
+          )}
         </div>
         {canDelete && (
           <button className="button danger" onClick={onDelete}>
