@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { tokenRef } from '../core/tokens';
 import { exportedProp } from '../core/properties';
 import type { NodeDef, SceneNode } from '../core/types';
-import { resolveAttributes, resolveContent, resolveStyle } from './style';
+import { clearOverride, resolveEffectiveProps, setOverride } from '../core/breakpoints';
+import { DEFAULT_BREAKPOINTS } from '../core/breakpoints';
+import { parseDocument, serializeDocument } from '../core/serialize';
+import { canonicalPropertyName, parseCustomCss, resolveAttributes, resolveContent, resolveStyle } from './style';
 
 const def: NodeDef = {
   type: 'test/grid',
@@ -62,6 +65,122 @@ describe('token-valued properties in rendering', () => {
     expect(resolveAttributes(boolDef, boolNode({ required: true, disabled: false, name: '' }))).toEqual({
       required: '',
     });
+  });
+
+  it('parses custom CSS declarations and skips malformed segments', () => {
+    expect(
+      parseCustomCss(
+        'color: red; margin-top: 4px; bogus; : nope; width:; --brand: pink; background: url(http://x/y.png); opacity: 0.5 !IMPORTANT',
+      ),
+    ).toEqual({
+      color: 'red',
+      'margin-top': '4px',
+      '--brand': 'pink',
+      background: 'url(http://x/y.png)',
+      opacity: '0.5',
+    });
+    expect(parseCustomCss('color: red { } ; 1bad: x; -webkit-transform: none')).toEqual({
+      '-webkit-transform': 'none',
+    });
+    expect(parseCustomCss('')).toEqual({});
+  });
+
+  it('keeps semicolons inside quotes and parentheses, and strips comments', () => {
+    expect(
+      parseCustomCss('/* note */ background: url(data:image/svg+xml;base64,AAA); content: ";"; margin: 0 ! important; --_accent: blue'),
+    ).toEqual({
+      background: 'url(data:image/svg+xml;base64,AAA)',
+      content: '";"',
+      margin: '0',
+      '--_accent': 'blue',
+    });
+  });
+
+  it('canonicalises property names but preserves custom-property spelling', () => {
+    expect(canonicalPropertyName('COLOR')).toBe('color');
+    expect(canonicalPropertyName('marginTop')).toBe('margin-top');
+    expect(canonicalPropertyName('-ms-transform')).toBe('-ms-transform');
+    expect(canonicalPropertyName('msTransform')).toBe('-ms-transform');
+    expect(canonicalPropertyName('--brandColor')).toBe('--brandColor');
+    expect(parseCustomCss('COLOR: red; marginTop: 4px; --brandColor: pink')).toEqual({
+      color: 'red',
+      'margin-top': '4px',
+      '--brandColor': 'pink',
+    });
+  });
+
+  it('applies custom CSS after PropertyDef resolution so raw declarations win', () => {
+    const colorDef: NodeDef = {
+      type: 'test/box',
+      label: 'Box',
+      category: 'Test',
+      tag: 'div',
+      properties: [
+        exportedProp({ name: 'color', label: 'Color', type: 'color', default: '#000000', css: 'color' }),
+      ],
+    };
+    const box = (props: SceneNode['props']): SceneNode => ({
+      id: 'n',
+      type: 'test/box',
+      name: 'N',
+      props,
+      children: [],
+    });
+    expect(resolveStyle(colorDef, box({ color: 'blue', 'custom-css': 'color: red; margin-top: 4px' }))).toEqual({
+      color: 'red',
+      'margin-top': '4px',
+    });
+    // Works even when the def never declared the property (intentional:
+    // imported/hand-authored docs keep their raw CSS), and ignores non-strings.
+    expect(resolveStyle(colorDef, box({ color: 'blue', 'custom-css': '' }))).toEqual({ color: 'blue' });
+    expect(resolveStyle(colorDef, box({ color: 'blue' }))).toEqual({ color: 'blue' });
+    expect(resolveStyle(colorDef, box({ color: 'blue', 'custom-css': 42 }))).toEqual({ color: 'blue' });
+    expect(resolveStyle(colorDef, box({ color: 'blue', 'custom-css': tokenRef('css/raw') }))).toEqual({
+      color: 'blue',
+    });
+    const bareDef: NodeDef = { type: 'test/bare', label: 'Bare', category: 'Test', tag: 'div', properties: [] };
+    expect(resolveStyle(bareDef, box({ 'custom-css': 'opacity: 0.5' }))).toEqual({ opacity: '0.5' });
+  });
+
+  it('lets custom CSS win over camelCase baseStyle and PropertyDef declarations alike', () => {
+    const stackDef: NodeDef = {
+      type: 'test/stack',
+      label: 'Stack',
+      category: 'Test',
+      tag: 'div',
+      baseStyle: { flexDirection: 'column' },
+      properties: [
+        exportedProp({ name: 'direction', label: 'Direction', type: 'string', default: 'row', css: 'flex-direction' }),
+      ],
+    };
+    const stack: SceneNode = {
+      id: 'n',
+      type: 'test/stack',
+      name: 'N',
+      props: { direction: 'row', 'custom-css': 'flexDirection: row-reverse' },
+      children: [],
+    };
+    expect(resolveStyle(stackDef, stack)).toEqual({ 'flex-direction': 'row-reverse' });
+  });
+
+  it('flows through breakpoint overrides and serialization like any string prop', () => {
+    const base: SceneNode = {
+      id: 'n',
+      type: 'test/box',
+      name: 'N',
+      props: { color: 'blue', 'custom-css': 'margin-top: 1px' },
+      children: [],
+    };
+    const overridden = setOverride(base, 'tablet', 'custom-css', 'margin-top: 9px');
+    expect(resolveEffectiveProps(overridden, DEFAULT_BREAKPOINTS, 'tablet')['custom-css']).toBe('margin-top: 9px');
+    expect(resolveEffectiveProps(overridden, DEFAULT_BREAKPOINTS, null)['custom-css']).toBe('margin-top: 1px');
+    const cleared = clearOverride(overridden, 'tablet', 'custom-css');
+    expect(resolveEffectiveProps(cleared, DEFAULT_BREAKPOINTS, 'tablet')['custom-css']).toBe('margin-top: 1px');
+
+    const doc = { version: 1 as const, name: 'T', root: overridden, updatedAt: 'now' };
+    const roundTripped = parseDocument(serializeDocument(doc));
+    expect(roundTripped.root.props['custom-css']).toBe('margin-top: 1px');
+    expect(roundTripped.root.overrides?.tablet?.['custom-css']).toBe('margin-top: 9px');
   });
 
   it('never renders token content as [object Object]', () => {

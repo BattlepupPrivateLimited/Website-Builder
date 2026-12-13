@@ -8,9 +8,9 @@
 
 - **Milestone**: M2 Editor loop - in progress (milestone #3, tickets #12-#17)
 - **State**: session/canvas (#18), inspector overrides (#19) and power-user interactions
-  (#20) merged. Broad element library slice on `feat/m2-element-library`: ~30 new
-  elements (landmarks, text/lists, media, forms, tables) via `PropertyDef` only, plus
-  boolean-attribute rendering. Next after that: Advanced CSS (#17).
+  (#20) merged. Broad element library (#16) and Advanced CSS (#17) implemented on the
+  stacked branches `feat/m2-element-library` / `feat/m2-advanced-css`, awaiting merge.
+  Next after those merge: M2 close-out.
 
 ## Done
 
@@ -29,8 +29,8 @@
 
 ## Next
 
-1. Merge the broad element library slice; close ticket #16.
-2. Advanced CSS escape hatch (#17), then M2 close-out.
+1. Merge the element library (#16) and Advanced CSS (#17) slices.
+2. M2 close-out: verify exit criteria, flip TASKS, close milestone #3.
 
 ## Blocked / open
 

@@ -1,5 +1,5 @@
-import { exportedProp } from '../core/properties';
-import { PropertyHint, type PropertyDef } from '../core/types';
+import { CUSTOM_CSS_PROPERTY, exportedProp } from '../core/properties';
+import { INSPECTOR_USAGE, PropertyHint, PropertyUsage, type PropertyDef } from '../core/types';
 
 /**
  * Reusable property bundles. Every bundle uses unique property names so
@@ -250,6 +250,21 @@ export function booleanAttrProp(name: string, label: string, group = 'Content'):
     attr: name,
   });
 }
+
+/**
+ * Raw-CSS escape hatch appended to every built-in def at registration.
+ * Advanced-flagged, so the inspector folds it into the collapsed Advanced group.
+ */
+export const advancedCssProp: PropertyDef = exportedProp({
+  name: CUSTOM_CSS_PROPERTY,
+  label: 'Custom CSS',
+  type: 'text',
+  default: '',
+  hint: PropertyHint.Multiline,
+  group: 'Advanced',
+  usage: INSPECTOR_USAGE | PropertyUsage.Advanced,
+  tooltip: 'Raw CSS declarations applied after the properties above, e.g. "color: red; margin-top: 4px".',
+});
 
 /** Text content property shared by text-like nodes. */
 export function textContentProp(

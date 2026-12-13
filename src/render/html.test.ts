@@ -65,6 +65,33 @@ describe('static HTML export of library elements', () => {
     expect(html).not.toContain('flexDirection');
   });
 
+  it('exports custom-css declarations in the style attribute', () => {
+    const box: SceneNode = {
+      ...createNode('section'),
+      props: { ...createNode('section').props, 'custom-css': 'letter-spacing: 2px; color: red' },
+    };
+    const html = renderNodeToHtml(box);
+    expect(html).toContain('letter-spacing: 2px');
+    expect(html).toContain('color: red');
+  });
+
+  it('canonicalises custom-css names and lets them override property declarations', () => {
+    const box: SceneNode = {
+      ...createNode('section'),
+      // Section default padding is 32px; raw PADDING must replace it exactly once.
+      props: {
+        ...createNode('section').props,
+        'custom-css': 'PADDING: 4px; marginTop: 9px; --brandColor: pink; -ms-transform: none',
+      },
+    };
+    const html = renderNodeToHtml(box);
+    expect(html).toContain('padding: 4px;');
+    expect(html).not.toContain('padding: 32px');
+    expect(html).toContain('margin-top: 9px;');
+    expect(html).toContain('--brandColor: pink;');
+    expect(html).toContain('-ms-transform: none;');
+  });
+
   it('exports a full document containing the new landmarks', () => {
     const header: SceneNode = { ...createNode('header'), children: [] };
     const document = {

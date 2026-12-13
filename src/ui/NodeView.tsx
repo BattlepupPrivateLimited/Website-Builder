@@ -21,12 +21,13 @@ const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
 /** CSS declarations use kebab-case; React's style object wants camelCase. */
 function toReactStyle(style: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(style).map(([name, value]) => [
-      name.startsWith('--')
-        ? name
-        : name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()),
-      value,
-    ]),
+    Object.entries(style).map(([name, value]) => {
+      if (name.startsWith('--')) return [name, value];
+      const camel = name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+      // React spells the -ms- vendor prefix lowercase (msTransform), others capitalized.
+      const key = name.startsWith('-ms-') ? camel.charAt(0).toLowerCase() + camel.slice(1) : camel;
+      return [key, value];
+    }),
   );
 }
 

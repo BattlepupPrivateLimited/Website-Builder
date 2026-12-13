@@ -148,6 +148,18 @@ properties are presence-based: `false` omits the attribute, `true` emits it bare
 the React canvas additionally maps boolean attributes to real booleans, `for` to
 `htmlFor`, renders form controls read-only, and passes textarea text as `defaultValue`.
 
+The `custom-css` property (`CUSTOM_CSS_PROPERTY` in `core/properties.ts`, issue #17) is
+the Advanced raw-CSS escape hatch: an Advanced-flagged, multiline text-typed property
+with a string value, appended to every built-in def at registration. `resolveStyle`
+parses it with `parseCustomCss` (comments stripped; semicolons inside quotes/parentheses
+kept; malformed declarations skipped; trailing `!important` stripped; names canonicalised
+to kebab-case except `--*` custom properties, which keep their spelling) and applies it
+**after** PropertyDef resolution, so raw declarations win on conflict — all resolved keys
+are canonicalised, so camelCase `baseStyle`, PropertyDef CSS and raw CSS merge onto the
+same slot in both renderers. It is read directly from props, so it also works on defs
+that never declared it (imported/hand-authored docs keep rendering their raw CSS), and it
+round-trips as an ordinary string prop (including per-breakpoint overrides).
+
 ## Editor state (`src/core/session.ts`, ADR-0005)
 
 ```ts

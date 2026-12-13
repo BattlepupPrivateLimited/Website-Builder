@@ -31,6 +31,13 @@ export function rangeOptions(hintString = ''): { min: number; max: number; step:
   return { min, max, step };
 }
 
+/**
+ * The Advanced raw-CSS escape hatch (issue #17): a plain string prop named
+ * `custom-css` on every built-in def. It has no `css`/`attr`/`content`
+ * mapping — `resolveStyle` consumes it directly after PropertyDef resolution.
+ */
+export const CUSTOM_CSS_PROPERTY = 'custom-css';
+
 /** True when the property should be visible in the inspector. */
 export function isInspectorProperty(property: PropertyDef): boolean {
   const usage = property.usage ?? INSPECTOR_USAGE;

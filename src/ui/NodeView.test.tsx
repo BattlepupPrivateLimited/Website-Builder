@@ -79,6 +79,20 @@ describe('NodeView form and media rendering', () => {
     expect(dividerBox.querySelector('hr')).not.toBeNull();
   });
 
+  it('applies custom-css declarations on the canvas, canonicalising camelCase names', () => {
+    const { container } = render(
+      <NodeView
+        node={node('span', { text: 'Hi', 'custom-css': 'marginTop: 12px; letter-spacing: 2px; COLOR: red' })}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+      />,
+    );
+    const span = container.querySelector('span') as HTMLElement;
+    expect(span.style.marginTop).toBe('12px');
+    expect(span.style.letterSpacing).toBe('2px');
+    expect(span.style.color).toBe('red');
+  });
+
   it('renders a button with its authored type', () => {
     const { container } = render(
       <NodeView node={node('button', { text: 'Send', type: 'submit' })} selectedIds={[]} onSelect={vi.fn()} />,
