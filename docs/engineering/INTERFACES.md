@@ -49,7 +49,79 @@ addChildNode(doc, parentId, node): BuilderDocument
 deleteNode(doc, nodeId): BuilderDocument
 ```
 
-All operations are immutable and share untouched branches. No DOM, storage or React.
+All operations are immutable and share untouched branches. Tree walks include component-slot
+children. No DOM, storage or React.
+
+```ts
+updatePropertyOverride(doc, nodeId, breakpointId, property, value): BuilderDocument
+clearPropertyOverride(doc, nodeId, breakpointId, property?): BuilderDocument
+```
+
+## Breakpoints & overrides (`src/core/breakpoints.ts`)
+
+```ts
+DEFAULT_BREAKPOINTS                      // 375/768/1280/1536, all enabled
+sortBreakpoints(list): Breakpoint[]      // copy, ascending; rejects dup id/width
+upsertBreakpoint(list, bp): Breakpoint[]
+setBreakpointEnabled(list, id, enabled): Breakpoint[]
+removeBreakpoint(list, id): Breakpoint[]
+resolveProperty(node, bps, targetId | null, property): { value, source }
+resolveEffectiveProps(node, bps, targetId | null): Record<string, PropertyValue>
+setOverride(node, breakpointId, property, value): SceneNode
+clearOverride(node, breakpointId, property?): SceneNode
+pruneBreakpointOverrides(root, breakpointId): SceneNode   // removal drops overrides (ADR-0004)
+```
+
+`source` is the breakpoint id the value came from, or `'base'` when inherited — the
+inspector's inherited-vs-overridden seam.
+
+## Tokens (`src/core/tokens.ts`)
+
+```ts
+isTokenRef(value): value is TokenRef
+tokenRef(id): TokenRef
+tokenCssVar(tokenId): string             // "color/primary" -> "--color-primary"
+formatPropertyValue(value | undefined): string   // raw | var(--…) | '' 
+findToken(groups, tokenId): Token | undefined
+allTokens(groups): Token[]
+upsertToken(groups, groupId, token): TokenGroup[]
+removeToken(groups, tokenId): TokenGroup[]
+tokensToCss(groups): string              // ":root { … }" or ""
+```
+
+## Components (`src/core/components.ts`)
+
+```ts
+COMPONENT_TYPE = 'component'; COMPONENT_SLOT_TYPE = 'component-slot'
+createComponentDef({ id?, name, description?, root, exposedProps?, slots? }): ComponentDef
+createInstance(def, { id?, name?, overrides?, slots? }): SceneNode   // validates exposed/slots
+setInstanceOverride(instance, property, value): SceneNode
+setInstanceSlot(instance, slotName, children): SceneNode
+findComponentDef(project, componentId): ComponentDef | undefined
+addComponentDef(project, def): ProjectFile        // throws on duplicate id (import path)
+upsertComponentDef(project, def): ProjectFile
+expandComponentInstance(instance, def, breakpoints?, targetId?): SceneNode
+expandComponentInstances(root, defs, breakpoints?, targetId?): SceneNode
+```
+
+Expansion clones the definition root, applies exposed overrides (plus instance-node
+breakpoint overrides restricted to exposed props) and fills `component-slot` placeholders
+from the instance, falling back to placeholder children. Unknown components and expansion
+cycles throw.
+
+## Project files (`src/core/project.ts`, `src/core/serialize.ts`)
+
+```ts
+createProject({ name?, id? }): ProjectFile       // default breakpoints/ratios, language "en"
+createPage({ name?, slug?, title?, description?, id? }): PageFile
+serializeProject(project): string  /  parseProject(json): ProjectFile
+serializePage(page): string        /  parsePage(json): PageFile
+serializeComponentFile(def): string / parseComponentFile(json): ComponentDef  // portable reuse
+serializeDocument(doc): string     /  parseDocument(json): BuilderDocument    // legacy format
+```
+
+Serializers canonicalize (breakpoints sorted, unknown fields dropped, optionals omitted);
+parsers reject unknown versions and invalid nodes/values.
 
 ## Renderer (`src/render`)
 

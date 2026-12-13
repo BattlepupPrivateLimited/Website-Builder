@@ -88,6 +88,8 @@ interface ComponentInstance {
 
 Override resolution (mobile-first): for breakpoint B, the effective value of a property is the
 value from the nearest enabled breakpoint with width <= B.width, falling back to the base.
+Disabled breakpoints are skipped (overrides retained); removing a breakpoint drops its
+overrides — `pruneBreakpointOverrides` (ADR-0004).
 
 ## Components
 
@@ -104,6 +106,10 @@ interface ComponentDef {
 
 Definitions are project-level. Instances are nodes with `component` set; their rendered tree is
 the definition with overrides and slots applied. Editing the definition updates all instances.
+Exposed properties apply to the definition root node. Slot placeholders are nodes of type
+`component-slot` with a `slot` prop naming the slot; instance children replace them, or the
+placeholder's own children are the default content. Definitions also serialize as portable
+standalone component files (`{ version: 1, component }`) for reuse across projects (ADR-0004).
 
 ## Design tokens
 
@@ -138,6 +144,5 @@ Exported as `:root { --color-primary: #7b6cf6; }`. Token ids become custom prope
 
 ## Open questions
 
-- Component definition storage: inside `project.json` vs `components/*.json`.
 - Asset manifest for collision/dedupe bookkeeping.
-- Draft storage schema (IndexedDB vs localStorage).
+- Draft storage schema (IndexedDB vs localStorage) — deferred to M4 (ADR-0004).

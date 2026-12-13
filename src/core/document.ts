@@ -82,10 +82,11 @@ export function updateNode(
   });
   let next: SceneNode = changed ? { ...root, children } : root;
 
-  if (root.component?.slots) {
+  const rootComponent = root.component;
+  if (rootComponent?.slots) {
     const slots: Record<string, SceneNode[]> = {};
     let slotsChanged = false;
-    for (const [name, slotChildren] of Object.entries(root.component.slots)) {
+    for (const [name, slotChildren] of Object.entries(rootComponent.slots)) {
       slots[name] = slotChildren.map((child) => {
         const updated = updateNode(child, id, update);
         if (updated !== child) slotsChanged = true;
@@ -94,7 +95,7 @@ export function updateNode(
     }
     if (slotsChanged) {
       changed = true;
-      next = { ...next, component: { ...next.component, slots } };
+      next = { ...next, component: { ...rootComponent, slots } };
     }
   }
 
@@ -136,10 +137,11 @@ export function removeNode(root: SceneNode, id: string): SceneNode {
     const children = stripList(node.children);
     let next: SceneNode = changed ? { ...node, children } : node;
 
-    if (node.component?.slots) {
+    const nodeComponent = node.component;
+    if (nodeComponent?.slots) {
       const slots: Record<string, SceneNode[]> = {};
       let slotsChanged = false;
-      for (const [name, slotChildren] of Object.entries(node.component.slots)) {
+      for (const [name, slotChildren] of Object.entries(nodeComponent.slots)) {
         slots[name] = stripList(slotChildren);
         if (slots[name].length !== slotChildren.length || slots[name].some((c, i) => c !== slotChildren[i])) {
           slotsChanged = true;
@@ -147,7 +149,7 @@ export function removeNode(root: SceneNode, id: string): SceneNode {
       }
       if (slotsChanged) {
         changed = true;
-        next = { ...next, component: { ...next.component, slots } };
+        next = { ...next, component: { ...nodeComponent, slots } };
       }
     }
     return changed ? next : node;

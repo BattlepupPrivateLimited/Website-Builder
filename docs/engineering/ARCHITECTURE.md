@@ -22,12 +22,17 @@ Platform adapters   File System Access, localStorage, service worker
 
 ### Core (`src/core`) - pure, framework-free
 
-- `types.ts` - `PropertyDef`, `NodeDef`, `SceneNode`, `BuilderDocument`, hints, usage flags.
+- `types.ts` - `PropertyDef`, `NodeDef`, `SceneNode`, `BuilderDocument`, `ProjectFile`,
+  `PageFile`, tokens, components, breakpoints, hints, usage flags.
 - `registry.ts` - node-type registry.
 - `properties.ts` - property helpers, enum/range parsing.
-- `document.ts` - immutable tree operations (insert, remove, move, update).
+- `document.ts` - immutable tree operations (insert, remove, move, update; includes slot children).
+- `breakpoints.ts` - breakpoint list ops + mobile-first override resolution.
+- `tokens.ts` - token lookup/upsert, `TokenRef` formatting, `:root` CSS export.
+- `components.ts` - component definitions/instances, slot filling, expansion.
+- `project.ts` - project/page factories with documented defaults.
 - `history.ts` - undo/redo stack.
-- `serialize.ts` - document JSON round-trip.
+- `serialize.ts` - versioned project/page/component/document JSON round-trips.
 
 ### Elements (`src/elements`)
 
@@ -67,5 +72,7 @@ Project folder adapter (FSA + ZIP), draft storage, asset handling, PWA registrat
 
 ## Current state
 
-Scaffold only: single document, inline-style preview, no breakpoints/tokens/components,
-no project folder. See `PROGRESS.md`.
+M1 core model implemented and unit-tested (breakpoints/overrides, tokens, project/page
+format, components). The editor shell still runs on the legacy single `BuilderDocument` with
+an inline-style preview; multi-page UI, breakpoint canvas and project-folder IO land in
+M2-M4. See `PROGRESS.md`.
