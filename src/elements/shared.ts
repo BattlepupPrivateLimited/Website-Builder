@@ -1,0 +1,237 @@
+import { exportedProp } from '../core/properties';
+import { PropertyHint, type PropertyDef } from '../core/types';
+
+/**
+ * Reusable property bundles. Every bundle uses unique property names so
+ * definitions can compose them freely.
+ */
+
+export const layoutProps: PropertyDef[] = [
+  exportedProp({
+    name: 'display',
+    label: 'Display',
+    type: 'enum',
+    default: 'flex',
+    hint: PropertyHint.Enum,
+    hintString: 'block:Block,flex:Flex,grid:Grid,none:None',
+    group: 'Layout',
+    css: 'display',
+  }),
+  exportedProp({
+    name: 'direction',
+    label: 'Direction',
+    type: 'enum',
+    default: 'column',
+    hint: PropertyHint.Enum,
+    hintString: 'row:Row,column:Column',
+    group: 'Layout',
+    css: 'flex-direction',
+  }),
+  exportedProp({
+    name: 'justify',
+    label: 'Justify',
+    type: 'enum',
+    default: 'flex-start',
+    hint: PropertyHint.Enum,
+    hintString:
+      'flex-start:Start,center:Center,flex-end:End,space-between:Space Between,space-around:Space Around',
+    group: 'Layout',
+    css: 'justify-content',
+  }),
+  exportedProp({
+    name: 'align',
+    label: 'Align',
+    type: 'enum',
+    default: 'stretch',
+    hint: PropertyHint.Enum,
+    hintString: 'stretch:Stretch,flex-start:Start,center:Center,flex-end:End',
+    group: 'Layout',
+    css: 'align-items',
+  }),
+  exportedProp({
+    name: 'gap',
+    label: 'Gap',
+    type: 'string',
+    default: '0px',
+    hint: PropertyHint.CssLength,
+    group: 'Layout',
+    css: 'gap',
+  }),
+];
+
+export const sizeProps: PropertyDef[] = [
+  exportedProp({
+    name: 'width',
+    label: 'Width',
+    type: 'string',
+    default: 'auto',
+    hint: PropertyHint.CssLength,
+    group: 'Size',
+    css: 'width',
+  }),
+  exportedProp({
+    name: 'height',
+    label: 'Height',
+    type: 'string',
+    default: 'auto',
+    hint: PropertyHint.CssLength,
+    group: 'Size',
+    css: 'height',
+  }),
+  exportedProp({
+    name: 'min-height',
+    label: 'Min Height',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Size',
+    css: 'min-height',
+  }),
+];
+
+export const spacingProps: PropertyDef[] = [
+  exportedProp({
+    name: 'padding',
+    label: 'Padding',
+    type: 'string',
+    default: '16px',
+    hint: PropertyHint.CssLength,
+    group: 'Spacing',
+    css: 'padding',
+  }),
+  exportedProp({
+    name: 'margin',
+    label: 'Margin',
+    type: 'string',
+    default: '0px',
+    hint: PropertyHint.CssLength,
+    group: 'Spacing',
+    css: 'margin',
+  }),
+];
+
+export const appearanceProps: PropertyDef[] = [
+  exportedProp({
+    name: 'background-color',
+    label: 'Background',
+    type: 'color',
+    default: '#ffffff',
+    hint: PropertyHint.Color,
+    group: 'Appearance',
+    css: 'background-color',
+  }),
+  exportedProp({
+    name: 'border-radius',
+    label: 'Corner Radius',
+    type: 'string',
+    default: '0px',
+    hint: PropertyHint.CssLength,
+    group: 'Appearance',
+    css: 'border-radius',
+  }),
+  exportedProp({
+    name: 'border-width',
+    label: 'Border Width',
+    type: 'string',
+    default: '0px',
+    hint: PropertyHint.CssLength,
+    group: 'Appearance',
+    css: 'border-width',
+  }),
+  exportedProp({
+    name: 'border-color',
+    label: 'Border Color',
+    type: 'color',
+    default: '#d8dce8',
+    hint: PropertyHint.Color,
+    group: 'Appearance',
+    css: 'border-color',
+  }),
+  exportedProp({
+    name: 'border-style',
+    label: 'Border Style',
+    type: 'enum',
+    default: 'solid',
+    hint: PropertyHint.Enum,
+    hintString: 'solid:Solid,dashed:Dashed,dotted:Dotted,none:None',
+    group: 'Appearance',
+    css: 'border-style',
+  }),
+  exportedProp({
+    name: 'opacity',
+    label: 'Opacity',
+    type: 'number',
+    default: 1,
+    hint: PropertyHint.Range,
+    hintString: '0,1,0.01',
+    group: 'Appearance',
+    css: 'opacity',
+  }),
+];
+
+export const textProps: PropertyDef[] = [
+  exportedProp({
+    name: 'font-size',
+    label: 'Font Size',
+    type: 'string',
+    default: '16px',
+    hint: PropertyHint.CssLength,
+    group: 'Typography',
+    css: 'font-size',
+  }),
+  exportedProp({
+    name: 'font-weight',
+    label: 'Weight',
+    type: 'enum',
+    default: '400',
+    hint: PropertyHint.Enum,
+    hintString: '300:Light,400:Regular,500:Medium,600:Semibold,700:Bold,800:Extra Bold',
+    group: 'Typography',
+    css: 'font-weight',
+  }),
+  exportedProp({
+    name: 'color',
+    label: 'Text Color',
+    type: 'color',
+    default: '#1b1e28',
+    hint: PropertyHint.Color,
+    group: 'Typography',
+    css: 'color',
+  }),
+  exportedProp({
+    name: 'text-align',
+    label: 'Alignment',
+    type: 'enum',
+    default: 'left',
+    hint: PropertyHint.Enum,
+    hintString: 'left:Left,center:Center,right:Right',
+    group: 'Typography',
+    css: 'text-align',
+  }),
+  exportedProp({
+    name: 'line-height',
+    label: 'Line Height',
+    type: 'string',
+    default: '1.5',
+    hint: PropertyHint.CssLength,
+    group: 'Typography',
+    css: 'line-height',
+  }),
+];
+
+/** Text content property shared by text-like nodes. */
+export function textContentProp(
+  label = 'Text',
+  defaultValue = '',
+  multiline = false,
+): PropertyDef {
+  return exportedProp({
+    name: 'text',
+    label,
+    type: multiline ? 'text' : 'string',
+    default: defaultValue,
+    hint: multiline ? PropertyHint.Multiline : undefined,
+    group: 'Content',
+    content: true,
+  });
+}
