@@ -3,10 +3,15 @@ import { resolveNodeDef } from '../core/registry';
 import type { PropertyValue, SceneNode } from '../core/types';
 import { resolveAttributes, resolveContent, resolveStyle } from '../render/style';
 
+export interface SelectModifiers {
+  toggle: boolean;
+  range: boolean;
+}
+
 interface NodeViewProps {
   node: SceneNode;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  selectedIds: string[];
+  onSelect: (id: string, modifiers: SelectModifiers) => void;
   /** Breakpoint-effective props per node id; nodes absent from the map use base props. */
   effectivePropsById?: Map<string, Record<string, PropertyValue>>;
 }
@@ -26,7 +31,7 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedId, onSelect, effectivePropsById }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById }: NodeViewProps) {
   const def = resolveNodeDef(node.type);
   const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
   const style = toReactStyle(resolveStyle(def, node, effectiveProps));
@@ -38,10 +43,10 @@ export function NodeView({ node, selectedId, onSelect, effectivePropsById }: Nod
     style,
     'data-node-id': node.id,
     'data-node-type': node.type,
-    className: node.id === selectedId ? 'scene-node is-selected' : 'scene-node',
+    className: selectedIds.includes(node.id) ? 'scene-node is-selected' : 'scene-node',
     onClick: (event: MouseEvent) => {
       event.stopPropagation();
-      onSelect(node.id);
+      onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     },
   };
 
@@ -51,7 +56,7 @@ export function NodeView({ node, selectedId, onSelect, effectivePropsById }: Nod
     props.onClick = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      onSelect(node.id);
+      onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     };
   }
 
@@ -61,7 +66,7 @@ export function NodeView({ node, selectedId, onSelect, effectivePropsById }: Nod
       <NodeView
         key={child.id}
         node={child}
-        selectedId={selectedId}
+        selectedIds={selectedIds}
         onSelect={onSelect}
         effectivePropsById={effectivePropsById}
       />

@@ -76,5 +76,6 @@ Project folder adapter (FSA + ZIP), draft storage, asset handling, PWA registrat
 M1 core model implemented and unit-tested (breakpoints/overrides, tokens, project/page
 format, components). M2 in progress: the editor runs on a pure `EditorSession`
 (project snapshot history) with a multi-page shell, a side-by-side breakpoint canvas,
-and inspector override badges/editing; power-user interactions and project-folder IO
-land in remaining M2/M4 work. See `PROGRESS.md`.
+inspector override badges/editing, and power-user interactions (multi-select,
+copy/paste, hierarchy search, canvas zoom/pan); project-folder IO lands in M4.
+See `PROGRESS.md`.

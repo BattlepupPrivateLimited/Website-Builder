@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearOverride, setOverride } from '../core/breakpoints';
-import { createNode, findNode, findParent, insertNode, removeNode, updateNode } from '../core/document';
+import {
+  createNode,
+  findNode,
+  findParent,
+  insertNode,
+  pasteSubtrees,
+  rangeSelection,
+  removeNode,
+  updateNode,
+} from '../core/document';
 import { createPage, createProject } from '../core/project';
 import { resolveNodeDef } from '../core/registry';
 import { parseDocument, serializeDocument } from '../core/serialize';
@@ -23,8 +32,9 @@ import { downloadFile, slugify } from '../lib/download';
 import { loadEditorData, saveEditorData } from '../lib/storage';
 import { exportDocumentToHtml } from '../render/html';
 import { ElementPalette } from './ElementPalette';
-import { HierarchyPanel } from './HierarchyPanel';
+import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
+import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { Toolbar } from './Toolbar';
 import { Viewport } from './Viewport';
@@ -66,8 +76,13 @@ export function App() {
   const snapshot = getSnapshot(session);
   const page = getActivePage(session);
   const doc = page.root;
-  const selectedId = session.selection[0] ?? null;
+  const selectedId = session.selection.length === 1 ? session.selection[0] : null;
   const selectedNode = selectedId ? findNode(doc, selectedId) : undefined;
+  const [clipboard, setClipboard] = useState<SceneNode[]>([]);
+  const clipboardRef = useRef<SceneNode[]>([]);
+  clipboardRef.current = clipboard;
+  const anchorRef = useRef<string | null>(null);
+  const [hierarchyQuery, setHierarchyQuery] = useState('');
 
   useEffect(() => {
     if (recoveredFromCorrupt.current && session.history.past.length === 0) return;
@@ -75,10 +90,26 @@ export function App() {
     saveEditorData(snapshot);
   }, [snapshot, session.history.past.length]);
 
-  const select = useCallback((id: string | null) => {
+  const select = useCallback((id: string, modifiers: SelectModifiers = { toggle: false, range: false }) => {
     const current = sessionRef.current;
-    setSession(id === null ? { ...current, selection: [] } : selectNodes(current, [id]));
-  }, []);
+    const root = getActivePage(current).root;
+    let ids: string[];
+    if (modifiers.range) {
+      // Range from the explicit anchor (not moved by further shift-clicks);
+      // Ctrl+Shift unions the range with the existing selection.
+      const flat = visibleHierarchyIds(root, hierarchyQuery);
+      ids = rangeSelection(flat, current.selection, anchorRef.current, id, modifiers.toggle);
+    } else if (modifiers.toggle) {
+      anchorRef.current = id;
+      ids = current.selection.includes(id)
+        ? current.selection.filter((selected) => selected !== id)
+        : [...current.selection, id];
+    } else {
+      anchorRef.current = id;
+      ids = [id];
+    }
+    setSession(ids.length > 0 ? selectNodes(current, ids) : { ...current, selection: [] });
+  }, [hierarchyQuery]);
 
   /**
    * Edit one node in the active page. `mutate` returning the same node is a
@@ -126,12 +157,45 @@ export function App() {
   const deleteSelected = useCallback(() => {
     const current = sessionRef.current;
     const currentPage = getActivePage(current);
-    const id = current.selection[0];
-    if (!id || id === currentPage.root.id) return;
-    const parent = findParent(currentPage.root, id);
-    const nextPage = { ...currentPage, root: removeNode(currentPage.root, id) };
-    const applied = applyToActivePage(current, () => nextPage);
-    setSession(parent ? selectNodes(applied, [parent.id]) : { ...applied, selection: [] });
+    const ids = current.selection.filter((id) => id !== currentPage.root.id);
+    if (ids.length === 0) return;
+    let nextRoot = currentPage.root;
+    for (const id of ids) nextRoot = removeNode(nextRoot, id);
+    // Select the first surviving ancestor (the direct parent may itself be deleted).
+    let targetId = nextRoot.id;
+    outer: for (const id of ids) {
+      let ancestor = findParent(currentPage.root, id);
+      while (ancestor) {
+        if (findNode(nextRoot, ancestor.id)) {
+          targetId = ancestor.id;
+          break outer;
+        }
+        ancestor = findParent(currentPage.root, ancestor.id);
+      }
+    }
+    const applied = applyToActivePage(current, () => ({ ...currentPage, root: nextRoot }));
+    setSession(selectNodes(applied, [targetId]));
+    lastEditRef.current = null;
+  }, []);
+
+  const copySelection = useCallback((): boolean => {
+    const current = sessionRef.current;
+    const root = getActivePage(current).root;
+    const nodes = current.selection
+      .map((id) => findNode(root, id))
+      .filter((node): node is SceneNode => node !== undefined && node.id !== root.id);
+    setClipboard(nodes);
+    return nodes.length > 0;
+  }, []);
+
+  const pasteSelection = useCallback(() => {
+    const sources = clipboardRef.current;
+    if (sources.length === 0) return;
+    const current = sessionRef.current;
+    const currentPage = getActivePage(current);
+    const { root: nextRoot, pastedIds } = pasteSubtrees(currentPage.root, sources);
+    const applied = applyToActivePage(current, () => ({ ...currentPage, root: nextRoot }));
+    setSession(selectNodes(applied, pastedIds));
     lastEditRef.current = null;
   }, []);
 
@@ -141,11 +205,21 @@ export function App() {
       const isTyping =
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement;
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
 
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      if (!isTyping && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
         setSession(event.shiftKey ? redoSession : undoSession);
+        return;
+      }
+      if (!isTyping && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+        if (copySelection()) event.preventDefault();
+        return;
+      }
+      if (!isTyping && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
+        event.preventDefault();
+        pasteSelection();
         return;
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && !isTyping) {
@@ -156,12 +230,14 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteSelected]);
+  }, [deleteSelected, copySelection, pasteSelection]);
 
   const handleNew = () => {
     if (!window.confirm('Start a new project? Unsaved changes are lost.')) return;
     recoveredFromCorrupt.current = false;
     lastEditRef.current = null;
+    anchorRef.current = null;
+    setClipboard([]);
     setSession(freshSession());
   };
 
@@ -176,6 +252,8 @@ export function App() {
       const current = sessionRef.current;
       const currentPage = getActivePage(current);
       const nextPage = { ...currentPage, name: parsed.name, title: parsed.name, root: parsed.root };
+      setClipboard([]);
+      anchorRef.current = null;
       setSession(selectNodes(applyToActivePage(current, () => nextPage), [parsed.root.id]));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not load that file.');
@@ -229,8 +307,13 @@ export function App() {
           <ElementPalette onAdd={addElement} />
           <HierarchyPanel
             root={doc}
-            selectedId={selectedId}
+            selectedIds={session.selection}
             onSelect={select}
+            onCopy={copySelection}
+            onPaste={pasteSelection}
+            canPaste={clipboard.length > 0}
+            query={hierarchyQuery}
+            onQueryChange={setHierarchyQuery}
             onToggleCollapsed={(id) =>
               editNode(
                 id,
@@ -245,7 +328,7 @@ export function App() {
           <Viewport
             project={snapshot.project}
             page={page}
-            selectedId={selectedId}
+            selectedIds={session.selection}
             activeBreakpointId={session.activeBreakpointId}
             onSelect={select}
             onActivateBreakpoint={(id) => setSession(setActiveBreakpoint(sessionRef.current, id))}
@@ -253,7 +336,24 @@ export function App() {
         </main>
 
         <aside className="panel panel-right">
-          {selectedNode ? (
+          {session.selection.length > 1 ? (
+            <div className="inspector-empty-state">
+              <div className="empty-glyph">◇</div>
+              <h2>{session.selection.length} nodes selected</h2>
+              <p>Property editing applies to a single node. Delete and copy/paste work on the whole selection.</p>
+              <div className="multi-select-actions">
+                <button type="button" className="button ghost" onClick={copySelection}>
+                  Copy
+                </button>
+                <button type="button" className="button ghost" onClick={pasteSelection} disabled={clipboard.length === 0}>
+                  Paste
+                </button>
+                <button type="button" className="button danger multi-select-delete" onClick={deleteSelected}>
+                  Delete selection
+                </button>
+              </div>
+            </div>
+          ) : selectedNode ? (
             <Inspector
               node={selectedNode}
               canDelete={selectedNode.id !== doc.id}

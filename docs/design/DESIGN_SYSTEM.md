@@ -74,6 +74,15 @@ and non-active canvas frames rendered inert/out of the tab order.
 - Indent 14px per depth; 28px rows.
 - Selected row: soft accent fill + 2px left bar.
 - Type icon + name + muted type label.
+- Rows are keyboard-focusable (`treeitem`, Enter/Space selects; Ctrl toggles, Shift ranges).
+- Search box filters rows (matches keep ancestors and descendants); Copy/Paste actions beside the title.
+- Multi-select: inspector shows a selection summary with Copy/Paste/Delete actions instead of fields; every selected node is outlined on the canvas.
+
+## Canvas patterns
+
+- Zoom controls pinned bottom-right of the workspace (out of the scroll area):
+  `−`, percentage (click resets to 100%), `+`; range 25–200%.
+- Drag-pan starts from empty canvas background with the primary pointer; frames and buttons are excluded.
 
 ## Accessibility
 

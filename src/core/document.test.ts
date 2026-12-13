@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addChildNode,
+  cloneWithNewIds,
   clearPropertyOverride,
   createDocument,
   createNode,
@@ -9,6 +10,8 @@ import {
   findParent,
   insertNode,
   moveNode,
+  pasteSubtrees,
+  rangeSelection,
   removeNode,
   renameNode,
   updateNode,
@@ -120,6 +123,65 @@ describe('scene tree operations', () => {
     const moved = moveNode(root, 'slotted', 'root', 0);
     expect(moved.children.map((c) => c.id)).toEqual(['slotted', 'a', 'inst']);
     expect(findNode(moved, 'slotted')).toBeDefined();
+  });
+});
+
+describe('cloneWithNewIds (copy/paste)', () => {
+  it('clones a subtree with fresh ids, preserving data and source identity', () => {
+    const source = tree();
+    const clone = cloneWithNewIds(source.children[1]);
+    const collect = (n: SceneNode): string[] => [n.id, ...n.children.flatMap(collect)];
+    const sourceIds = collect(source);
+    const cloneIds = collect(clone);
+    expect(cloneIds.every((id) => !sourceIds.includes(id))).toBe(true);
+    expect(new Set(cloneIds).size).toBe(cloneIds.length);
+    expect(clone.component?.slots?.body[0].props.label).toBe('s');
+    expect(clone).not.toBe(source.children[1]);
+    expect(source.children[1].component?.slots?.body[0].id).toBe('slotted');
+  });
+});
+
+describe('pasteSubtrees', () => {
+  it('pastes only topmost sources (no ancestor+descendant duplication)', () => {
+    const root = tree();
+    const inst = root.children[1];
+    const slotted = inst.component!.slots!.body[0];
+    const { root: next, pastedIds } = pasteSubtrees(root, [inst, slotted]);
+    expect(next.children).toHaveLength(3);
+    expect(pastedIds).toHaveLength(1);
+    expect(next.children[2].component?.slots?.body).toHaveLength(1);
+  });
+
+  it('keeps each clone under its original parent, including component slots', () => {
+    const root = tree();
+    const slotted = root.children[1].component!.slots!.body[0];
+    const { root: next, pastedIds } = pasteSubtrees(root, [slotted]);
+    const slots = next.children[1].component!.slots!.body;
+    expect(slots).toHaveLength(2);
+    expect(slots[1].id).toBe(pastedIds[0]);
+    expect(slots[1].props.label).toBe('s');
+    expect(next.children[1].children).toHaveLength(0);
+  });
+
+  it('falls back to the root end when the source no longer exists', () => {
+    const root = tree();
+    const ghost: SceneNode = { id: 'ghost', type: 'test/box', name: 'G', props: {}, children: [] };
+    const { root: next, pastedIds } = pasteSubtrees(root, [ghost]);
+    expect(next.children.at(-1)?.id).toBe(pastedIds[0]);
+  });
+});
+
+describe('rangeSelection', () => {
+  const flat = ['a', 'b', 'c', 'd'];
+  it('selects the inclusive range from the anchor', () => {
+    expect(rangeSelection(flat, [], 'a', 'c', false)).toEqual(['a', 'b', 'c']);
+    expect(rangeSelection(flat, [], 'c', 'a', false)).toEqual(['a', 'b', 'c']);
+  });
+  it('additively unions the range with the existing selection', () => {
+    expect(rangeSelection(flat, ['d'], 'a', 'b', true)).toEqual(['a', 'b', 'd']);
+  });
+  it('falls back to the target when the anchor is not visible', () => {
+    expect(rangeSelection(flat, [], 'missing', 'b', false)).toEqual(['b']);
   });
 });
 
