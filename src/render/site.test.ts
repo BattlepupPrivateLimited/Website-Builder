@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { createComponentDef, createInstance } from '../core/components';
+import { createNode } from '../core/document';
+import { createPage, createProject } from '../core/project';
+import { setOverride } from '../core/breakpoints';
+import { tokenRef } from '../core/tokens';
+import type { SceneNode } from '../core/types';
+import { registerBuiltinNodes } from '../elements';
+import { unzipBytes, zipFiles } from '../lib/zip';
+import { exportSite } from './site';
+
+registerBuiltinNodes();
+
+function heading(text: string, extra: Record<string, unknown> = {}): SceneNode {
+  const node = createNode('heading');
+  return { ...node, props: { ...node.props, text, ...extra } };
+}
+
+function sampleProject() {
+  const home = createPage({ id: 'home', name: 'Home', slug: '', title: 'Welcome', description: 'Home desc' });
+  const img = { ...createNode('image'), props: { ...createNode('image').props, src: 'assets/hero.jpg', alt: 'Hero' } };
+  const styled = setOverride(heading('Styled'), 'tablet', 'font-size', '20px');
+  home.root.children = [
+    { ...createNode('section'), props: { ...createNode('section').props, 'background-color': tokenRef('color/primary') }, children: [styled, img] },
+  ];
+  const about = createPage({ id: 'about', name: 'About', slug: 'about', title: 'About us' });
+  about.root.children = [heading('About page')];
+  const project = createProject({
+    id: 'p',
+    name: 'Site',
+    pages: [{ id: 'home', slug: '' }, { id: 'about', slug: 'about' }],
+  });
+  project.settings.baseUrl = 'https://example.com/';
+  project.assets = [{ path: 'assets/hero.jpg', name: 'hero.jpg', size: 3 }];
+  return { project, pages: { home, about }, assets: { 'assets/hero.jpg': new Uint8Array([1, 2, 3]) } };
+}
+
+describe('static site export (M4)', () => {
+  it('emits page files, shared CSS, assets, robots and sitemap', () => {
+    const { project, pages, assets } = sampleProject();
+    const { files, warnings } = exportSite(project, pages, assets);
+    expect(warnings).toEqual([]);
+    expect(files['index.html']).toContain('<title>Welcome</title>');
+    expect(files['index.html']).toContain('<meta name="description" content="Home desc" />');
+    expect(files['about/index.html']).toContain('<title>About us</title>');
+    expect(typeof files['styles.css']).toBe('string');
+    expect(files['assets/hero.jpg']).toEqual(assets['assets/hero.jpg']);
+    expect(files['robots.txt']).toContain('Sitemap: https://example.com/sitemap.xml');
+    expect(files['sitemap.xml']).toContain('<loc>https://example.com/</loc>');
+    expect(files['sitemap.xml']).toContain('<loc>https://example.com/about/</loc>');
+    expect(files['404.html']).toContain('<title>404 — Site</title>');
+  });
+
+  it('links the shared stylesheet and assets relative to each page depth', () => {
+    const { project, pages, assets } = sampleProject();
+    const { files } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+    const about = files['about/index.html'] as string;
+    expect(home).toContain('href="styles.css"');
+    expect(home).toContain('src="assets/hero.jpg"');
+    expect(about).toContain('href="../styles.css"');
+    expect(home).not.toContain('style="');
+  });
+
+  it('puts token vars and breakpoint diffs into styles.css media queries', () => {
+    const { project, pages, assets } = sampleProject();
+    const { files } = exportSite(project, pages, assets);
+    const css = files['styles.css'] as string;
+    expect(css).toContain('--color-primary: #7b6cf6;');
+    // Base rule for the overridden heading + a tablet media diff only.
+    expect(css).toMatch(/\.n-home-[a-z0-9_-]+ \{[^}]*font-size: 40px;/);
+    expect(css).toContain('@media (min-width: 768px)');
+    expect(css).toMatch(/@media \(min-width: 768px\) \{\s*\.n-home-[a-z0-9_-]+ \{[^}]*font-size: 20px;/);
+    // No desktop diff for a tablet-only override (cascades unchanged).
+    expect(css).not.toContain('@media (min-width: 1280px)');
+  });
+
+  it('every class used in HTML has a rule, and every href/src asset exists in the file set', () => {
+    const { project, pages, assets } = sampleProject();
+    const { files } = exportSite(project, pages, assets);
+    const css = files['styles.css'] as string;
+    for (const path of ['index.html', 'about/index.html', '404.html']) {
+      const html = files[path] as string;
+      for (const match of html.matchAll(/class="(n-[^"]+)"/g)) {
+        expect(css).toContain(`.${match[1]} {`);
+      }
+      for (const match of html.matchAll(/(?:src|href)="((?:\.\.\/)*assets\/[^"]+)"/g)) {
+        const resolved = match[1].replace(/^(\.\.\/)+/, '');
+        expect(files[resolved], `${path} -> ${match[1]}`).toBeDefined();
+      }
+    }
+  });
+
+  it('warns (but exports) when a referenced local asset is not in the project', () => {
+    const { project, pages, assets } = sampleProject();
+    delete (assets as Record<string, Uint8Array>)['assets/hero.jpg'];
+    project.assets = [];
+    const { files, warnings } = exportSite(project, pages, assets);
+    expect(files['assets/hero.jpg']).toBeUndefined();
+    expect(warnings.some((w) => w.includes('assets/hero.jpg'))).toBe(true);
+    expect(files['index.html']).toContain('hero.jpg');
+  });
+
+  it('expands components and falls back to first page as index when no home slug exists', () => {
+    const cardRoot: SceneNode = {
+      ...createNode('section'),
+      props: { ...createNode('section').props },
+      children: [heading('Card body')],
+    };
+    const def = createComponentDef({ id: 'card', name: 'Card', root: cardRoot });
+    const instance = createInstance(def, { id: 'inst1' });
+    const only = createPage({ id: 'only', name: 'Only', slug: 'only', title: 'Only page' });
+    only.root.children = [instance];
+    const project = createProject({ id: 'p2', name: 'Site2', pages: [{ id: 'only', slug: 'only' }] });
+    project.components = [def];
+    const { files } = exportSite(project, { only }, {});
+    expect(files['index.html']).toContain('Card body');
+    expect(files['only/index.html']).toContain('Card body');
+    expect(files['index.html']).toContain('href="styles.css"');
+    const css = files['styles.css'] as string;
+    expect(css).toContain('.n-home-');
+    expect(css).toContain('.n-only-');
+  });
+
+  it('survives a ZIP round-trip as a standalone file set (M4 exit proof)', () => {
+    const { project, pages, assets } = sampleProject();
+    const { files } = exportSite(project, pages, assets);
+    const unzipped = unzipBytes(zipFiles(files));
+    const html = new TextDecoder().decode(unzipped['index.html']);
+    expect(html).toContain('href="styles.css"');
+    expect(html).toContain('src="assets/hero.jpg"');
+    expect(unzipped['styles.css']).toBeDefined();
+    expect(unzipped['assets/hero.jpg']).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new TextDecoder().decode(unzipped['about/index.html'])).toContain('href="../styles.css"');
+  });
+
+  it('drops javascript: URLs and CSS-breakout declarations with warnings (review majors)', () => {
+    const { project, pages, assets } = sampleProject();
+    const evilLink = {
+      ...createNode('link'),
+      props: { ...createNode('link').props, text: 'Click', href: '  javascript:alert(1)' },
+    };
+    const evilStyle = heading('Evil', { 'font-size': '20px; } body { background: red' });
+    pages.home.root.children = [evilLink, evilStyle];
+    const { files, warnings } = exportSite(project, pages, assets);
+    const html = files['index.html'] as string;
+    expect(html).not.toContain('javascript:');
+    expect(html).toContain('href="#"');
+    expect(warnings.some((w) => w.includes('unsafe URL'))).toBe(true);
+    const css = files['styles.css'] as string;
+    expect(css).not.toContain('body { background:');
+    expect(warnings.some((w) => w.includes('unsafe CSS'))).toBe(true);
+  });
+
+  it('absolutizes og:image against baseUrl and relativizes form actions', () => {
+    const { project, pages, assets } = sampleProject();
+    pages.home.socialImage = 'assets/hero.jpg';
+    const form = {
+      ...createNode('form'),
+      props: { ...createNode('form').props, action: 'assets/hero.jpg' },
+    };
+    pages.about.root.children = [form];
+    const { files } = exportSite(project, pages, assets);
+    expect(files['index.html'] as string).toContain('og:image" content="https://example.com/assets/hero.jpg"');
+    expect(files['about/index.html'] as string).toContain('action="../assets/hero.jpg"');
+  });
+
+  it('throws on sanitized class collisions (a-b slug vs a/b slug)', () => {
+    const p1 = createPage({ id: 'p1', name: 'P1', slug: 'a-b', title: 'P1' });
+    const p2 = createPage({ id: 'p2', name: 'P2', slug: 'a/b', title: 'P2' });
+    p1.root.children = [{ ...heading('One'), id: 'shared-node' }];
+    p2.root.children = [{ ...heading('Two'), id: 'shared-node' }];
+    const project = createProject({ id: 'px', name: 'X', pages: [{ id: 'p1', slug: 'a-b' }, { id: 'p2', slug: 'a/b' }] });
+    expect(() => exportSite(project, { p1, p2 }, {})).toThrow(/class collision/);
+  });
+
+  it('emits depth-2 relative paths and a rule for unstyled nodes', () => {
+    const deep = createPage({ id: 'deep', name: 'Deep', slug: 'blog/post', title: 'Deep' });
+    const bare: SceneNode = { id: 'bare1', type: 'span', name: 'Bare', props: { text: 'bare' }, children: [] };
+    deep.root.children = [bare];
+    const project = createProject({ id: 'pd', name: 'D', pages: [{ id: 'deep', slug: 'blog/post' }] });
+    const { files } = exportSite(project, { deep }, {});
+    const html = files['blog/post/index.html'] as string;
+    expect(html).toContain('href="../../styles.css"');
+    expect(files['styles.css'] as string).toContain('.n-blog-post-bare1 {');
+  });
+
+  it('omits sitemap when baseUrl is absent or invalid', () => {
+    const { project, pages, assets } = sampleProject();
+    project.settings.baseUrl = 'not a url';
+    const { files } = exportSite(project, pages, assets);
+    expect(files['sitemap.xml']).toBeUndefined();
+    expect(files['robots.txt']).not.toContain('Sitemap:');
+  });
+});

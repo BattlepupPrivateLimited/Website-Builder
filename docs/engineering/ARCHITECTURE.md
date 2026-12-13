@@ -34,6 +34,8 @@ Platform adapters   File System Access, localStorage, service worker
 - `session.ts` - editor session: snapshot history + ephemeral UI state (ADR-0005).
 - `history.ts` - undo/redo stack.
 - `serialize.ts` - versioned project/page/component/document JSON round-trips.
+- `assets.ts` - asset manifest planning (dedupe/collisions), reference counting (M4).
+- `projectFiles.ts` - project bundle <-> folder/ZIP file tree, dirtycheck key (M4).
 
 ### Elements (`src/elements`)
 
@@ -45,7 +47,8 @@ lists, media, actions, forms and tables — all expressed through `PropertyDef` 
 ### Render (`src/render`)
 
 - `style.ts` - resolves properties to CSS declarations, attributes and text content.
-- `html.ts` - static HTML export.
+- `html.ts` - legacy single-document static HTML export.
+- `site.ts` - M4 multi-page site export: shared CSS, metadata heads, 404/sitemap/robots.
 
 Two renderers share the same resolution: React (`NodeView`) for the live canvas, string HTML
 for export.
@@ -58,9 +61,12 @@ M3 adds the token editor, components panel + instance inspector, subscene editin
 context (definition root targeted instead of the active page) and canvas resize
 handles in `Viewport` (instances expanded per breakpoint before rendering).
 
-### Platform (to build)
+### Platform (`src/lib`, M4)
 
-Project folder adapter (FSA + ZIP), draft storage, asset handling, PWA registration.
+Project folder adapter (FSA + ZIP via fflate), IndexedDB draft + folder-handle
+store (ADR-0006), asset hashing, downloads. App holds asset bytes outside
+editor history; the folder binding, dirty key and boot sequencing live in
+`src/ui/App.tsx`.
 
 ## Data flow
 
@@ -82,5 +88,7 @@ M1 core model implemented and unit-tested (breakpoints/overrides, tokens, projec
 format, components). M2 complete: multi-page shell, side-by-side breakpoint canvas,
 inspector override badges/editing, power-user interactions. M3 complete (SPEC-0002):
 token editor + inspector binding, components with subscene editing/slots/overrides,
-layout prop bundle, resize handles, axe gate; project-folder IO lands in M4.
-See `PROGRESS.md`.
+layout prop bundle, resize handles, axe gate. M4 complete (SPEC-0003):
+FSA project folders + ZIP fallback, asset import/dedupe, IndexedDB draft +
+dirty model, page metadata/settings UI, multi-page static site export with
+shared responsive CSS. See `PROGRESS.md`.

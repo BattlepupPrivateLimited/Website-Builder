@@ -41,6 +41,8 @@ Planned follow-up (not M3): drag-to-move/reparent on the canvas.
 
 File System Access project folder, ZIP fallback, asset import, save/draft model, static export
 with shared CSS and media queries, page metadata.
+Implemented per SPEC-0003 (ADR-0006): IndexedDB draft, asset manifest in
+project.json v1, per-page-prefixed shared-CSS classes, 404/sitemap/robots.
 
 **Exit:** open a folder, build a site, export it, and it renders correctly standalone.
 

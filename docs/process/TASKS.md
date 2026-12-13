@@ -42,10 +42,10 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## M4 - Project IO and export
 
-- [ ] File System Access project adapter + ZIP fallback
-- [ ] Asset import with dedupe
-- [ ] Save/draft model + dirty state
-- [ ] Static export: pages, shared CSS, media queries, metadata
+- [x] File System Access project adapter + ZIP fallback
+- [x] Asset import with dedupe
+- [x] Save/draft model + dirty state
+- [x] Static export: pages, shared CSS, media queries, metadata
 
 ## M5 - PWA and release
 

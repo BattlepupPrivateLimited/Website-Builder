@@ -36,5 +36,5 @@ until it hurts), animation library, i18n.
 ## Open questions
 
 - Component/state store once the editor grows (record an ADR when decided).
-- Zip implementation (library vs File System Access only) - decide in M4.
 - Whether export needs any runtime JS at all in MVP.
+- Resolved in M4 (ADR-0006): ZIP via `fflate`; draft in IndexedDB.

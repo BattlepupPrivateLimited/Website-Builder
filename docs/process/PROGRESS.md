@@ -6,13 +6,12 @@
 
 ## Now
 
-- **Milestone**: M4 Project IO and export (GitHub milestone #5) - not started.
-  File System Access project adapter + ZIP fallback, asset import, save/draft
-  model, static export with shared CSS.
+- **Milestone**: M4 Project IO and export (GitHub milestone #5) - implemented
+  per SPEC-0003 / ADR-0006, pending merge. Next up is M5 PWA and release.
 - **State**: M3 merged (#24, squash `33399b6`); GitHub milestone #4 closed.
   M0 (#1) closed 2026-12-14 after audit found it open with zero issues - its
   exit criteria (docs tree, PR ruleset, CI green on `main`) were already met.
-  M5 milestone #6 created open. 157 Vitest tests (17 files) at M3 close.
+  M5 milestone #6 created open. 205 Vitest tests (24 files) at M4 close.
 
 ## Done
 
@@ -39,6 +38,14 @@
 - Flat dark editor theme (#24, owner request): solid neutral surfaces, 1px borders,
   2px corners, solid violet accent; no gradients/translucency/shadows in chrome;
   PWA icons/favicon regenerated flat. Rules in `DESIGN_SYSTEM.md`.
+- M4 project IO and export (SPEC-0003, ADR-0006): FSA project folders
+  (persisted handles, stale-managed cleanup) + project ZIP via fflate,
+  opening projects by folder or ZIP (legacy JSON fallback kept), asset
+  import with SHA-256 dedupe/collision suffixes + canvas object-URL preview,
+  IndexedDB whole-draft autosave with dirty-vs-last-explicit-save indicator,
+  page metadata + project settings UI, and multi-page static site export
+  (shared `styles.css` with token vars + per-breakpoint media diffs, 404,
+  robots/sitemap, depth-relative asset paths). 205 Vitest tests.
 - GitHub housekeeping (2026-12-14, maintainer audit): M0 milestone #1 closed (had
   zero issues, so never auto-closed), M3/M4/M5 milestones #4/#5/#6 created, `area/io`
   label added. Release workflow still red on every `main` push until a repo admin
@@ -48,12 +55,11 @@
 
 ## Next
 
-1. M4: File System Access project adapter + ZIP fallback.
-2. M4: asset import, save/draft model, static export with shared CSS.
-3. Follow-up: canvas drag-to-move/reparent (core `moveNode` exists, no UI yet).
+1. M5: PWA/offline + GitHub Pages verification, performance pass, README/license.
+2. Follow-up: canvas drag-to-move/reparent (core `moveNode` exists, no UI yet).
+3. Follow-up: export-to-folder (`dist-site/`), Playwright e2e (KI-006).
 
 ## Blocked / open
 
 - Component/state-store choice (ADR needed).
-- ZIP implementation choice.
 - License decision.

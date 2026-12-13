@@ -34,6 +34,7 @@ interface ProjectFile {
   tokens: TokenGroup[];
   components: ComponentDef[];
   pages: PageEntry[];            // order = navigation order
+  assets?: AssetEntry[];         // M4 manifest (ADR-0006); omitted on older v1 files
 }
 
 interface Breakpoint {
@@ -50,7 +51,26 @@ interface CanvasRatio {
 }
 ```
 
-## Page file - `pages/<slug>.json`
+## Assets (M4, ADR-0006)
+
+```ts
+interface AssetEntry {
+  path: string;    // always "assets/<file>" (sanitized single segment)
+  name: string;    // original imported file name (display)
+  hash?: string;   // SHA-256 hex when the platform computed it
+  size?: number;
+  mime?: string;
+}
+```
+
+Manifest entries are undoable project data in `project.json`; file bytes
+live outside editor history (session map + IndexedDB draft) keyed by path.
+Import dedupes by hash+size (first path wins); different content under the
+same sanitized name gets `-1`, `-2`, … before the extension. Readers derive
+entries for unlisted files under `assets/` and keep byte-less entries listed
+(project save then blocks by name; site export warns).
+
+## Page file - `pages/<slug>.json` (home: `pages/index.json`)
 
 ```ts
 interface PageFile {
@@ -137,13 +157,18 @@ Exported as `:root { --color-primary: #7b6cf6; }`. Token ids become custom prope
 
 | Model | Output |
 | --- | --- |
-| Page | `<slug>/index.html` (home: `index.html`) |
-| Node | HTML tag from its `NodeDef` + class `n-<id>` |
-| Base + overrides | `.n-<id> { ... }` + `@media (min-width: <width>px) { ... }` |
-| Token | `:root` custom property |
-| Assets | `assets/<original-name>` (suffix on collision) |
+| Page | `<slug>/index.html` (home: `index.html`; no '' slug ⇒ first page also emitted as `index.html`) |
+| Node | HTML tag from its `NodeDef` + class `n-<page-prefix>-<id>` (home prefix `home`, nested slugs hyphenated — ids are only unique per page) |
+| Base + overrides | `.n-… { ... }` + `@media (min-width: <width>px) { …diffs… }` per enabled breakpoint |
+| Token | `:root` custom property in shared `styles.css` |
+| Assets | `assets/<file>` verbatim; references rewritten relative to page depth |
+| 404 | `404.html` = home content at root depth, title `404 — <project>` |
+| SEO | `robots.txt` always; `sitemap.xml` only with a valid http(s) `baseUrl` |
 
-## Open questions
+## Draft storage (M4, ADR-0006)
 
-- Asset manifest for collision/dedupe bookkeeping.
-- Draft storage schema (IndexedDB vs localStorage) — deferred to M4 (ADR-0004).
+IndexedDB database `website-builder`: `draft` store holds
+`{ project, pages, assets (bytes by path), savedKey, folderName }`;
+`handles` store holds the File System Access folder handle. localStorage
+v2 (`website-builder:project-v2`) is a one-time migration source/mirror
+(text only) — see `src/lib/draft.ts`.

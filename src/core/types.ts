@@ -177,6 +177,23 @@ export interface ProjectSettings {
   language: string; // "en"
 }
 
+/**
+ * A project asset file under `assets/` (M4, SPEC-0003). The manifest entry is
+ * undoable project data; the file bytes live outside editor history (see
+ * `src/core/assets.ts`). Optional in format v1: older projects omit it and
+ * readers derive entries from the files present.
+ */
+export interface AssetEntry {
+  /** Project-relative path, always `assets/<file>`. */
+  path: string;
+  /** Original file name as imported (display only; `path` is the safe form). */
+  name: string;
+  /** Content hash (SHA-256 hex when the platform could compute it). */
+  hash?: string;
+  size?: number;
+  mime?: string;
+}
+
 export interface ProjectFile {
   version: 1;
   id: string;
@@ -187,6 +204,7 @@ export interface ProjectFile {
   tokens: TokenGroup[];
   components: ComponentDef[];
   pages: PageEntry[]; // order = navigation order
+  assets?: AssetEntry[];
 }
 
 export interface PageFile {

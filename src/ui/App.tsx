@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { collectAssetReferenceCounts, planAssetImport, removeAssetEntry } from '../core/assets';
 import { clearOverride, setOverride } from '../core/breakpoints';
 import {
   createComponentDef,
@@ -23,9 +24,17 @@ import {
   removeNode,
   updateNode,
 } from '../core/document';
-import { createPage, createProject } from '../core/project';
+import { assertValidSlug, createPage, createProject } from '../core/project';
+import {
+  bundleFromSnapshot,
+  filesToProject,
+  presentManifestAssetPaths,
+  projectToFiles,
+  snapshotKey,
+  type ProjectBundle,
+} from '../core/projectFiles';
 import { resolveNodeDef } from '../core/registry';
-import { parseDocument, serializeDocument } from '../core/serialize';
+import { parseDocument } from '../core/serialize';
 import {
   addPage,
   applyToActivePage,
@@ -44,20 +53,53 @@ import {
   type EditorSession,
 } from '../core/session';
 import { countTokenRefs, removeToken, upsertToken } from '../core/tokens';
-import type { BuilderDocument, ComponentDef, PageFile, PropertyValue, SceneNode, Token } from '../core/types';
-import { downloadFile, slugify } from '../lib/download';
+import type { AssetEntry, ComponentDef, PageFile, PropertyValue, SceneNode, Token } from '../core/types';
+import { createDefaultDraftStore, hashBytes } from '../lib/draft';
+import { slugify } from '../lib/download';
+import {
+  ensureReadWritePermission,
+  pickProjectFolder,
+  readProjectFolder,
+  supportsFileSystemAccess,
+  writeProjectFolder,
+  type FsDirectoryHandle,
+} from '../lib/project-fs';
 import { loadEditorData, saveEditorData } from '../lib/storage';
-import { exportDocumentToHtml } from '../render/html';
+import { downloadBytes, MAX_ZIP_TOTAL_BYTES, unzipBytes, zipFiles } from '../lib/zip';
+import { exportSite } from '../render/site';
+import { AssetsPanel } from './AssetsPanel';
 import { ComponentInspector } from './ComponentInspector';
 import { ComponentsPanel } from './ComponentsPanel';
 import { ElementPalette } from './ElementPalette';
 import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
+import { PageMetaPanel } from './PageMetaPanel';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { TokenPanel } from './TokenPanel';
 import { Toolbar } from './Toolbar';
 import { Viewport } from './Viewport';
+
+/** One draft store for the app lifetime (IndexedDB, memory fallback). */
+const draftStore = createDefaultDraftStore();
+
+/**
+ * Set in localStorage when an IndexedDB draft write fails (e.g. quota):
+ * the next boot then prefers the localStorage mirror over the stale IDB
+ * draft instead of silently discarding newer edits (review fix #7).
+ */
+const IDB_DRAFT_FAILED_KEY = 'website-builder:idb-draft-failed';
+/** Timestamp of the last localStorage mirror write, for boot precedence. */
+const LOCAL_MIRROR_SAVED_AT_KEY = 'website-builder:project-v2-savedat';
+
+/** Dirtycheck key incl. which manifest assets have bytes loaded (fix #15). */
+function keyFor(
+  project: EditorSession['history']['present']['project'],
+  pages: EditorSession['history']['present']['pages'],
+  assetBytes: Record<string, Uint8Array>,
+): string {
+  return snapshotKey(project, pages, presentManifestAssetPaths(project, assetBytes));
+}
 
 function freshSession(): EditorSession {
   const home = createPage({ name: 'Home', slug: '', title: 'Home' });
@@ -75,14 +117,17 @@ function loadInitial(): { session: EditorSession; recoveredFromCorrupt: boolean 
   return { session: freshSession(), recoveredFromCorrupt: result.kind === 'corrupt' };
 }
 
-function activePageAsDocument(session: EditorSession): BuilderDocument {
-  const page = getActivePage(session);
-  return {
-    version: 1,
-    name: page.title || page.name,
-    root: page.root,
-    updatedAt: new Date().toISOString(),
-  };
+/** SHA-256 hashes for every asset file in a tree (platform half of dedupe, Q14). */
+async function hashesForFiles(files: Record<string, Uint8Array>): Promise<Record<string, string>> {
+  const hashes: Record<string, string> = {};
+  for (const [path, bytes] of Object.entries(files)) {
+    if (path.startsWith('assets/')) hashes[path] = await hashBytes(bytes);
+  }
+  return hashes;
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
 }
 
 export function App() {
@@ -92,6 +137,21 @@ export function App() {
   sessionRef.current = session;
   const recoveredFromCorrupt = useRef(initial.recoveredFromCorrupt);
   const lastEditRef = useRef<{ key: string; at: number } | null>(null);
+
+  // M4 project IO state (SPEC-0003): boot gate for the async IndexedDB draft,
+  // asset bytes outside undo history (Q24), last-explicit-save key for the
+  // dirty indicator (Q6/Q34), and the bound project folder (Q3/Q23).
+  const [booted, setBooted] = useState(false);
+  const [assetBytes, setAssetBytes] = useState<Record<string, Uint8Array>>({});
+  const assetBytesRef = useRef(assetBytes);
+  assetBytesRef.current = assetBytes;
+  const [savedKey, setSavedKey] = useState<string | null>(null);
+  const savedKeyRef = useRef<string | null>(null);
+  const [folderHandle, setFolderHandle] = useState<FsDirectoryHandle | null>(null);
+  const folderHandleRef = useRef<FsDirectoryHandle | null>(null);
+  const folderProjectRef = useRef<string | null>(null);
+  const [folderName, setFolderName] = useState<string | null>(null);
+  const [draftFailed, setDraftFailed] = useState(false);
 
   // Component subscene editing (SPEC-0002 Q16/Q19): one definition open at a
   // time; canvas/hierarchy/palette/inspector then target its root instead
@@ -121,11 +181,128 @@ export function App() {
   const anchorRef = useRef<string | null>(null);
   const [hierarchyQuery, setHierarchyQuery] = useState('');
 
+  // Boot (Q13): the IndexedDB draft wins, unless a previous boot recorded
+  // that IDB writes were failing — then the newer localStorage mirror wins
+  // (review fix #7). localStorage v2 is otherwise the one-time migration
+  // source. A restored folder handle rebinds ONLY when it was bound to the
+  // restored project id (review fix #6). A corrupt IDB draft is preserved
+  // under a backup key and suppresses autosave until the first real edit.
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      let candidateProjectId: string | null = null;
+      try {
+        const corruptIdb = await draftStore.hasCorruptDraft();
+        const idbFailedBefore = (() => {
+          try {
+            return typeof localStorage !== 'undefined' && localStorage.getItem(IDB_DRAFT_FAILED_KEY) !== null;
+          } catch {
+            return false;
+          }
+        })();
+        const draft = corruptIdb ? null : await draftStore.load();
+        // Newest valid source wins: compare the IDB savedAt stamp with the
+        // localStorage mirror timestamp (covers kill-within-debounce too).
+        const localSavedAt = (() => {
+          try {
+            return Number(localStorage.getItem(LOCAL_MIRROR_SAVED_AT_KEY)) || 0;
+          } catch {
+            return 0;
+          }
+        })();
+        const idbStale = Boolean(draft) && localSavedAt > (draft?.savedAt ?? 0);
+        if (!cancelled && draft && !idbFailedBefore && !idbStale) {
+          setSession(createSession(draft.project, draft.pages));
+          setAssetBytes(draft.assets);
+          assetBytesRef.current = draft.assets;
+          setSavedKey(draft.savedKey);
+          savedKeyRef.current = draft.savedKey;
+          candidateProjectId = draft.project.id;
+          recoveredFromCorrupt.current = false;
+        } else if (!cancelled) {
+          const local = loadInitial();
+          setSession(local.session);
+          candidateProjectId = local.session.history.present.project.id;
+          // Corrupt IDB (or corrupt localStorage): don't let the fallback
+          // autosave destroy the preserved record before the first edit.
+          recoveredFromCorrupt.current = corruptIdb || local.recoveredFromCorrupt;
+          if ((idbFailedBefore || idbStale) && draft) setDraftFailed(true);
+        }
+        const stored = await draftStore.loadFolderHandle<FsDirectoryHandle>();
+        if (!cancelled && stored) {
+          if (stored.projectId && stored.projectId === candidateProjectId) {
+            folderHandleRef.current = stored.handle;
+            folderProjectRef.current = stored.projectId;
+            setFolderHandle(stored.handle);
+            setFolderName(stored.handle.name);
+          } else {
+            // Stale/mismatched binding: drop it rather than risk clobbering
+            // a different project's folder on Save.
+            void draftStore.clearFolderHandle().catch(() => undefined);
+            setFolderName(null);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          const local = loadInitial();
+          setSession(local.session);
+          recoveredFromCorrupt.current = local.recoveredFromCorrupt;
+        }
+      } finally {
+        if (!cancelled) setBooted(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Boot once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Draft autosave (Q2): debounced IndexedDB write of the whole draft
+  // (including asset bytes) plus the localStorage mirror for the sync
+  // migration path. Explicit folder/ZIP saves own the dirty key (Q34).
+  // IDB failures surface in the toolbar and mark the localStorage mirror as
+  // the newer source for the next boot (review fix #7).
+  useEffect(() => {
+    if (!booted) return;
     if (recoveredFromCorrupt.current && session.history.past.length === 0) return;
     recoveredFromCorrupt.current = false;
     saveEditorData(snapshot);
-  }, [snapshot, session.history.past.length]);
+    try {
+      localStorage.setItem(LOCAL_MIRROR_SAVED_AT_KEY, String(Date.now()));
+    } catch {
+      // Best effort.
+    }
+    const timer = setTimeout(() => {
+      void draftStore
+        .save({
+          project: snapshot.project,
+          pages: snapshot.pages,
+          assets: assetBytesRef.current,
+          savedKey: savedKeyRef.current,
+          folderName: folderHandleRef.current?.name ?? null,
+          folderProjectId: folderProjectRef.current,
+        })
+        .then(() => {
+          if (draftFailed) setDraftFailed(false);
+          try {
+            localStorage.removeItem(IDB_DRAFT_FAILED_KEY);
+          } catch {
+            // Best effort.
+          }
+        })
+        .catch(() => {
+          setDraftFailed(true);
+          try {
+            localStorage.setItem(IDB_DRAFT_FAILED_KEY, String(Date.now()));
+          } catch {
+            // Best effort.
+          }
+        });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [booted, snapshot, assetBytes, savedKey, folderHandle, draftFailed, session.history.past.length]);
 
   // Closing a subscene whose definition was deleted (or undone away) must
   // not leave the editor pointing at nothing.
@@ -161,6 +338,106 @@ export function App() {
       ),
     [],
   );
+
+  // -- M4 IO derivations -------------------------------------------------------
+
+  const currentKey = useMemo(() => {
+    try {
+      return keyFor(project, snapshot.pages, assetBytes);
+    } catch {
+      return null;
+    }
+  }, [project, snapshot.pages, assetBytes]);
+  const dirty = booted && (savedKey === null || currentKey === null || currentKey !== savedKey);
+
+  const isDirtyNow = useCallback((): boolean => {
+    const current = sessionRef.current.history.present;
+    if (savedKeyRef.current === null) return true;
+    try {
+      return keyFor(current.project, current.pages, assetBytesRef.current) !== savedKeyRef.current;
+    } catch {
+      return true;
+    }
+  }, []);
+
+  const confirmDiscard = useCallback(
+    (action: string): boolean => {
+      if (!isDirtyNow()) return true;
+      return window.confirm(
+        `You have unsaved changes that are not saved to a folder or ZIP yet. ${action} anyway? The browser draft will be replaced.`,
+      );
+    },
+    [isDirtyNow],
+  );
+
+  const setSavedKeyBoth = useCallback((key: string | null) => {
+    savedKeyRef.current = key;
+    setSavedKey(key);
+  }, []);
+
+  const bindFolder = useCallback((handle: FsDirectoryHandle, projectId: string) => {
+    folderHandleRef.current = handle;
+    folderProjectRef.current = projectId;
+    setFolderHandle(handle);
+    setFolderName(handle.name);
+    void draftStore.saveFolderHandle(handle, projectId).catch(() => undefined);
+  }, []);
+
+  const unbindFolder = useCallback(() => {
+    folderHandleRef.current = null;
+    folderProjectRef.current = null;
+    setFolderHandle(null);
+    setFolderName(null);
+    void draftStore.clearFolderHandle().catch(() => undefined);
+  }, []);
+
+  /** Replace the session with an opened project: clean key, fresh history (Q23/Q34). */
+  const adoptBundle = useCallback(
+    (bundle: ProjectBundle) => {
+      setClipboard([]);
+      anchorRef.current = null;
+      setEditingComponentId(null);
+      setComponentSelection([]);
+      setAssetBytes(bundle.assets);
+      assetBytesRef.current = bundle.assets;
+      setSession(createSession(bundle.project, bundle.pages));
+      setSavedKeyBoth(keyFor(bundle.project, bundle.pages, bundle.assets));
+    },
+    [setSavedKeyBoth],
+  );
+
+  // Object URLs are created/revoked in an effect (never during render, so
+  // StrictMode-discarded renders cannot leak URLs).
+  const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
+  const manifestAssets = project.assets ?? [];
+  useEffect(() => {
+    const urls = new Map<string, string>();
+    for (const asset of manifestAssets) {
+      const bytes = assetBytes[asset.path];
+      if (bytes) urls.set(asset.path, URL.createObjectURL(new Blob([bytes as BlobPart], { type: asset.mime ?? '' })));
+    }
+    setAssetUrls(urls);
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+    // manifestAssets identity changes with the project; bytes by path.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.assets, assetBytes]);
+  const assetUrlForPath = useCallback((path: string) => assetUrls.get(path), [assetUrls]);
+
+  const presentAssetPaths = useMemo(() => new Set(Object.keys(assetBytes)), [assetBytes]);
+
+  const assetRefCounts = useMemo(
+    () => collectAssetReferenceCounts(project, snapshot.pages),
+    [project, snapshot.pages],
+  );
+
+  // Go through the PropertyDef seam: the media source property is the one
+  // whose HTML attribute is `src`, whatever its machine name is.
+  const srcPropertyName = selectedNode
+    ? resolveNodeDef(selectedNode.type).properties.find((p) => p.attr === 'src')?.name
+    : undefined;
+  const canApplyAsset = srcPropertyName !== undefined;
 
   /** Coalescing rule shared by page/project/subscene commits (typing bursts collapse). */
   const shouldCoalesce = useCallback((coalesceKey: string | null) => {
@@ -683,52 +960,324 @@ export function App() {
   // -- Toolbar / pages ---------------------------------------------------------
 
   const handleNew = () => {
-    if (!window.confirm('Start a new project? Unsaved changes are lost.')) return;
+    if (!confirmDiscard('Start a new project')) return;
     recoveredFromCorrupt.current = false;
     lastEditRef.current = null;
     anchorRef.current = null;
     setClipboard([]);
     closeSubscene();
+    unbindFolder();
+    setAssetBytes({});
+    assetBytesRef.current = {};
+    setSavedKeyBoth(null);
     setSession(freshSession());
   };
 
-  const handleSave = () => {
-    const document = activePageAsDocument(sessionRef.current);
-    downloadFile(`${slugify(document.name)}.json`, serializeDocument(document), 'application/json');
+  /** Save: bound folder when present, else a project ZIP download (Q5). */
+  const handleSave = async () => {
+    try {
+      const current = sessionRef.current.history.present;
+      const bundle = bundleFromSnapshot(current.project, current.pages, assetBytesRef.current);
+      const files = projectToFiles(bundle);
+      const key = keyFor(current.project, current.pages, assetBytesRef.current);
+      const handle = folderHandleRef.current;
+      if (handle) {
+        const granted = await ensureReadWritePermission(handle);
+        if (!granted) {
+          throw new Error(
+            `Permission to write folder "${handle.name}" was denied. Allow access and try Save again (the folder stays bound).`,
+          );
+        }
+        // Defence in depth (fix #6): never overwrite a folder whose
+        // project.json belongs to a different project than the bound one.
+        // Only a genuinely absent project.json (freshly bound empty folder)
+        // may be created; corrupt/unreadable ones refuse the save.
+        let existingText: string | null = null;
+        try {
+          const existing = await handle.getFileHandle('project.json');
+          existingText = await (await existing.getFile()).text();
+        } catch (error) {
+          const name = (error as { name?: string })?.name;
+          const message = errorMessage(error, '');
+          if (name !== 'NotFoundError' && !/notfound|not found|no such/i.test(message)) {
+            throw new Error(
+              `Could not verify folder "${handle.name}" before saving (${message || 'unknown error'}). Refusing to overwrite it.`,
+            );
+          }
+        }
+        if (existingText !== null) {
+          let existingId: unknown;
+          try {
+            existingId = (JSON.parse(existingText) as { id?: unknown }).id;
+          } catch {
+            throw new Error(
+              `Folder "${handle.name}" has an unreadable project.json. Refusing to overwrite it — fix or re-open the folder.`,
+            );
+          }
+          if (existingId !== current.project.id) {
+            throw new Error(
+              `Folder "${handle.name}" contains a different project. Re-open it with Open folder to save there — refusing to overwrite it.`,
+            );
+          }
+        }
+        await writeProjectFolder(handle, files);
+      } else {
+        downloadBytes(`${slugify(current.project.name)}.zip`, zipFiles(files));
+      }
+      setSavedKeyBoth(key);
+    } catch (error) {
+      window.alert(errorMessage(error, 'Could not save the project.'));
+    }
+  };
+
+  const handleOpenFolder = async () => {
+    try {
+      const picked = await pickProjectFolder();
+      if (!picked) return;
+      const files = await readProjectFolder(picked);
+      if (!files['project.json']) {
+        // Empty/non-project folder: offer to bind the current project (Q32).
+        if (
+          window.confirm(
+            `Folder "${picked.name}" has no project.json. Use it as this project's folder? Save will write the project there.`,
+          )
+        ) {
+          bindFolder(picked, sessionRef.current.history.present.project.id);
+        }
+        return;
+      }
+      const bundle = filesToProject(files, { hashes: await hashesForFiles(files) });
+      if (!confirmDiscard('Open that folder')) return;
+      adoptBundle(bundle);
+      bindFolder(picked, bundle.project.id);
+    } catch (error) {
+      window.alert(errorMessage(error, 'Could not open that folder.'));
+    }
   };
 
   const handleLoad = async (file: File) => {
     try {
+      const isZip = file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip';
+      if (isZip) {
+        const files = unzipBytes(new Uint8Array(await file.arrayBuffer()));
+        const bundle = filesToProject(files, { hashes: await hashesForFiles(files) });
+        if (!confirmDiscard('Load that ZIP')) return;
+        unbindFolder();
+        adoptBundle(bundle);
+        return;
+      }
+      // Legacy single-document JSON fallback (Q19).
       const parsed = parseDocument(await file.text());
+      if (!confirmDiscard('Load that file')) return;
       const current = sessionRef.current;
       const currentPage = getActivePage(current);
       const nextPage = { ...currentPage, name: parsed.name, title: parsed.name, root: parsed.root };
       setClipboard([]);
       anchorRef.current = null;
       closeSubscene();
+      unbindFolder();
       setSession(selectNodes(applyToActivePage(current, () => nextPage), [parsed.root.id]));
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Could not load that file.');
+      window.alert(errorMessage(error, 'Could not load that file.'));
     }
   };
 
+  /** Export: the standalone static site as a ZIP (Q18); warnings don't block (Q17). */
   const handleExport = () => {
     try {
-      const current = sessionRef.current;
-      const document = activePageAsDocument(current);
-      const currentProject = current.history.present.project;
-      downloadFile(
-        `${slugify(document.name)}.html`,
-        exportDocumentToHtml(document, {
-          tokens: currentProject.tokens,
-          components: currentProject.components,
-        }),
-        'text/html',
-      );
+      const current = sessionRef.current.history.present;
+      const { files, warnings } = exportSite(current.project, current.pages, assetBytesRef.current);
+      downloadBytes(`${slugify(current.project.name)}-site.zip`, zipFiles(files));
+      if (warnings.length > 0) {
+        window.alert(`Site exported with warnings:\n${warnings.join('\n')}`);
+      }
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Could not export that page.');
+      window.alert(errorMessage(error, 'Could not export the site.'));
     }
   };
+
+  // -- Assets (M4) ---------------------------------------------------------------
+
+  const handleImportAssets = async (incoming: File[]) => {
+    try {
+      const current = sessionRef.current;
+      const working: AssetEntry[] = [...(current.history.present.project.assets ?? [])];
+      const planned: AssetEntry[] = [];
+      const newBytes: Record<string, Uint8Array> = {};
+      let importedBytes = 0;
+      for (const file of incoming) {
+        // Check declared size BEFORE loading the file into memory.
+        if (importedBytes + file.size > MAX_ZIP_TOTAL_BYTES) {
+          throw new Error(`Importing "${file.name}" would exceed the 200 MB asset safety limit.`);
+        }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        importedBytes += bytes.length;
+        const plan = planAssetImport(working, {
+          name: file.name,
+          size: bytes.length,
+          hash: await hashBytes(bytes),
+          mime: file.type || undefined,
+        });
+        if (plan.deduped) {
+          // Content already in the project: keep bytes only if missing.
+          if (!assetBytesRef.current[plan.entry.path] && !newBytes[plan.entry.path]) {
+            newBytes[plan.entry.path] = bytes;
+          }
+          continue;
+        }
+        working.push(plan.entry);
+        planned.push(plan.entry);
+        newBytes[plan.entry.path] = bytes;
+      }
+      if (Object.keys(newBytes).length > 0) {
+        setAssetBytes((prev) => ({ ...prev, ...newBytes }));
+      }
+      if (planned.length > 0) {
+        const toAdd = planned;
+        // Re-read the LATEST session at apply time (review fix #16): edits
+        // made while files were hashing must not be lost, and entries that
+        // meanwhile became duplicates (path or hash+size) are dropped.
+        setSession(
+          applyToProject(sessionRef.current, (project) => {
+            const currentAssets = project.assets ?? [];
+            const fresh = toAdd.filter(
+              (a) =>
+                !currentAssets.some((e) => e.path === a.path) &&
+                !(a.hash && currentAssets.some((e) => e.hash === a.hash && e.size === a.size)),
+            );
+            return fresh.length === 0 && currentAssets === project.assets
+              ? project
+              : { ...project, assets: [...currentAssets, ...fresh] };
+          }),
+        );
+      }
+      lastEditRef.current = null;
+    } catch (error) {
+      window.alert(errorMessage(error, 'Could not import those assets.'));
+    }
+  };
+
+  const handleDeleteAsset = (path: string) => {
+    const current = sessionRef.current.history.present;
+    const refs = collectAssetReferenceCounts(current.project, current.pages).get(path) ?? 0;
+    if (refs > 0) {
+      window.alert(`Cannot delete "${path}": it is still referenced ${refs} time${refs === 1 ? '' : 's'}. Remove those references first.`);
+      return;
+    }
+    if (!window.confirm(`Remove asset "${path}" from the project?`)) return;
+    lastEditRef.current = null;
+    // Bytes stay in the session map so undoing the delete restores a working
+    // asset; project files are written from the manifest only (Q24).
+    setSession(
+      applyToProject(sessionRef.current, (project) => ({
+        ...project,
+        assets: removeAssetEntry(project.assets ?? [], path),
+      })),
+    );
+  };
+
+  const handleApplyAsset = useCallback(
+    (path: string) => {
+      if (!selectedNode || !srcPropertyName) return;
+      const property = srcPropertyName;
+      editNode(
+        selectedNode.id,
+        (n) => (n.props[property] === path ? n : { ...n, props: { ...n.props, [property]: path } }),
+        `${selectedNode.id}:asset:${Date.now()}`,
+      );
+    },
+    [editNode, selectedNode, srcPropertyName],
+  );
+
+  // -- Page metadata + project settings (M4) --------------------------------------
+
+  const handlePageField = useCallback(
+    (field: 'name' | 'title' | 'description' | 'socialImage', value: string) => {
+      const current = sessionRef.current;
+      const currentPage = getActivePage(current);
+      const nextPage: PageFile =
+        field === 'socialImage'
+          ? value.trim() === ''
+            ? { ...currentPage, socialImage: undefined }
+            : { ...currentPage, socialImage: value }
+          : { ...currentPage, [field]: value };
+      setSession(
+        shouldCoalesce(`page-meta:${field}`)
+          ? replaceActivePage(current, nextPage)
+          : applyToActivePage(current, () => nextPage),
+      );
+    },
+    [shouldCoalesce],
+  );
+
+  const handleSlugChange = useCallback((slug: string): string | undefined => {
+    const current = sessionRef.current;
+    const currentPage = getActivePage(current);
+    if (currentPage.slug === '') return 'The home page slug is fixed at /.';
+    if (slug === '') return 'Slug cannot be empty — only the home page lives at /.';
+    try {
+      assertValidSlug(slug);
+    } catch (error) {
+      return errorMessage(error, 'Invalid slug.');
+    }
+    if (current.history.present.project.pages.some((e) => e.id !== currentPage.id && e.slug === slug)) {
+      return `A page with slug "/${slug}" already exists.`;
+    }
+    if (slug === 'index' && current.history.present.project.pages.some((e) => e.slug === '')) {
+      return 'Slug "index" is reserved for the home page file (pages/index.json).';
+    }
+    lastEditRef.current = null;
+    setSession(
+      applyToSnapshot(current, (snap) => ({
+        project: {
+          ...snap.project,
+          pages: snap.project.pages.map((e) => (e.id === currentPage.id ? { ...e, slug } : e)),
+        },
+        pages: { ...snap.pages, [currentPage.id]: { ...getActivePage(current), slug } },
+      })),
+    );
+    return undefined;
+  }, []);
+
+  const handleSettingsField = useCallback(
+    (field: 'name' | 'baseUrl' | 'language' | 'favicon', value: string): string | undefined => {
+      const current = sessionRef.current;
+      const currentProject = current.history.present.project;
+      let nextProject = currentProject;
+      if (field === 'name') {
+        nextProject = { ...currentProject, name: value };
+      } else if (field === 'language') {
+        if (!value.trim()) return 'Language must not be empty.';
+        nextProject = { ...currentProject, settings: { ...currentProject.settings, language: value.trim() } };
+      } else if (field === 'baseUrl') {
+        const trimmed = value.trim().replace(/\/+$/, '');
+        if (trimmed !== '') {
+          try {
+            const url = new URL(trimmed);
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol');
+          } catch {
+            return 'Enter an http(s) URL, e.g. https://example.com';
+          }
+        }
+        const settings = { ...currentProject.settings };
+        if (trimmed === '') delete settings.baseUrl;
+        else settings.baseUrl = trimmed;
+        nextProject = { ...currentProject, settings };
+      } else {
+        const settings = { ...currentProject.settings };
+        if (value.trim() === '') delete settings.favicon;
+        else settings.favicon = value;
+        nextProject = { ...currentProject, settings };
+      }
+      setSession(
+        shouldCoalesce(`settings:${field}`)
+          ? replaceProject(current, nextProject)
+          : applyToProject(current, () => nextProject),
+      );
+      return undefined;
+    },
+    [shouldCoalesce],
+  );
 
   const handleAddPage = () => {
     const name = window.prompt('Page name');
@@ -737,6 +1286,10 @@ export function App() {
     const current = sessionRef.current;
     if (getSnapshot(current).project.pages.some((entry) => entry.slug === slug)) {
       window.alert(`A page with slug "/${slug}" already exists.`);
+      return;
+    }
+    if (slug === 'index' && getSnapshot(current).project.pages.some((entry) => entry.slug === '')) {
+      window.alert('Slug "index" is reserved for the home page file (pages/index.json).');
       return;
     }
     const newPage = createPage({ name: name.trim(), slug, title: name.trim() });
@@ -772,6 +1325,14 @@ export function App() {
       ? findComponentDef(project, selectedNode.component.componentId)
       : undefined;
 
+  if (!booted) {
+    return (
+      <div className="app-shell app-loading">
+        <p role="status">Loading your project…</p>
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <Toolbar
@@ -780,9 +1341,14 @@ export function App() {
         onUndo={() => setSession(undoSession)}
         onRedo={() => setSession(redoSession)}
         onNew={handleNew}
-        onSave={handleSave}
-        onLoad={handleLoad}
+        onSave={() => void handleSave()}
+        onLoad={(file) => void handleLoad(file)}
+        onOpenFolder={() => void handleOpenFolder()}
         onExport={handleExport}
+        folderName={folderName}
+        fsaSupported={supportsFileSystemAccess()}
+        dirty={dirty}
+        draftFailed={draftFailed}
       />
 
       <div className="app-body">
@@ -813,6 +1379,15 @@ export function App() {
             onRename={handleRenameComponent}
             onToggleExposed={handleToggleExposed}
             onDelete={handleDeleteComponent}
+          />
+          <AssetsPanel
+            assets={project.assets ?? []}
+            presentPaths={presentAssetPaths}
+            refCounts={assetRefCounts}
+            canApply={canApplyAsset}
+            onImport={(files) => void handleImportAssets(files)}
+            onApply={handleApplyAsset}
+            onDelete={handleDeleteAsset}
           />
           <ElementPalette onAdd={addElement} />
           <HierarchyPanel
@@ -854,10 +1429,21 @@ export function App() {
             onActivateBreakpoint={(id) => setSession(setActiveBreakpoint(sessionRef.current, id))}
             onResizeCommit={handleResizeCommit}
             resizeAxes={resizeAxes}
+            assetUrlForPath={assetUrlForPath}
           />
         </main>
 
         <aside className="panel panel-right">
+          {!inSubscene && (
+            <PageMetaPanel
+              key={`${page.id}:${project.id}:${page.slug}:${project.settings.baseUrl ?? ''}`}
+              page={page}
+              project={project}
+              onPageField={handlePageField}
+              onSlugChange={handleSlugChange}
+              onSettingsField={handleSettingsField}
+            />
+          )}
           {effectiveSelection.length > 1 ? (
             <div className="inspector-empty-state">
               <div className="empty-glyph">◇</div>

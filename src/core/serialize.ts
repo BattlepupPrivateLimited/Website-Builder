@@ -1,3 +1,4 @@
+import { assertValidAssetPath } from './assets';
 import { sortBreakpoints } from './breakpoints';
 import { assertSlotContract } from './components';
 import { assertValidSlug } from './project';
@@ -279,6 +280,10 @@ function parseProjectData(value: unknown): ProjectFile {
     if (slugs.has(page.slug)) fail(`duplicate page slug: ${page.slug}`);
     slugs.add(page.slug);
   }
+  // Home ('' slug) and a page slugged "index" both map to pages/index.json.
+  if (slugs.has('') && slugs.has('index')) {
+    fail('duplicate page file path: slug "" (home) and slug "index" both map to pages/index.json.');
+  }
 
   const canvasRatios = (
     value.canvasRatios === undefined ? [] : reqArray(value, 'canvasRatios', 'project')
@@ -316,6 +321,37 @@ function parseProjectData(value: unknown): ProjectFile {
     componentIds.add(def.id);
   }
 
+  // Optional v1 asset manifest (M4): absent on older projects. Entries must
+  // point at safe `assets/<file>` paths with unique targets.
+  let assets: ProjectFile['assets'];
+  if (value.assets !== undefined) {
+    const assetPaths = new Set<string>();
+    assets = reqArray(value, 'assets', 'project').map((entry, i) => {
+      const ctx = `project.assets[${i}]`;
+      if (!isRecord(entry)) fail(`${ctx}: must be an object.`);
+      const path = reqString(entry, 'path', ctx);
+      assertValidAssetPath(path);
+      if (assetPaths.has(path)) fail(`duplicate asset path: ${path}`);
+      assetPaths.add(path);
+      const parsed: NonNullable<ProjectFile['assets']>[number] = {
+        path,
+        name: reqString(entry, 'name', ctx),
+      };
+      const hash = optString(entry, 'hash', ctx);
+      if (hash !== undefined) parsed.hash = hash;
+      if (entry.size !== undefined) {
+        if (typeof entry.size !== 'number' || !Number.isFinite(entry.size) || entry.size < 0) {
+          fail(`${ctx}: "size" must be a non-negative number.`);
+        }
+        parsed.size = entry.size;
+      }
+      const mime = optString(entry, 'mime', ctx);
+      if (mime !== undefined) parsed.mime = mime;
+      return parsed;
+    });
+    if (assets.length === 0) assets = undefined;
+  }
+
   return {
     version: 1,
     id: reqString(value, 'id', 'project'),
@@ -328,6 +364,7 @@ function parseProjectData(value: unknown): ProjectFile {
     tokens,
     components,
     pages,
+    ...(assets ? { assets } : {}),
   };
 }
 

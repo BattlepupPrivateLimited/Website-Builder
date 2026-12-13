@@ -29,14 +29,28 @@ dist-site/
 - Every page is valid standalone HTML5.
 - `styles.css` contains token custom properties, node classes and `min-width` media queries.
 - No runtime JS unless a node requires it.
-- Page `<head>` includes charset, viewport, title, description.
+- Page `<head>` includes charset, viewport, title, description, stylesheet (depth-relative), favicon and `og:image` when set.
+- `404.html` mirrors the home page; `robots.txt` is always emitted and `sitemap.xml` only when `settings.baseUrl` is a valid http(s) URL.
+- Asset references (`assets/…`) are rewritten relative to each page's depth; external URLs are untouched. Missing local assets warn on export, never block it.
+
+Project files (folder or ZIP, one wrapping folder tolerated on import):
+
+```text
+project.json
+pages/<slug>.json        (home: pages/index.json)
+assets/<file>
+```
+
+Save writes the bound folder (deleting stale managed `pages/`/`assets/`
+files) or downloads `<project>.zip`; Export site downloads
+`<project>-site.zip`. Byte-less manifest assets block project saves (Q33).
 
 ## 3. Browser APIs
 
 | API | Use | Fallback |
 | --- | --- | --- |
 | File System Access (`showDirectoryPicker`, handles) | Project folder read/write | ZIP import/export |
-| IndexedDB / localStorage | Draft autosave | In-memory warning |
+| IndexedDB | Draft autosave incl. asset bytes + folder handle (ADR-0006); localStorage v2 one-time migration/mirror | In-memory draft + localStorage mirror |
 | Service Worker + Web App Manifest | PWA install/offline shell | Normal web app |
 | Clipboard | Copy/paste nodes | Keyboard-based duplication |
 

@@ -1173,6 +1173,126 @@ a:focus-visible,
   line-height: 1.5;
 }
 
+.field-hint {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------- M4 project IO */
+
+.app-loading {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.toolbar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.toolbar-folder {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.toolbar-dirty {
+  color: var(--muted);
+}
+
+.toolbar-dirty.is-dirty {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.toolbar-draft-failed {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.panel-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.asset-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.asset-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.asset-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.asset-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.asset-row-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.asset-missing {
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.asset-row-actions {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.asset-apply-button,
+.asset-delete-button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.page-meta-settings-title {
+  margin-top: 16px;
+}
+
 .token-add-form {
   display: flex;
   flex-direction: column;

@@ -6,7 +6,16 @@ interface ToolbarProps {
   onNew: () => void;
   onSave: () => void;
   onLoad: (file: File) => void;
+  onOpenFolder: () => void;
   onExport: () => void;
+  /** Bound project folder name, or null when saving downloads a ZIP. */
+  folderName: string | null;
+  /** File System Access availability (folder button disabled without it). */
+  fsaSupported: boolean;
+  /** Differs from the last explicit folder/ZIP save (M4 Q6). */
+  dirty: boolean;
+  /** True when the IndexedDB draft write is failing (localStorage mirror still runs). */
+  draftFailed?: boolean;
 }
 
 export function Toolbar({
@@ -17,7 +26,12 @@ export function Toolbar({
   onNew,
   onSave,
   onLoad,
+  onOpenFolder,
   onExport,
+  folderName,
+  fsaSupported,
+  dirty,
+  draftFailed = false,
 }: ToolbarProps) {
   return (
     <header className="toolbar">
@@ -26,7 +40,6 @@ export function Toolbar({
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
             <rect x="8" y="2" width="8" height="6" rx="1.5" fill="currentColor" />
             <rect x="2" y="16" width="8" height="6" rx="1.5" fill="currentColor" />
-            <rect x="14" y="16" width="8" height="6" rx="1.5" fill="currentColor" />
             <path
               d="M12 8v4M6 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"
               stroke="currentColor"
@@ -38,6 +51,20 @@ export function Toolbar({
       </div>
 
       <div className="toolbar-actions">
+        <span className="toolbar-status" role="status">
+          <span className="toolbar-folder" title={folderName ? `Saving to folder “${folderName}”` : 'No folder bound — Save downloads a project ZIP'}>
+            {folderName ?? 'No folder'}
+          </span>
+          <span className={`toolbar-dirty${dirty ? ' is-dirty' : ''}`} title={dirty ? 'Unsaved to folder/ZIP (draft autosave still runs)' : 'Saved'}>
+            {dirty ? 'Unsaved changes' : 'Saved'}
+          </span>
+          {draftFailed && (
+            <span className="toolbar-draft-failed" role="alert" title="Browser draft storage (IndexedDB) is failing; the localStorage mirror still saves project/pages. Free space or use Save.">
+              Draft save failed
+            </span>
+          )}
+        </span>
+        <span className="toolbar-divider" />
         <button className="button ghost" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
           Undo
         </button>
@@ -53,14 +80,23 @@ export function Toolbar({
         <button className="button ghost" onClick={onNew}>
           New
         </button>
-        <button className="button ghost" onClick={onSave}>
+        <button
+          className="button ghost"
+          onClick={onOpenFolder}
+          disabled={!fsaSupported}
+          title={fsaSupported ? 'Open a project folder (project.json + pages/ + assets/)' : 'Project folders need the File System Access API (Chrome/Edge); use Load ZIP instead'}
+        >
+          Open folder
+        </button>
+        <button className="button ghost" onClick={onSave} title={folderName ? `Save project to folder “${folderName}”` : 'Download project ZIP'}>
           Save
         </button>
-        <label className="button ghost file-button">
+        <label className="button ghost file-button" title="Open a project ZIP, or a legacy single-document JSON">
           Load
           <input
             type="file"
-            accept="application/json,.json"
+            accept=".zip,application/zip,application/json,.json"
+            aria-label="Load project ZIP or legacy JSON"
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) onLoad(file);
@@ -68,8 +104,8 @@ export function Toolbar({
             }}
           />
         </label>
-        <button className="button primary" onClick={onExport}>
-          Export HTML
+        <button className="button primary" onClick={onExport} title="Download the exported static site as a ZIP">
+          Export site
         </button>
       </div>
     </header>

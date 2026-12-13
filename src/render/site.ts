@@ -1,0 +1,451 @@
+import { expandComponentInstances } from '../core/components';
+import { resolveEffectiveProps, sortBreakpoints } from '../core/breakpoints';
+import { collectAssetReferenceCounts, normalizeAssetRef, relativizeAssetRef } from '../core/assets';
+import { resolveNodeDef } from '../core/registry';
+import { tokensToCss } from '../core/tokens';
+import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
+import type { PageFile, ProjectFile, SceneNode } from '../core/types';
+import { resolveAttributes, resolveContent, resolveStyle } from './style';
+
+/**
+ * Multi-page static site export (M4, SPEC-0003): shared `styles.css` with
+ * token custom properties, per-page-prefixed node classes and `min-width`
+ * media-query diffs, one HTML file per page, `404.html`, `robots.txt`, a
+ * conditional `sitemap.xml`, and the project's asset files. No runtime JS.
+ *
+ * Component instances are expanded once per CSS level (base + each enabled
+ * breakpoint) so instance breakpoint overrides land in the right media
+ * query; the HTML structure comes from the base expansion.
+ */
+
+const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'link', 'meta', 'source']);
+
+export interface SiteExport {
+  files: Record<string, string | Uint8Array>;
+  /** Non-fatal problems (missing local asset files), shown to the user (Q17). */
+  warnings: string[];
+}
+
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function escapeAttr(value: string): string {
+  return escapeHtml(value).replaceAll('"', '&quot;');
+}
+
+function sanitizeClassPart(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, '-') || 'x';
+}
+
+/** Per-page class prefix: home -> `n-home-…`, `blog/post` -> `n-blog-post-…` (Q12). */
+export function pageClassPrefix(slug: string): string {
+  return `n-${slug === '' ? 'home' : sanitizeClassPart(slug.replace(/\//g, '-'))}-`;
+}
+
+function nodeClassName(slug: string, nodeId: string): string {
+  return `${pageClassPrefix(slug)}${sanitizeClassPart(nodeId)}`;
+}
+
+function pageOutputPath(slug: string): string {
+  return slug === '' ? 'index.html' : `${slug}/index.html`;
+}
+
+function pageDepth(slug: string): number {
+  return slug === '' ? 0 : slug.split('/').length;
+}
+
+interface ExpandedPage {
+  page: PageFile;
+  /** Base-level expanded tree (drives HTML structure). */
+  baseRoot: SceneNode;
+  /** Style declarations per node id per level (0 = base, then enabled bps ascending). */
+  stylesByLevel: Map<string, Record<string, string>>[];
+  classByNodeId: Map<string, string>;
+}
+
+function walkNodes(root: SceneNode, visit: (node: SceneNode) => void): void {
+  visit(root);
+  for (const child of root.children) walkNodes(child, visit);
+}
+
+const CSS_PROPERTY_NAME = /^(--[a-zA-Z0-9_-]+|-?[a-zA-Z][a-zA-Z0-9-]*)$/;
+
+/**
+ * Drop declarations that could break out of the shared stylesheet when a
+ * project is imported from elsewhere (review fix #4): values containing
+ * braces, angle brackets, backslashes/newlines, or a declaration-like
+ * `; name:` injection sequence. Legitimate `url(data:…;base64,…)` values
+ * (semicolon not followed by `name:`) survive.
+ */
+function safeDeclarations(
+  style: Record<string, string>,
+  warnings: string[],
+  warned: Set<string>,
+  context: string,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(style)) {
+    const unsafe =
+      !CSS_PROPERTY_NAME.test(name) ||
+      /[{}<>\n\r\\]/.test(value) ||
+      value.includes('/*') ||
+      /;\s*-{0,2}[a-zA-Z_][a-zA-Z0-9_-]*\s*:/.test(value);
+    if (unsafe) {
+      const key = `${context}:${name}`;
+      if (!warned.has(key)) {
+        warned.add(key);
+        warnings.push(`Dropped unsafe CSS declaration "${name}" on page "${context}" during export.`);
+      }
+      continue;
+    }
+    out[name] = value;
+  }
+  return out;
+}
+
+function expandPage(project: ProjectFile, page: PageFile, warnings: string[] = [], warnedCss = new Set<string>()): ExpandedPage {
+  const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
+  const levels: (string | null)[] = [null, ...enabled.map((bp) => bp.id)];
+
+  const expandedLevels = levels.map((level) => {
+    try {
+      return expandComponentInstances(page.root, project.components, project.breakpoints, level);
+    } catch (error) {
+      throw new Error(`Page "${page.name}": ${error instanceof Error ? error.message : 'component expansion failed'}`);
+    }
+  });
+
+  const classByNodeId = new Map<string, string>();
+  walkNodes(expandedLevels[0], (node) => {
+    if (!classByNodeId.has(node.id)) classByNodeId.set(node.id, nodeClassName(page.slug, node.id));
+  });
+
+  const stylesByLevel = expandedLevels.map((root, levelIndex) => {
+    const level = levels[levelIndex];
+    const byId = new Map<string, SceneNode>();
+    walkNodes(root, (node) => byId.set(node.id, node));
+    const styles = new Map<string, Record<string, string>>();
+    for (const [id, className] of classByNodeId) {
+      void className;
+      const node = byId.get(id);
+      if (!node) continue;
+      const def = resolveNodeDef(node.type);
+      const props = resolveEffectiveProps(node, project.breakpoints, level);
+      styles.set(id, safeDeclarations(resolveStyle(def, node, props), warnings, warnedCss, page.slug || 'home'));
+    }
+    return styles;
+  });
+
+  return { page, baseRoot: expandedLevels[0], stylesByLevel, classByNodeId };
+}
+
+function cssRule(selector: string, declarations: Record<string, string>): string {
+  const body = Object.entries(declarations)
+    .map(([name, value]) => `  ${name}: ${value};`)
+    .join('\n');
+  return `${selector} {\n${body}\n}`;
+}
+
+function buildStylesheet(project: ProjectFile, expanded: ExpandedPage[]): string {
+  const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
+  const blocks: string[] = [];
+  const tokenCss = tokensToCss(project.tokens);
+  if (tokenCss) blocks.push(tokenCss);
+  blocks.push('body {\n  margin: 0;\n}');
+
+  for (const page of expanded) {
+    for (const [id, className] of page.classByNodeId) {
+      // Emit the rule even when empty so every class in the HTML resolves.
+      const base = page.stylesByLevel[0].get(id) ?? {};
+      blocks.push(cssRule(`.${className}`, base));
+    }
+  }
+  enabled.forEach((bp, bpIndex) => {
+    const level = bpIndex + 1;
+    const rules: string[] = [];
+    for (const page of expanded) {
+      for (const [id, className] of page.classByNodeId) {
+        const prev = page.stylesByLevel[level - 1].get(id) ?? {};
+        const curr = page.stylesByLevel[level].get(id) ?? {};
+        const diff: Record<string, string> = {};
+        for (const [name, value] of Object.entries(curr)) {
+          if (prev[name] !== value) diff[name] = value;
+        }
+        // A declaration present at the narrower level but gone here must be
+        // reset explicitly, or the cascade keeps the old value.
+        for (const name of Object.keys(prev)) {
+          if (!(name in curr)) diff[name] = 'initial';
+        }
+        if (Object.keys(diff).length > 0) rules.push(cssRule(`  .${className}`, diff));
+      }
+    }
+    if (rules.length > 0) {
+      blocks.push(`@media (min-width: ${bp.width}px) {\n${rules.join('\n')}\n}`);
+    }
+  });
+  return `${blocks.join('\n\n')}\n`;
+}
+
+interface RenderContext {
+  slug: string;
+  depth: number;
+  classByNodeId: Map<string, string>;
+  assetPaths: ReadonlySet<string>;
+  warnings: string[];
+  warnedRefs: Set<string>;
+}
+
+function rewriteAssetAttr(name: string, value: string, ctx: RenderContext): string {
+  if (!URL_ATTRIBUTE_NAMES.has(name)) return value;
+  const path = normalizeAssetRef(value);
+  if (path) {
+    if (!ctx.assetPaths.has(path) && !ctx.warnedRefs.has(path)) {
+      ctx.warnedRefs.add(path);
+      ctx.warnings.push(`Referenced asset "${path}" is not in the project (it will 404 in the exported site).`);
+    }
+    return relativizeAssetRef(path, ctx.depth);
+  }
+  // Scheme allowlist for everything else (review fix #4): javascript: etc.
+  // never ship in exported HTML.
+  const safe = sanitizeUrl(value, { allowDataMedia: name === 'src' || name === 'poster' });
+  if (safe === null) {
+    const key = `url:${value.slice(0, 60)}`;
+    if (!ctx.warnedRefs.has(key)) {
+      ctx.warnedRefs.add(key);
+      ctx.warnings.push(`Dropped unsafe URL "${value.slice(0, 60)}" in attribute ${name} during export.`);
+    }
+    return '#';
+  }
+  return safe;
+}
+
+function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string {
+  const def = resolveNodeDef(node.type);
+  const pad = '  '.repeat(indent);
+  const className = ctx.classByNodeId.get(node.id) ?? nodeClassName(ctx.slug, node.id);
+  const attributes = resolveAttributes(def, node);
+  const content = resolveContent(def, node);
+
+  const attrParts = [`class="${escapeAttr(className)}"`];
+  for (const [name, value] of Object.entries(attributes)) {
+    attrParts.push(`${name}="${escapeAttr(rewriteAssetAttr(name, value, ctx))}"`);
+  }
+  if (def.tag === 'iframe' && !('sandbox' in attributes)) attrParts.push('sandbox=""');
+  const open = `<${def.tag} ${attrParts.join(' ')}`;
+  if (VOID_TAGS.has(def.tag)) return `${pad}${open} />`;
+
+  const inner: string[] = [];
+  if (content) inner.push(`${pad}  ${escapeHtml(content)}`);
+  for (const child of node.children) inner.push(renderNode(child, ctx, indent + 1));
+  if (inner.length === 0) return `${pad}${open}></${def.tag}>`;
+  return `${pad}${open}>\n${inner.join('\n')}\n${pad}</${def.tag}>`;
+}
+
+function relFromPage(path: string, depth: number): string {
+  const normalized = normalizeAssetRef(path) ?? path;
+  if (normalizeAssetRef(path)) return relativizeAssetRef(normalized, depth);
+  return path;
+}
+
+function settingsBaseUrl(project: ProjectFile): string | null {
+  const raw = project.settings.baseUrl?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    // Normalized href (userinfo/query/fragment dropped by rebuild below).
+    return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return null;
+  }
+}
+
+/** og:image must be absolute when a baseUrl exists (review fix #14). */
+function socialImageUrl(project: ProjectFile, value: string, depth: number): string {
+  const assetPath = normalizeAssetRef(value);
+  if (assetPath) {
+    const encoded = assetPath.split('/').map(encodeURIComponent).join('/');
+    const base = settingsBaseUrl(project);
+    return base ? `${base}/${encoded}` : relativizeAssetRef(assetPath, depth);
+  }
+  const safe = sanitizeUrl(value) ?? '';
+  if (/^https?:\/\//i.test(safe)) return safe;
+  const base = settingsBaseUrl(project);
+  return base ? `${base}/${safe.replace(/^\/+/, '')}` : relFromPage(safe, depth);
+}
+
+interface PageHtmlOptions {
+  titleOverride?: string;
+}
+
+function renderPageHtml(
+  project: ProjectFile,
+  expanded: ExpandedPage,
+  ctx: RenderContext,
+  options: PageHtmlOptions = {},
+): string {
+  const { page } = expanded;
+  const depth = ctx.depth;
+  const title = options.titleOverride ?? page.title ?? page.name;
+  const lines: string[] = [
+    '<!doctype html>',
+    `<html lang="${escapeAttr(project.settings.language || 'en')}">`,
+    '<head>',
+    '  <meta charset="utf-8" />',
+    '  <meta name="viewport" content="width=device-width, initial-scale=1" />',
+    `  <title>${escapeHtml(title)}</title>`,
+  ];
+  if (page.description) {
+    lines.push(`  <meta name="description" content="${escapeAttr(page.description)}" />`);
+  }
+  if (project.settings.favicon) {
+    const favicon = sanitizeUrl(relFromPage(project.settings.favicon, depth), { allowDataMedia: true }) ?? '';
+    lines.push(`  <link rel="icon" href="${escapeAttr(favicon)}" />`);
+  }
+  lines.push(`  <link rel="stylesheet" href="${escapeAttr(depth > 0 ? `${'../'.repeat(depth)}styles.css` : 'styles.css')}" />`);
+  if (page.socialImage) {
+    lines.push(`  <meta property="og:image" content="${escapeAttr(socialImageUrl(project, page.socialImage, depth))}" />`);
+  }
+  lines.push(
+    '</head>',
+    '<body>',
+    renderNode(expanded.baseRoot, ctx, 1),
+    '</body>',
+    '</html>',
+    '',
+  );
+  return lines.join('\n');
+}
+
+/**
+ * Export the whole project as a static file tree. Asset files are copied
+ * for manifest entries that have bytes; missing referenced assets produce
+ * warnings but never block the export (Q17).
+ */
+export function exportSite(
+  project: ProjectFile,
+  pages: Record<string, PageFile>,
+  assetBytes: Record<string, Uint8Array>,
+): SiteExport {
+  const orderedPages: PageFile[] = [];
+  for (const entry of project.pages) {
+    const page = pages[entry.id];
+    if (!page) throw new Error(`Missing page file for entry "${entry.id}".`);
+    orderedPages.push(page);
+  }
+  if (orderedPages.length === 0) throw new Error('Cannot export a project with no pages.');
+
+  const warnings: string[] = [];
+  const manifestPaths = new Set((project.assets ?? []).map((a) => a.path));
+
+  // Missing-bytes / dangling-reference warnings (deduplicated by path).
+  const refCounts = collectAssetReferenceCounts(project, pages);
+  const warnedRefs = new Set<string>();
+  for (const path of [...refCounts.keys()].sort()) {
+    if (!manifestPaths.has(path)) {
+      warnedRefs.add(path);
+      warnings.push(`Referenced asset "${path}" is not in the project (it will 404 in the exported site).`);
+    }
+  }
+  for (const asset of project.assets ?? []) {
+    if (!assetBytes[asset.path] && !warnedRefs.has(asset.path)) {
+      warnedRefs.add(asset.path);
+      warnings.push(`Asset "${asset.path}" has no file and cannot be included in the export.`);
+    }
+  }
+
+  const expanded = orderedPages.map((page) => expandPage(project, page, warnings));
+
+  // Sanitized class names must stay unique across the shared stylesheet
+  // (slugs a-b vs a/b, ids with separators) — fail loudly instead of
+  // silently merging unrelated rules (review fix #13).
+  const classOwners = new Map<string, string>();
+  for (const exp of expanded) {
+    for (const [id, className] of exp.classByNodeId) {
+      const owner = `${JSON.stringify(exp.page.slug)}:${id}`;
+      const existing = classOwners.get(className);
+      if (existing && existing !== owner) {
+        throw new Error(
+          `CSS class collision: "${className}" would be generated for both ${existing} and ${owner}. Rename a page slug or node id.`,
+        );
+      }
+      classOwners.set(className, owner);
+    }
+  }
+
+  const files: Record<string, string | Uint8Array> = {};
+  files['styles.css'] = buildStylesheet(project, expanded);
+
+  const homePage = orderedPages.find((p) => p.slug === '') ?? orderedPages[0];
+  const homeExpanded = expanded[orderedPages.indexOf(homePage)];
+
+  for (const exp of expanded) {
+    const ctx: RenderContext = {
+      slug: exp.page.slug,
+      depth: pageDepth(exp.page.slug),
+      classByNodeId: exp.classByNodeId,
+      assetPaths: manifestPaths,
+      warnings,
+      warnedRefs,
+    };
+    files[pageOutputPath(exp.page.slug)] = renderPageHtml(project, exp, ctx);
+  }
+
+  // Root-depth alias of the home page: serves both the fallback index.html
+  // (when no '' slug exists, Q20) and 404.html (Q11). Its classes use the
+  // `home` prefix; when the home slug is '' those are the page's own classes
+  // and no extra stylesheet entry is needed.
+  const rootClasses = new Map<string, string>();
+  for (const id of homeExpanded.classByNodeId.keys()) rootClasses.set(id, nodeClassName('', id));
+  // The alias must not collide with another page's n-home- classes either
+  // (e.g. a page literally slugged "home" sharing a node id).
+  if (homePage.slug !== '') {
+    for (const [id, className] of rootClasses) {
+      const owner = classOwners.get(className);
+      if (owner && owner !== `${JSON.stringify(homePage.slug)}:${id}`) {
+        throw new Error(`CSS class collision: "${className}" would be generated for both ${owner} and the home alias. Rename a page slug or node id.`);
+      }
+    }
+  }
+  const rootExp: ExpandedPage = { ...homeExpanded, page: { ...homePage, slug: '' }, classByNodeId: rootClasses };
+  const rootCtx: RenderContext = {
+    slug: '',
+    depth: 0,
+    classByNodeId: rootClasses,
+    assetPaths: manifestPaths,
+    warnings,
+    warnedRefs,
+  };
+  if (homePage.slug !== '') {
+    files['index.html'] = renderPageHtml(project, rootExp, rootCtx);
+    files['styles.css'] = buildStylesheet(project, [...expanded, rootExp]);
+  }
+  files['404.html'] = renderPageHtml(project, rootExp, rootCtx, {
+    titleOverride: `404 — ${project.name}`,
+  });
+
+  for (const asset of project.assets ?? []) {
+    const bytes = assetBytes[asset.path];
+    if (bytes) files[asset.path] = bytes;
+  }
+
+  const baseUrl = settingsBaseUrl(project);
+  const robots = ['User-agent: *', 'Allow: /', ...(baseUrl ? ['', `Sitemap: ${baseUrl}/sitemap.xml`] : [])];
+  files['robots.txt'] = `${robots.join('\n')}\n`;
+  if (baseUrl) {
+    const urls = orderedPages.map((page) => {
+      const loc = page.slug === '' ? `${baseUrl}/` : `${baseUrl}/${page.slug}/`;
+      return `  <url><loc>${escapeHtml(loc)}</loc></url>`;
+    });
+    files['sitemap.xml'] = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls,
+      '</urlset>',
+      '',
+    ].join('\n');
+  }
+
+  return { files, warnings };
+}
