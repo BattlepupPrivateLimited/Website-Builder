@@ -1,73 +1,138 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  addChildNode,
-  createDocument,
-  createNode,
-  deleteNode,
-  findNode,
-  findParent,
-  renameNode,
-  toggleCollapsed,
-  updateProperty,
-} from '../core/document';
-import {
-  createHistory,
-  pushHistory,
-  redoHistory,
-  undoHistory,
-} from '../core/history';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createNode, findNode, findParent, insertNode, removeNode, updateNode } from '../core/document';
+import { createPage, createProject } from '../core/project';
 import { resolveNodeDef } from '../core/registry';
 import { parseDocument, serializeDocument } from '../core/serialize';
-import type { BuilderDocument, PropertyValue } from '../core/types';
+import {
+  addPage,
+  applyToActivePage,
+  createSession,
+  getActivePage,
+  getSnapshot,
+  redoSession,
+  replaceActivePage,
+  selectNodes,
+  setActiveBreakpoint,
+  setActivePage,
+  undoSession,
+  type EditorSession,
+} from '../core/session';
+import type { BuilderDocument, PropertyValue, SceneNode } from '../core/types';
 import { downloadFile, slugify } from '../lib/download';
-import { loadDocument, saveDocument } from '../lib/storage';
+import { loadEditorData, saveEditorData } from '../lib/storage';
 import { exportDocumentToHtml } from '../render/html';
 import { ElementPalette } from './ElementPalette';
 import { HierarchyPanel } from './HierarchyPanel';
 import { Inspector } from './Inspector';
+import { PageList } from './PageList';
 import { Toolbar } from './Toolbar';
 import { Viewport } from './Viewport';
 
-export function App() {
-  const [history, setHistory] = useState(() =>
-    createHistory(loadDocument() ?? createDocument()),
-  );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const doc = history.present;
+function freshSession(): EditorSession {
+  const home = createPage({ name: 'Home', slug: '', title: 'Home' });
+  const project = createProject({ name: 'Untitled site', pages: [{ id: home.id, slug: '' }] });
+  return createSession(project, { [home.id]: home });
+}
 
-  const selectedNode = selectedId ? findNode(doc.root, selectedId) : undefined;
+function loadInitial(): { session: EditorSession; recoveredFromCorrupt: boolean } {
+  const result = loadEditorData();
+  if (result.kind === 'stored' || result.kind === 'legacy') {
+    return { session: createSession(result.data.project, result.data.pages), recoveredFromCorrupt: false };
+  }
+  // Corrupt autosave was preserved under a backup key; start fresh but do not
+  // overwrite storage until the user makes an edit (see save effect below).
+  return { session: freshSession(), recoveredFromCorrupt: result.kind === 'corrupt' };
+}
+
+function activePageAsDocument(session: EditorSession): BuilderDocument {
+  const page = getActivePage(session);
+  return {
+    version: 1,
+    name: page.title || page.name,
+    root: page.root,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function App() {
+  const [initial] = useState(loadInitial);
+  const [session, setSession] = useState<EditorSession>(initial.session);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const recoveredFromCorrupt = useRef(initial.recoveredFromCorrupt);
+  const lastEditRef = useRef<{ key: string; at: number } | null>(null);
+
+  const snapshot = getSnapshot(session);
+  const page = getActivePage(session);
+  const doc = page.root;
+  const selectedId = session.selection[0] ?? null;
+  const selectedNode = selectedId ? findNode(doc, selectedId) : undefined;
 
   useEffect(() => {
-    saveDocument(doc);
-  }, [doc]);
+    if (recoveredFromCorrupt.current && session.history.past.length === 0) return;
+    recoveredFromCorrupt.current = false;
+    saveEditorData(snapshot);
+  }, [snapshot, session.history.past.length]);
 
-  const commit = useCallback((update: (document: BuilderDocument) => BuilderDocument) => {
-    setHistory((current) => pushHistory(current, update(current.present)));
+  const select = useCallback((id: string | null) => {
+    const current = sessionRef.current;
+    setSession(id === null ? { ...current, selection: [] } : selectNodes(current, [id]));
   }, []);
+
+  /**
+   * Edit one node in the active page. `mutate` returning the same node is a
+   * no-op. With a coalesce key, rapid repeated edits (typing) replace the
+   * present snapshot instead of growing history per keystroke.
+   */
+  const editNode = useCallback(
+    (nodeId: string, mutate: (node: SceneNode) => SceneNode, coalesceKey: string | null) => {
+      const current = sessionRef.current;
+      const currentPage = getActivePage(current);
+      const node = findNode(currentPage.root, nodeId);
+      if (!node) return;
+      const nextNode = mutate(node);
+      if (nextNode === node) return;
+
+      const nextPage = { ...currentPage, root: updateNode(currentPage.root, nodeId, () => nextNode) };
+      const now = Date.now();
+      // A null coalesce key means editor-only state (e.g. hierarchy collapse):
+      // replace the present snapshot so it never becomes an undo step.
+      const coalesce =
+        coalesceKey === null ||
+        (lastEditRef.current?.key === coalesceKey && now - lastEditRef.current.at < 1000);
+      lastEditRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
+      setSession(coalesce ? replaceActivePage(current, nextPage) : applyToActivePage(current, () => nextPage));
+    },
+    [],
+  );
 
   const addElement = useCallback(
     (type: string) => {
-      const selected = selectedId ? findNode(doc.root, selectedId) : undefined;
-      const canHoldChildren = selected
-        ? resolveNodeDef(selected.type).allowChildren !== false
-        : false;
-      const parent = canHoldChildren
-        ? selected!
-        : (selected ? findParent(doc.root, selected.id) : undefined) ?? doc.root;
-
       const node = createNode(type);
-      commit((current) => addChildNode(current, parent.id, node));
-      setSelectedId(node.id);
+      const current = sessionRef.current;
+      const root = getActivePage(current).root;
+      const selected = current.selection[0] ? findNode(root, current.selection[0]) : undefined;
+      const parent =
+        selected && resolveNodeDef(selected.type).allowChildren !== false
+          ? selected
+          : (selected ? findParent(root, selected.id) : undefined) ?? root;
+      const nextPage = { ...getActivePage(current), root: insertNode(root, parent.id, node) };
+      setSession(selectNodes(applyToActivePage(current, () => nextPage), [node.id]));
     },
-    [commit, doc.root, selectedId],
+    [],
   );
 
   const deleteSelected = useCallback(() => {
-    if (!selectedNode || selectedNode.id === doc.root.id) return;
-    const parent = findParent(doc.root, selectedNode.id);
-    commit((current) => deleteNode(current, selectedNode.id));
-    setSelectedId(parent?.id ?? null);
-  }, [commit, doc.root, selectedNode]);
+    const current = sessionRef.current;
+    const currentPage = getActivePage(current);
+    const id = current.selection[0];
+    if (!id || id === currentPage.root.id) return;
+    const parent = findParent(currentPage.root, id);
+    const nextPage = { ...currentPage, root: removeNode(currentPage.root, id) };
+    const applied = applyToActivePage(current, () => nextPage);
+    setSession(parent ? selectNodes(applied, [parent.id]) : { ...applied, selection: [] });
+    lastEditRef.current = null;
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -79,7 +144,7 @@ export function App() {
 
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        setHistory(event.shiftKey ? redoHistory : undoHistory);
+        setSession(event.shiftKey ? redoSession : undoSession);
         return;
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && !isTyping) {
@@ -93,37 +158,58 @@ export function App() {
   }, [deleteSelected]);
 
   const handleNew = () => {
-    if (!window.confirm('Start a new document? Unsaved changes are lost.')) return;
-    const next = createDocument();
-    setHistory(createHistory(next));
-    setSelectedId(next.root.id);
+    if (!window.confirm('Start a new project? Unsaved changes are lost.')) return;
+    recoveredFromCorrupt.current = false;
+    lastEditRef.current = null;
+    setSession(freshSession());
   };
 
   const handleSave = () => {
-    downloadFile(`${slugify(doc.name)}.json`, serializeDocument(doc), 'application/json');
+    const document = activePageAsDocument(sessionRef.current);
+    downloadFile(`${slugify(document.name)}.json`, serializeDocument(document), 'application/json');
   };
 
   const handleLoad = async (file: File) => {
     try {
       const parsed = parseDocument(await file.text());
-      setHistory(createHistory(parsed));
-      setSelectedId(parsed.root.id);
+      const current = sessionRef.current;
+      const currentPage = getActivePage(current);
+      const nextPage = { ...currentPage, name: parsed.name, title: parsed.name, root: parsed.root };
+      setSession(selectNodes(applyToActivePage(current, () => nextPage), [parsed.root.id]));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not load that file.');
     }
   };
 
   const handleExport = () => {
-    downloadFile(`${slugify(doc.name)}.html`, exportDocumentToHtml(doc), 'text/html');
+    const document = activePageAsDocument(sessionRef.current);
+    downloadFile(`${slugify(document.name)}.html`, exportDocumentToHtml(document), 'text/html');
+  };
+
+  const handleAddPage = () => {
+    const name = window.prompt('Page name');
+    if (!name?.trim()) return;
+    const slug = slugify(name);
+    const current = sessionRef.current;
+    if (getSnapshot(current).project.pages.some((entry) => entry.slug === slug)) {
+      window.alert(`A page with slug "/${slug}" already exists.`);
+      return;
+    }
+    const newPage = createPage({ name: name.trim(), slug, title: name.trim() });
+    try {
+      setSession(addPage(current, newPage));
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not add that page.');
+    }
   };
 
   return (
     <div className="app-shell">
       <Toolbar
-        canUndo={history.past.length > 0}
-        canRedo={history.future.length > 0}
-        onUndo={() => setHistory(undoHistory)}
-        onRedo={() => setHistory(redoHistory)}
+        canUndo={session.history.past.length > 0}
+        canRedo={session.history.future.length > 0}
+        onUndo={() => setSession(undoSession)}
+        onRedo={() => setSession(redoSession)}
         onNew={handleNew}
         onSave={handleSave}
         onLoad={handleLoad}
@@ -132,31 +218,61 @@ export function App() {
 
       <div className="app-body">
         <aside className="panel panel-left">
+          <PageList
+            project={snapshot.project}
+            pages={snapshot.pages}
+            activePageId={session.activePageId}
+            onSwitch={(id) => setSession(setActivePage(sessionRef.current, id))}
+            onAdd={handleAddPage}
+          />
           <ElementPalette onAdd={addElement} />
           <HierarchyPanel
-            root={doc.root}
+            root={doc}
             selectedId={selectedId}
-            onSelect={setSelectedId}
-            onToggleCollapsed={(id) => commit((current) => toggleCollapsed(current, id))}
+            onSelect={select}
+            onToggleCollapsed={(id) =>
+              editNode(
+                id,
+                (n) => ({ ...n, editor: { ...n.editor, collapsed: !n.editor?.collapsed } }),
+                null,
+              )
+            }
           />
         </aside>
 
         <main className="workspace">
-          <Viewport doc={doc} selectedId={selectedId} onSelect={setSelectedId} />
+          <Viewport
+            project={snapshot.project}
+            page={page}
+            selectedId={selectedId}
+            activeBreakpointId={session.activeBreakpointId}
+            onSelect={select}
+            onActivateBreakpoint={(id) => setSession(setActiveBreakpoint(sessionRef.current, id))}
+          />
         </main>
 
         <aside className="panel panel-right">
           {selectedNode ? (
             <Inspector
               node={selectedNode}
-              canDelete={selectedNode.id !== doc.root.id}
+              canDelete={selectedNode.id !== doc.id}
+              editingScope="Base props"
               onChange={(property, value) =>
-                commit((current) =>
-                  updateProperty(current, selectedNode.id, property, value as PropertyValue),
+                editNode(
+                  selectedNode.id,
+                  (n) =>
+                    Object.is(n.props[property], value)
+                      ? n
+                      : { ...n, props: { ...n.props, [property]: value as PropertyValue } },
+                  `${selectedNode.id}:${property}`,
                 )
               }
               onRename={(name) =>
-                commit((current) => renameNode(current, selectedNode.id, name))
+                editNode(
+                  selectedNode.id,
+                  (n) => (n.name === name ? n : { ...n, name }),
+                  `${selectedNode.id}:__name`,
+                )
               }
               onDelete={deleteSelected}
             />

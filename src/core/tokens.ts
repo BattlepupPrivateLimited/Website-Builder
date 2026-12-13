@@ -26,6 +26,36 @@ export function tokenCssVar(tokenId: string): string {
   return `--${tokenId.replace(/[^a-zA-Z0-9-]/g, '-')}`;
 }
 
+const FORBIDDEN_VALUE_CHARS = /[{};<>\\\n\r]/;
+
+/**
+ * Token values are single CSS values. Reject characters that would break out
+ * of a declaration (`;`, braces, angle brackets, backslashes, newlines) —
+ * values are interpolated into generated CSS in the editor and in export.
+ */
+export function assertValidTokenValue(token: Token): void {
+  if (FORBIDDEN_VALUE_CHARS.test(token.value)) {
+    throw new Error(`Invalid token value for "${token.id}": must be a single CSS value without { } ; < > \\ or newlines.`);
+  }
+}
+
+/** Custom-property map (`--color-primary` -> value) for inline-style scoping. */
+export function tokenCssVarMap(groups: readonly TokenGroup[]): Record<string, string> {
+  const seen = new Set<string>();
+  const seenVars = new Set<string>();
+  const vars: Record<string, string> = {};
+  for (const token of allTokens(groups)) {
+    assertValidTokenValue(token);
+    if (seen.has(token.id)) throw new Error(`duplicate token id: ${token.id}`);
+    seen.add(token.id);
+    const varName = tokenCssVar(token.id);
+    if (seenVars.has(varName)) throw new Error(`duplicate token CSS variable: ${varName}`);
+    seenVars.add(varName);
+    vars[varName] = token.value;
+  }
+  return vars;
+}
+
 /** Format a property value for CSS output; `undefined` formats to ''. */
 export function formatPropertyValue(value: PropertyValue | undefined): string {
   if (value === undefined) return '';
@@ -51,6 +81,7 @@ export function upsertToken(
   if (!token.id.trim()) throw new Error('Token id must not be empty.');
   if (!token.name.trim()) throw new Error(`Token ${token.id} must have a name.`);
   if (!token.value) throw new Error(`Token ${token.id} must have a value.`);
+  assertValidTokenValue(token);
   const stored = { ...token };
   for (const existing of allTokens(groups)) {
     if (existing.id === token.id && !groups.find((g) => g.id === groupId)?.tokens.includes(existing)) {
@@ -90,6 +121,7 @@ export function tokensToCss(groups: readonly TokenGroup[]): string {
   const seenVars = new Set<string>();
   const lines: string[] = [];
   for (const token of allTokens(groups)) {
+    assertValidTokenValue(token);
     if (seen.has(token.id)) throw new Error(`duplicate token id: ${token.id}`);
     seen.add(token.id);
     const varName = tokenCssVar(token.id);

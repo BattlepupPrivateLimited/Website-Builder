@@ -1,12 +1,14 @@
 import { createElement, type MouseEvent } from 'react';
 import { resolveNodeDef } from '../core/registry';
-import type { SceneNode } from '../core/types';
+import type { PropertyValue, SceneNode } from '../core/types';
 import { resolveAttributes, resolveContent, resolveStyle } from '../render/style';
 
 interface NodeViewProps {
   node: SceneNode;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Breakpoint-effective props per node id; nodes absent from the map use base props. */
+  effectivePropsById?: Map<string, Record<string, PropertyValue>>;
 }
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -24,11 +26,12 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedId, onSelect }: NodeViewProps) {
+export function NodeView({ node, selectedId, onSelect, effectivePropsById }: NodeViewProps) {
   const def = resolveNodeDef(node.type);
-  const style = toReactStyle(resolveStyle(def, node));
-  const attributes = resolveAttributes(def, node);
-  const content = resolveContent(def, node);
+  const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
+  const style = toReactStyle(resolveStyle(def, node, effectiveProps));
+  const attributes = resolveAttributes(def, node, effectiveProps);
+  const content = resolveContent(def, node, effectiveProps);
 
   const props: Record<string, unknown> = {
     ...attributes,
@@ -60,6 +63,7 @@ export function NodeView({ node, selectedId, onSelect }: NodeViewProps) {
         node={child}
         selectedId={selectedId}
         onSelect={onSelect}
+        effectivePropsById={effectivePropsById}
       />
     )),
   ];

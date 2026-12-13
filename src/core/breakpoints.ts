@@ -133,6 +133,48 @@ export function resolveEffectiveProps(
   return effective;
 }
 
+/**
+ * Effective props for every node in a tree at a target breakpoint — the
+ * canvas seam: one map per breakpoint frame (children and slot children).
+ */
+export function effectivePropsByNodeId(
+  root: SceneNode,
+  breakpoints: readonly Breakpoint[],
+  targetId: string | null,
+): Map<string, Record<string, PropertyValue>> {
+  const sorted = sortBreakpoints(breakpoints);
+  const width = targetWidth(sorted, targetId);
+  const byId = new Map<string, Record<string, PropertyValue>>();
+  const walk = (node: SceneNode): void => {
+    byId.set(node.id, resolveWithSortedProps(node, sorted, width));
+    for (const child of node.children) walk(child);
+    if (node.component?.slots) {
+      for (const slotChildren of Object.values(node.component.slots)) {
+        for (const child of slotChildren) walk(child);
+      }
+    }
+  };
+  walk(root);
+  return byId;
+}
+
+function resolveWithSortedProps(
+  node: SceneNode,
+  sorted: readonly Breakpoint[],
+  width: number | null,
+): Record<string, PropertyValue> {
+  const keys = new Set(Object.keys(node.props));
+  for (const values of Object.values(node.overrides ?? {})) {
+    for (const key of Object.keys(values)) keys.add(key);
+  }
+  const effective: Record<string, PropertyValue> = {};
+  for (const key of keys) {
+    const { value } = resolveWithSorted(node, sorted, width, key);
+    if (value !== undefined) effective[key] = value;
+  }
+  return effective;
+}
+
 /** Set (or replace) one override. Immutable; returns the same node on no change. */
 export function setOverride(
   node: SceneNode,

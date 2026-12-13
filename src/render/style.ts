@@ -1,5 +1,7 @@
 import { formatPropertyValue, isTokenRef } from '../core/tokens';
-import type { NodeDef, PropertyDef, SceneNode } from '../core/types';
+import type { NodeDef, PropertyDef, PropertyValue, SceneNode } from '../core/types';
+
+type Props = Record<string, PropertyValue>;
 
 function formatValue(property: PropertyDef, raw: unknown): string {
   if (isTokenRef(raw)) return formatPropertyValue(raw);
@@ -8,13 +10,21 @@ function formatValue(property: PropertyDef, raw: unknown): string {
   return String(raw);
 }
 
-/** Resolve the CSS declarations for a node from its base style and props. */
-export function resolveStyle(def: NodeDef, node: SceneNode): Record<string, string> {
+/**
+ * Resolve the CSS declarations for a node from its base style and props.
+ * Pass breakpoint-effective props (see `effectivePropsByNodeId`) to render
+ * the node as it appears at a given breakpoint.
+ */
+export function resolveStyle(
+  def: NodeDef,
+  node: SceneNode,
+  props: Props = node.props,
+): Record<string, string> {
   const style: Record<string, string> = { ...def.baseStyle };
 
   for (const property of def.properties) {
     if (!property.css) continue;
-    const raw = node.props[property.name];
+    const raw = props[property.name];
     if (raw === undefined || raw === null || raw === '') continue;
     const value = formatValue(property, raw);
     if (value !== '') style[property.css] = value;
@@ -24,12 +34,16 @@ export function resolveStyle(def: NodeDef, node: SceneNode): Record<string, stri
 }
 
 /** Resolve HTML attributes (src, href, alt, ...) for a node. */
-export function resolveAttributes(def: NodeDef, node: SceneNode): Record<string, string> {
+export function resolveAttributes(
+  def: NodeDef,
+  node: SceneNode,
+  props: Props = node.props,
+): Record<string, string> {
   const attributes: Record<string, string> = {};
 
   for (const property of def.properties) {
     if (!property.attr) continue;
-    const raw = node.props[property.name];
+    const raw = props[property.name];
     if (raw === undefined || raw === null || raw === '') continue;
     attributes[property.attr] = isTokenRef(raw) ? formatPropertyValue(raw) : String(raw);
   }
@@ -38,10 +52,14 @@ export function resolveAttributes(def: NodeDef, node: SceneNode): Record<string,
 }
 
 /** Resolve the text content for a node, if it has a content property. */
-export function resolveContent(def: NodeDef, node: SceneNode): string | null {
+export function resolveContent(
+  def: NodeDef,
+  node: SceneNode,
+  props: Props = node.props,
+): string | null {
   for (const property of def.properties) {
     if (!property.content) continue;
-    const raw = node.props[property.name];
+    const raw = props[property.name];
     if (raw === undefined || raw === null) return '';
     return isTokenRef(raw) ? formatPropertyValue(raw) : String(raw);
   }

@@ -58,6 +58,10 @@ Tabular numerals for values.
 Every interactive element: rest, hover, focus-visible, active, disabled.
 Focus ring uses `--accent` at 2px with 2px offset; never remove focus without a replacement.
 
+M2 additions follow the same states: page rows (active = soft accent fill + left bar,
+`aria-current`), breakpoint frame headers (active = `aria-current` + accent border),
+and non-active canvas frames rendered inert/out of the tab order.
+
 ## Inspector patterns
 
 - Grouped by task frequency: Content, Layout, Size, Spacing, Appearance, Typography.

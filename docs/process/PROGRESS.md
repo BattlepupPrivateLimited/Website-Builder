@@ -6,11 +6,11 @@
 
 ## Now
 
-- **Milestone**: M1 Core model - complete (merged in #10; tickets #5-#9 closed)
-- **State**: SPEC-0001 delivered in `src/core` (breakpoints + mobile-first overrides, tokens,
-  versioned project/page format, components with slots), verified on a clean `npm ci` from
-  `main` (65 tests + build pass). Editor UI still runs on the legacy single document; M2
-  wires the project model into the editor.
+- **Milestone**: M2 Editor loop - in progress (milestone #3, tickets #12-#17)
+- **State**: first slice on `feat/m2-session-canvas`: pure `EditorSession` with project
+  snapshot history, multi-page shell (page list/switch/add), side-by-side breakpoint
+  frame strip rendering cascaded effective props, and v2 project autosave with legacy
+  migration (ADR-0005). Inspector still edits base props; override badges are next (#14).
 
 ## Done
 
@@ -29,10 +29,10 @@
 
 ## Next
 
-1. Start M2: multi-page editor shell wired to `ProjectFile`/`PageFile`, side-by-side
-   breakpoint canvas using `resolveEffectiveProps`.
-2. Create the M2 milestone and tickets from `TASKS.md`; split `src/ui/App.tsx` editor
-   state into a session/store (see `KNOWN_ISSUES.md`).
+1. Merge the M2 session/canvas slice; close tickets #12-#13.
+2. Inspector override badges, counts and filter (#14): editing at the active breakpoint
+   writes overrides via `updatePropertyOverride`.
+3. Then power-user interactions (#15), broad element library (#16), Advanced CSS (#17).
 
 ## Blocked / open
 

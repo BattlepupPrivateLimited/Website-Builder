@@ -26,8 +26,8 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## M2 - Editor loop
 
-- [ ] Multi-page editor shell
-- [ ] Side-by-side breakpoint canvas
+- [x] Multi-page editor shell
+- [x] Side-by-side breakpoint canvas
 - [ ] Override badges, counts, filter in inspector
 - [ ] Power-user interactions (multi-select, copy/paste, search, zoom/pan)
 - [ ] Broad HTML element library
