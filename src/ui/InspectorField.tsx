@@ -7,10 +7,15 @@ interface InspectorFieldProps {
   property: PropertyDef;
   value: unknown;
   onChange: (value: unknown) => void;
+  /** Override status shown under the control, e.g. "Overridden here". */
+  badgeText?: string;
+  badgeTone?: 'accent' | 'muted';
+  /** When set, a Reset button clears the override at the active breakpoint. */
+  onReset?: () => void;
 }
 
 /** One Godot-style property row: label + widget chosen from type/hint. */
-export function InspectorField({ property, value, onChange }: InspectorFieldProps) {
+export function InspectorField({ property, value, onChange, badgeText, badgeTone, onReset }: InspectorFieldProps) {
   const id = `prop-${property.name}`;
   const disabled =
     property.usage !== undefined && (property.usage & PropertyUsage.ReadOnly) !== 0;
@@ -136,7 +141,24 @@ export function InspectorField({ property, value, onChange }: InspectorFieldProp
       <label className="field-label" htmlFor={id}>
         {property.label}
       </label>
-      <div className="field-control">{control}</div>
+      <div className="field-control">
+        {control}
+        {badgeText && (
+          <div className="field-badge-row">
+            <span className={`field-badge is-${badgeTone ?? 'muted'}`}>{badgeText}</span>
+            {onReset && (
+              <button
+                type="button"
+                className="field-reset"
+                aria-label={`Reset ${property.label} override`}
+                onClick={onReset}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
