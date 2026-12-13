@@ -1,0 +1,19 @@
+# DECISIONS
+
+- **Status**: accepted
+- **Owner**: programmer
+- **Update when**: an ADR is added or superseded.
+
+Architecture Decision Records live in `engineering/decisions/`. Accepted ADRs are immutable:
+supersede them with a new record instead of rewriting history.
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](engineering/decisions/ADR-0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](engineering/decisions/ADR-0002-property-descriptors-as-single-contract.md) | Property descriptors are the single contract | Accepted |
+| [0003](engineering/decisions/ADR-0003-breakpoint-overrides-cascade-mobile-first.md) | Breakpoint overrides cascade mobile-first | Accepted |
+
+## Format
+
+Each ADR uses: Status, Context, Decision, Consequences. New files are named
+`ADR-NNNN-short-title.md`, numbered sequentially.

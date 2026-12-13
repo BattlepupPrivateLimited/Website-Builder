@@ -1,0 +1,71 @@
+# ARCHITECTURE
+
+- **Status**: draft
+- **Owner**: programmer
+- **Update when**: a module boundary or data flow changes.
+
+## Shape
+
+A local-first single-page app. No server. Three concentric layers:
+
+```
+UI (React)          src/ui, src/styles
+  |  reads/writes through commands
+Editor state        selection, history, project session
+  |
+Core model          src/core, src/elements, src/render   (pure TS, no React)
+  |
+Platform adapters   File System Access, localStorage, service worker
+```
+
+## Modules
+
+### Core (`src/core`) - pure, framework-free
+
+- `types.ts` - `PropertyDef`, `NodeDef`, `SceneNode`, `BuilderDocument`, hints, usage flags.
+- `registry.ts` - node-type registry.
+- `properties.ts` - property helpers, enum/range parsing.
+- `document.ts` - immutable tree operations (insert, remove, move, update).
+- `history.ts` - undo/redo stack.
+- `serialize.ts` - document JSON round-trip.
+
+### Elements (`src/elements`)
+
+Artist-facing node definitions. Each owns its HTML tag, base styles, property list and
+defaults. `shared.ts` holds reusable property bundles.
+
+### Render (`src/render`)
+
+- `style.ts` - resolves properties to CSS declarations, attributes and text content.
+- `html.ts` - static HTML export.
+
+Two renderers share the same resolution: React (`NodeView`) for the live canvas, string HTML
+for export.
+
+### UI (`src/ui`)
+
+Editor shell: toolbar, palette, hierarchy, inspector, viewport, node renderer. Holds
+selection and history; never re-implements property logic.
+
+### Platform (to build)
+
+Project folder adapter (FSA + ZIP), draft storage, asset handling, PWA registration.
+
+## Data flow
+
+1. UI dispatches a command (`updateProperty`, `addChildNode`, ...).
+2. The editor commits a new immutable document into history.
+3. Renderers resolve nodes through the registry and property contract.
+4. Autosave writes a draft; explicit save writes the project folder.
+
+## Deep-module rules
+
+- The property contract is the single seam: inspector, renderer and serializer all consume it.
+- Core functions take data and return data - no DOM, no storage, no React.
+- UI reaches the model through a small command surface, not by mutating nodes.
+- Platform capabilities sit behind adapters so the core stays testable in Node.
+
+## Current state
+
+Scaffold only: single document, inline-style preview, no breakpoints/tokens/components,
+no project folder. See `PROGRESS.md`.
