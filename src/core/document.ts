@@ -1,5 +1,5 @@
 import { resolveNodeDef } from './registry';
-import type { BuilderDocument, SceneNode } from './types';
+import type { BuilderDocument, PropertyValue, SceneNode } from './types';
 
 export function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -11,9 +11,9 @@ export function uid(): string {
 /** Create a node with every property set to its default. */
 export function createNode(type: string, overrides: Partial<SceneNode> = {}): SceneNode {
   const def = resolveNodeDef(type);
-  const props: Record<string, unknown> = {};
+  const props: Record<string, PropertyValue> = {};
   for (const property of def.properties) {
-    props[property.name] = property.default;
+    props[property.name] = property.default as PropertyValue;
   }
   Object.assign(props, def.defaults?.props);
 
@@ -129,7 +129,7 @@ export function updateProperty(
   document: BuilderDocument,
   nodeId: string,
   property: string,
-  value: unknown,
+  value: PropertyValue,
 ): BuilderDocument {
   return withRoot(
     document,

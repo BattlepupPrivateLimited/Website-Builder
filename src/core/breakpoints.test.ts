@@ -11,9 +11,9 @@ import {
   sortBreakpoints,
   upsertBreakpoint,
 } from './breakpoints';
-import type { SceneNode } from './types';
+import type { PropertyValue, SceneNode } from './types';
 
-function node(props: Record<string, string>, overrides?: SceneNode['overrides']): SceneNode {
+function node(props: Record<string, PropertyValue>, overrides?: SceneNode['overrides']): SceneNode {
   return { id: 'n1', type: 'heading', name: 'Heading', props, children: [], ...(overrides ? { overrides } : {}) };
 }
 
