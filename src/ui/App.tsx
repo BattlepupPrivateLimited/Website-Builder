@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearOverride, setOverride } from '../core/breakpoints';
 import {
-  cloneWithNewIds,
   createNode,
   findNode,
   findParent,
   insertNode,
+  pasteSubtrees,
+  rangeSelection,
   removeNode,
   updateNode,
 } from '../core/document';
@@ -31,7 +32,7 @@ import { downloadFile, slugify } from '../lib/download';
 import { loadEditorData, saveEditorData } from '../lib/storage';
 import { exportDocumentToHtml } from '../render/html';
 import { ElementPalette } from './ElementPalette';
-import { HierarchyPanel } from './HierarchyPanel';
+import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
@@ -52,17 +53,6 @@ function loadInitial(): { session: EditorSession; recoveredFromCorrupt: boolean 
   // Corrupt autosave was preserved under a backup key; start fresh but do not
   // overwrite storage until the user makes an edit (see save effect below).
   return { session: freshSession(), recoveredFromCorrupt: result.kind === 'corrupt' };
-}
-
-/** Node ids in hierarchy-visible order (collapsed subtrees hidden) for shift-range selection. */
-function flattenVisibleIds(root: SceneNode): string[] {
-  const ids: string[] = [];
-  const walk = (node: SceneNode): void => {
-    ids.push(node.id);
-    if (!node.editor?.collapsed) node.children.forEach(walk);
-  };
-  walk(root);
-  return ids;
 }
 
 function activePageAsDocument(session: EditorSession): BuilderDocument {
@@ -91,6 +81,8 @@ export function App() {
   const [clipboard, setClipboard] = useState<SceneNode[]>([]);
   const clipboardRef = useRef<SceneNode[]>([]);
   clipboardRef.current = clipboard;
+  const anchorRef = useRef<string | null>(null);
+  const [hierarchyQuery, setHierarchyQuery] = useState('');
 
   useEffect(() => {
     if (recoveredFromCorrupt.current && session.history.past.length === 0) return;
@@ -102,25 +94,22 @@ export function App() {
     const current = sessionRef.current;
     const root = getActivePage(current).root;
     let ids: string[];
-    if (modifiers.range && current.selection.length > 0) {
-      const flat = flattenVisibleIds(root);
-      const anchor = flat.indexOf(current.selection[current.selection.length - 1]);
-      const target = flat.indexOf(id);
-      if (anchor >= 0 && target >= 0) {
-        const [from, to] = anchor < target ? [anchor, target] : [target, anchor];
-        ids = flat.slice(from, to + 1);
-      } else {
-        ids = [id];
-      }
+    if (modifiers.range) {
+      // Range from the explicit anchor (not moved by further shift-clicks);
+      // Ctrl+Shift unions the range with the existing selection.
+      const flat = visibleHierarchyIds(root, hierarchyQuery);
+      ids = rangeSelection(flat, current.selection, anchorRef.current, id, modifiers.toggle);
     } else if (modifiers.toggle) {
+      anchorRef.current = id;
       ids = current.selection.includes(id)
         ? current.selection.filter((selected) => selected !== id)
         : [...current.selection, id];
     } else {
+      anchorRef.current = id;
       ids = [id];
     }
     setSession(ids.length > 0 ? selectNodes(current, ids) : { ...current, selection: [] });
-  }, []);
+  }, [hierarchyQuery]);
 
   /**
    * Edit one node in the active page. `mutate` returning the same node is a
@@ -170,21 +159,33 @@ export function App() {
     const currentPage = getActivePage(current);
     const ids = current.selection.filter((id) => id !== currentPage.root.id);
     if (ids.length === 0) return;
-    const parent = findParent(currentPage.root, ids[0]);
     let nextRoot = currentPage.root;
     for (const id of ids) nextRoot = removeNode(nextRoot, id);
+    // Select the first surviving ancestor (the direct parent may itself be deleted).
+    let targetId = nextRoot.id;
+    outer: for (const id of ids) {
+      let ancestor = findParent(currentPage.root, id);
+      while (ancestor) {
+        if (findNode(nextRoot, ancestor.id)) {
+          targetId = ancestor.id;
+          break outer;
+        }
+        ancestor = findParent(currentPage.root, ancestor.id);
+      }
+    }
     const applied = applyToActivePage(current, () => ({ ...currentPage, root: nextRoot }));
-    setSession(parent ? selectNodes(applied, [parent.id]) : { ...applied, selection: [] });
+    setSession(selectNodes(applied, [targetId]));
     lastEditRef.current = null;
   }, []);
 
-  const copySelection = useCallback(() => {
+  const copySelection = useCallback((): boolean => {
     const current = sessionRef.current;
     const root = getActivePage(current).root;
     const nodes = current.selection
       .map((id) => findNode(root, id))
       .filter((node): node is SceneNode => node !== undefined && node.id !== root.id);
-    if (nodes.length > 0) setClipboard(nodes);
+    setClipboard(nodes);
+    return nodes.length > 0;
   }, []);
 
   const pasteSelection = useCallback(() => {
@@ -192,18 +193,9 @@ export function App() {
     if (sources.length === 0) return;
     const current = sessionRef.current;
     const currentPage = getActivePage(current);
-    const clones = sources.map(cloneWithNewIds);
-    const firstSourceId = sources[0].id;
-    const parent = findParent(currentPage.root, firstSourceId) ?? currentPage.root;
-    const sourceIndex = parent.children.findIndex((child) => child.id === firstSourceId);
-    let insertAt = sourceIndex >= 0 ? sourceIndex + 1 : parent.children.length;
-    let nextRoot = currentPage.root;
-    for (const clone of clones) {
-      nextRoot = insertNode(nextRoot, parent.id, clone, insertAt);
-      insertAt += 1;
-    }
+    const { root: nextRoot, pastedIds } = pasteSubtrees(currentPage.root, sources);
     const applied = applyToActivePage(current, () => ({ ...currentPage, root: nextRoot }));
-    setSession(selectNodes(applied, clones.map((clone) => clone.id)));
+    setSession(selectNodes(applied, pastedIds));
     lastEditRef.current = null;
   }, []);
 
@@ -213,16 +205,16 @@ export function App() {
       const isTyping =
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement;
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
 
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      if (!isTyping && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
         setSession(event.shiftKey ? redoSession : undoSession);
         return;
       }
       if (!isTyping && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
-        event.preventDefault();
-        copySelection();
+        if (copySelection()) event.preventDefault();
         return;
       }
       if (!isTyping && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
@@ -244,6 +236,8 @@ export function App() {
     if (!window.confirm('Start a new project? Unsaved changes are lost.')) return;
     recoveredFromCorrupt.current = false;
     lastEditRef.current = null;
+    anchorRef.current = null;
+    setClipboard([]);
     setSession(freshSession());
   };
 
@@ -258,6 +252,8 @@ export function App() {
       const current = sessionRef.current;
       const currentPage = getActivePage(current);
       const nextPage = { ...currentPage, name: parsed.name, title: parsed.name, root: parsed.root };
+      setClipboard([]);
+      anchorRef.current = null;
       setSession(selectNodes(applyToActivePage(current, () => nextPage), [parsed.root.id]));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not load that file.');
@@ -316,6 +312,8 @@ export function App() {
             onCopy={copySelection}
             onPaste={pasteSelection}
             canPaste={clipboard.length > 0}
+            query={hierarchyQuery}
+            onQueryChange={setHierarchyQuery}
             onToggleCollapsed={(id) =>
               editNode(
                 id,
@@ -330,7 +328,7 @@ export function App() {
           <Viewport
             project={snapshot.project}
             page={page}
-            selectedId={selectedId}
+            selectedIds={session.selection}
             activeBreakpointId={session.activeBreakpointId}
             onSelect={select}
             onActivateBreakpoint={(id) => setSession(setActiveBreakpoint(sessionRef.current, id))}

@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { resolveNodeDef } from '../core/registry';
 import type { SceneNode } from '../core/types';
 import { categoryGlyph } from './ElementPalette';
@@ -12,6 +12,51 @@ interface HierarchyPanelProps {
   onCopy?: () => void;
   onPaste?: () => void;
   canPaste?: boolean;
+  /** Controlled search query (App owns it so shift-ranges match the visible rows). */
+  query?: string;
+  onQueryChange?: (query: string) => void;
+}
+
+/**
+ * Ids the hierarchy currently shows, in display order: collapsed subtrees
+ * hidden normally; while searching, matches plus their ancestors AND
+ * descendants (standard tree-filter semantics).
+ */
+export function visibleHierarchyIds(root: SceneNode, query: string): string[] {
+  const needle = query.trim().toLowerCase();
+  const ids: string[] = [];
+  if (!needle) {
+    const walk = (node: SceneNode): void => {
+      ids.push(node.id);
+      if (!node.editor?.collapsed) node.children.forEach(walk);
+    };
+    walk(root);
+    return ids;
+  }
+  const matches = (node: SceneNode) =>
+    node.name.toLowerCase().includes(needle) ||
+    resolveNodeDef(node.type).label.toLowerCase().includes(needle);
+  const visible = new Set<string>();
+  const addSubtree = (node: SceneNode): void => {
+    visible.add(node.id);
+    node.children.forEach(addSubtree);
+  };
+  const walk = (node: SceneNode): boolean => {
+    if (matches(node)) {
+      addSubtree(node);
+      return true;
+    }
+    const childVisible = node.children.map(walk).some(Boolean);
+    if (childVisible) visible.add(node.id);
+    return childVisible;
+  };
+  walk(root);
+  const collect = (node: SceneNode): void => {
+    if (visible.has(node.id)) ids.push(node.id);
+    node.children.forEach(collect);
+  };
+  collect(root);
+  return ids;
 }
 
 interface TreeRowProps {
@@ -26,12 +71,17 @@ interface TreeRowProps {
 
 function TreeRow({ node, depth, selectedIds, searching, isVisible, onSelect, onToggleCollapsed }: TreeRowProps) {
   const def = resolveNodeDef(node.type);
-  const visibleChildren = node.children.filter(isVisible);
-  const hasChildren = visibleChildren.length > 0;
+  const visibleChildren = searching ? node.children.filter(isVisible) : node.children;
+  const hasChildren = node.children.length > 0;
   const collapsed = !searching && Boolean(node.editor?.collapsed);
   const isSelected = selectedIds.includes(node.id);
 
   const handleClick = (event: MouseEvent) => {
+    onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+  };
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
     onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
   };
 
@@ -40,7 +90,11 @@ function TreeRow({ node, depth, selectedIds, searching, isVisible, onSelect, onT
       <div
         className={`tree-row${isSelected ? ' is-selected' : ''}`}
         style={{ paddingLeft: 8 + depth * 14 }}
+        role="treeitem"
+        aria-selected={isSelected}
+        tabIndex={0}
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
       >
         <button
           type="button"
@@ -50,6 +104,7 @@ function TreeRow({ node, depth, selectedIds, searching, isVisible, onSelect, onT
             if (hasChildren) onToggleCollapsed(node.id);
           }}
           aria-label={collapsed ? 'Expand' : 'Collapse'}
+          aria-expanded={hasChildren ? !collapsed : undefined}
         >
           {hasChildren ? (collapsed ? '▸' : '▾') : '·'}
         </button>
@@ -85,29 +140,17 @@ export function HierarchyPanel({
   onCopy,
   onPaste,
   canPaste = false,
+  query: controlledQuery,
+  onQueryChange,
 }: HierarchyPanelProps) {
-  const [query, setQuery] = useState('');
+  const [internalQuery, setInternalQuery] = useState('');
+  const query = controlledQuery ?? internalQuery;
+  const setQuery = onQueryChange ?? setInternalQuery;
   const searching = query.trim() !== '';
 
-  const isVisible = useMemo(() => {
-    if (!searching) return (_node: SceneNode) => true;
-    const needle = query.trim().toLowerCase();
-    const matches = (node: SceneNode) =>
-      node.name.toLowerCase().includes(needle) ||
-      resolveNodeDef(node.type).label.toLowerCase().includes(needle);
-    const visible = new Set<string>();
-    const walk = (node: SceneNode): boolean => {
-      const self = matches(node);
-      const childVisible = node.children.map(walk);
-      if (self || childVisible.some(Boolean)) {
-        visible.add(node.id);
-        return true;
-      }
-      return false;
-    };
-    walk(root);
-    return (node: SceneNode) => visible.has(node.id);
-  }, [query, root, searching]);
+  const visibleIds = useMemo(() => new Set(visibleHierarchyIds(root, query)), [root, query]);
+  const isVisible = (node: SceneNode) => visibleIds.has(node.id);
+  const canCopy = selectedIds.some((id) => id !== root.id);
 
   return (
     <section className="panel-section hierarchy">
@@ -116,7 +159,7 @@ export function HierarchyPanel({
         {(onCopy || onPaste) && (
           <div className="hierarchy-actions">
             {onCopy && (
-              <button type="button" className="button ghost hierarchy-action" disabled={selectedIds.length === 0} onClick={onCopy}>
+              <button type="button" className="button ghost hierarchy-action" disabled={!canCopy} onClick={onCopy}>
                 Copy
               </button>
             )}
@@ -142,7 +185,7 @@ export function HierarchyPanel({
           </button>
         )}
       </div>
-      <ul className="tree">
+      <ul className="tree" role="tree" aria-label="Hierarchy">
         {isVisible(root) && (
           <TreeRow
             node={root}

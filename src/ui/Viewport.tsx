@@ -7,7 +7,7 @@ import { NodeView, type SelectModifiers } from './NodeView';
 interface ViewportProps {
   project: ProjectFile;
   page: PageFile;
-  selectedId: string | null;
+  selectedIds: string[];
   activeBreakpointId: string | null;
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivateBreakpoint: (breakpointId: string | null) => void;
@@ -19,7 +19,7 @@ interface FrameProps {
   page: PageFile;
   tokenVars: Record<string, string>;
   isActive: boolean;
-  selectedId: string | null;
+  selectedIds: string[];
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivate: (id: string) => void;
 }
@@ -30,7 +30,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
   page,
   tokenVars,
   isActive,
-  selectedId,
+  selectedIds,
   onSelect,
   onActivate,
 }: FrameProps) {
@@ -67,7 +67,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
       >
         <NodeView
           node={page.root}
-          selectedId={selectedId}
+          selectedIds={selectedIds}
           onSelect={onSelect}
           effectivePropsById={effectivePropsById}
         />
@@ -86,7 +86,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
 export function Viewport({
   project,
   page,
-  selectedId,
+  selectedIds,
   activeBreakpointId,
   onSelect,
   onActivateBreakpoint,
@@ -100,7 +100,9 @@ export function Viewport({
   const setZoomClamped = (next: number) => setZoom(Math.min(2, Math.max(0.25, Math.round(next * 100) / 100)));
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    // Drag-to-pan starts only from empty viewport background (not frames/buttons).
+    // Drag-to-pan starts only from empty viewport background (not frames/buttons),
+    // and only with the primary pointer.
+    if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest('.viewport-canvas, button')) return;
     panStart.current = {
       x: event.clientX,
@@ -123,14 +125,15 @@ export function Viewport({
   };
 
   return (
-    <div
-      className={`viewport${panning ? ' is-panning' : ''}`}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={endPan}
-      onPointerCancel={endPan}
-    >
-      <div className="viewport-strip" style={{ zoom }}>
+    <div className="viewport-wrap">
+      <div
+        className={`viewport${panning ? ' is-panning' : ''}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endPan}
+        onPointerCancel={endPan}
+      >
+        <div className="viewport-strip" style={{ zoom }}>
         {enabled.map((bp) => (
           <BreakpointFrame
             key={bp.id}
@@ -139,7 +142,7 @@ export function Viewport({
             page={page}
             tokenVars={tokenVars}
             isActive={bp.id === activeBreakpointId}
-            selectedId={selectedId}
+            selectedIds={selectedIds}
             onSelect={onSelect}
             onActivate={onActivateBreakpoint}
           />
@@ -147,6 +150,7 @@ export function Viewport({
         {enabled.length === 0 && (
           <p className="viewport-empty">No breakpoints are enabled. Enable one to see the canvas.</p>
         )}
+        </div>
       </div>
       <span className="viewport-badge">Preview · {enabled.length} breakpoints</span>
       <div className="viewport-controls" role="group" aria-label="Canvas zoom">
@@ -156,7 +160,7 @@ export function Viewport({
         <button
           type="button"
           className="viewport-control viewport-zoom-level"
-          aria-label="Reset zoom"
+          aria-label={`Reset zoom, currently ${Math.round(zoom * 100)}%`}
           onClick={() => setZoomClamped(1)}
         >
           {Math.round(zoom * 100)}%

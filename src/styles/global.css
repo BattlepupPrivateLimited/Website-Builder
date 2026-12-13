@@ -494,10 +494,15 @@ a:focus-visible {
 
 /* -------------------------------------------------------------- viewport */
 
-.viewport {
+.viewport-wrap {
   position: relative;
   height: 100%;
+}
+
+.viewport {
+  height: 100%;
   overflow: auto;
+  touch-action: none;
 }
 
 .viewport-strip {
