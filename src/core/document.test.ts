@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addChildNode,
+  cloneWithNewIds,
   clearPropertyOverride,
   createDocument,
   createNode,
@@ -120,6 +121,21 @@ describe('scene tree operations', () => {
     const moved = moveNode(root, 'slotted', 'root', 0);
     expect(moved.children.map((c) => c.id)).toEqual(['slotted', 'a', 'inst']);
     expect(findNode(moved, 'slotted')).toBeDefined();
+  });
+});
+
+describe('cloneWithNewIds (copy/paste)', () => {
+  it('clones a subtree with fresh ids, preserving data and source identity', () => {
+    const source = tree();
+    const clone = cloneWithNewIds(source.children[1]);
+    const collect = (n: SceneNode): string[] => [n.id, ...n.children.flatMap(collect)];
+    const sourceIds = collect(source);
+    const cloneIds = collect(clone);
+    expect(cloneIds.every((id) => !sourceIds.includes(id))).toBe(true);
+    expect(new Set(cloneIds).size).toBe(cloneIds.length);
+    expect(clone.component?.slots?.body[0].props.label).toBe('s');
+    expect(clone).not.toBe(source.children[1]);
+    expect(source.children[1].component?.slots?.body[0].id).toBe('slotted');
   });
 });
 

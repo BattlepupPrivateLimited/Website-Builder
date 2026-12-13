@@ -55,6 +55,58 @@ export function findNode(root: SceneNode, id: string): SceneNode | undefined {
   return undefined;
 }
 
+/**
+ * Deep-clone a subtree with fresh ids for every node (copy/paste).
+ * Token refs and slot children are cloned too; the source is untouched.
+ */
+export function cloneWithNewIds(node: SceneNode): SceneNode {
+  const cloneProps = (props: Record<string, PropertyValue>) =>
+    Object.fromEntries(
+      Object.entries(props).map(([key, value]) => [key, typeof value === 'object' ? { ...value } : value]),
+    );
+  const clone: SceneNode = {
+    ...node,
+    id: uid(),
+    props: cloneProps(node.props),
+    children: node.children.map(cloneWithNewIds),
+  };
+  if (node.overrides) {
+    clone.overrides = Object.fromEntries(
+      Object.entries(node.overrides).map(([bp, values]) => [bp, cloneProps(values)]),
+    );
+  }
+  if (node.component) {
+    clone.component = { ...node.component };
+    if (node.component.overrides) clone.component.overrides = cloneProps(node.component.overrides);
+    if (node.component.slots) {
+      clone.component.slots = Object.fromEntries(
+        Object.entries(node.component.slots).map(([name, children]) => [
+          name,
+          children.map(cloneWithNewIds),
+        ]),
+      );
+    }
+  }
+  if (node.editor) clone.editor = { ...node.editor };
+  return clone;
+}
+
+/** Flatten a tree to node ids in document order (children, then slot children). */
+export function flattenNodeIds(root: SceneNode): string[] {
+  const ids: string[] = [];
+  const walk = (node: SceneNode): void => {
+    ids.push(node.id);
+    for (const child of node.children) walk(child);
+    if (node.component?.slots) {
+      for (const slotChildren of Object.values(node.component.slots)) {
+        for (const child of slotChildren) walk(child);
+      }
+    }
+  };
+  walk(root);
+  return ids;
+}
+
 export function findParent(root: SceneNode, id: string): SceneNode | undefined {
   for (const list of childLists(root)) {
     for (const child of list) {
