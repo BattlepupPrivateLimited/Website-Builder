@@ -4,12 +4,18 @@ import {
   addComponentDef,
   COMPONENT_SLOT_TYPE,
   createComponentDef,
+  createComponentDefFromNode,
   createInstance,
+  detachInstance,
   expandComponentInstance,
   expandComponentInstances,
   findComponentDef,
+  findInstances,
+  removeInstanceOverrides,
   setInstanceOverride,
   setInstanceSlot,
+  slotsFromRoot,
+  syncSlotsFromRoot,
   upsertComponentDef,
 } from './components';
 import { createProject } from './project';
@@ -210,5 +216,85 @@ describe('review regressions: slots, cycles and ids', () => {
     const ids = expanded.children.flatMap((c) => [c.id, ...c.children.map((cc) => cc.id)]);
     expect(new Set(ids).size).toBe(ids.length);
     expect(expanded.children[0].id).not.toBe(expanded.children[1].id);
+  });
+});
+
+describe('subscene authoring helpers (SPEC-0002)', () => {
+  it('derives slots from placeholders, preserving labels and deduping', () => {
+    const root: SceneNode = {
+      id: 'r',
+      type: 'stack',
+      name: 'R',
+      props: {},
+      children: [
+        { id: 's1', type: COMPONENT_SLOT_TYPE, name: 'Body', props: { slot: 'body' }, children: [] },
+        { id: 's2', type: COMPONENT_SLOT_TYPE, name: 'Foot', props: { slot: 'foot' }, children: [] },
+        { id: 's3', type: COMPONENT_SLOT_TYPE, name: 'Body again', props: { slot: 'body' }, children: [] },
+      ],
+    };
+    expect(slotsFromRoot(root, [{ name: 'body', label: 'Main body' }])).toEqual([
+      { name: 'body', label: 'Main body' },
+      { name: 'foot', label: 'foot' },
+    ]);
+  });
+
+  it('syncs a definition slots to its root, returning the same object when unchanged', () => {
+    const stale: ComponentDef = { ...cardDef, slots: [{ name: 'gone', label: 'Gone' }] };
+    const synced = syncSlotsFromRoot(stale);
+    // 'gone' is dropped; 'body' is new to this def, so its label defaults to the name.
+    expect(synced.slots).toEqual([{ name: 'body', label: 'body' }]);
+    expect(syncSlotsFromRoot(cardDef)).toBe(cardDef);
+  });
+
+  it('captures a node as a definition with auto-declared slots', () => {
+    const node: SceneNode = {
+      ...cardDef.root,
+      children: cardDef.root.children,
+    };
+    const def = createComponentDefFromNode(node, { name: 'Card 2', exposedProps: ['padding'] });
+    expect(def.name).toBe('Card 2');
+    expect(def.exposedProps).toEqual(['padding']);
+    expect(def.slots).toEqual([{ name: 'body', label: 'body' }]);
+    expect(def.root).not.toBe(node);
+  });
+
+  it('detaches an instance into plain nodes keeping id and name', () => {
+    const instance = createInstance(cardDef, { name: 'My card', overrides: { padding: '4px' } });
+    const detached = detachInstance(instance, cardDef);
+    expect(detached.id).toBe(instance.id);
+    expect(detached.name).toBe('My card');
+    expect(detached.component).toBeUndefined();
+    expect(detached.type).toBe('stack');
+    expect(detached.props.padding).toBe('4px');
+    expect(detached.children[0].props.text).toBe('Default body');
+  });
+
+  it('finds instances across pages and strips un-exposed overrides', () => {
+    const page: SceneNode = {
+      id: 'page',
+      type: 'page',
+      name: 'Page',
+      props: {},
+      children: [
+        createInstance(cardDef, { overrides: { padding: '8px' } }),
+        {
+          id: 'wrap',
+          type: 'stack',
+          name: 'Wrap',
+          props: {},
+          children: [createInstance(cardDef, { overrides: { padding: '2px' } }), createInstance(cardDef)],
+        },
+      ],
+    };
+    expect(findInstances(page, 'card')).toHaveLength(3);
+    expect(findInstances(page, 'other')).toEqual([]);
+    const stripped = removeInstanceOverrides(page, 'card', 'padding');
+    const instances = findInstances(stripped, 'card');
+    expect(instances).toHaveLength(3);
+    for (const instance of instances) expect(instance.component?.overrides).toBeUndefined();
+    // Input untouched.
+    expect(findInstances(page, 'card')[0].component?.overrides).toEqual({ padding: '8px' });
+    // No-op returns the input tree.
+    expect(removeInstanceOverrides(page, 'missing', 'padding')).toBe(page);
   });
 });

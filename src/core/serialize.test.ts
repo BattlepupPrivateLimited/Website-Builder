@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import pageFixture from './__fixtures__/page.json?raw';
 import projectFixture from './__fixtures__/project.json?raw';
-import { createPage, createProject, DEFAULT_CANVAS_RATIOS } from './project';
+import { createPage, createProject, DEFAULT_CANVAS_RATIOS, DEFAULT_TOKENS } from './project';
 import {
   parseComponentFile,
   parseDocument,
@@ -183,7 +183,7 @@ describe('created project/page defaults', () => {
     expect(project.settings).toEqual({ language: 'en' });
     expect(project.breakpoints.map((b) => b.width)).toEqual([375, 768, 1280, 1536]);
     expect(project.canvasRatios).toEqual(DEFAULT_CANVAS_RATIOS);
-    expect(project.tokens).toEqual([]);
+    expect(project.tokens).toEqual(DEFAULT_TOKENS); // starter set (SPEC-0002 Q6)
     expect(project.components).toEqual([]);
     expect(project.pages).toEqual([]);
     expect(parseProject(serializeProject(project))).toEqual(project);

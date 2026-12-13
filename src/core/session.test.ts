@@ -5,10 +5,14 @@ import {
   addPage,
   applyToActivePage,
   applyToActiveRoot,
+  applyToProject,
+  applyToSnapshot,
   createSession,
   getActivePage,
+  getSnapshot,
   redoSession,
   replaceActivePage,
+  replaceProject,
   selectNodes,
   setActiveBreakpoint,
   setActivePage,
@@ -133,6 +137,43 @@ describe('editor session', () => {
     expect(getActivePage(s2).title).toBe('Typed…');
     expect(s2.history.past).toHaveLength(s1.history.past.length);
     expect(getActivePage(undoSession(s2)).title).toBe('Home');
+  });
+
+  it('applies project-level edits (tokens/components) as undoable snapshots', () => {
+    const { project, pages } = fixture();
+    const s0 = createSession(project, pages);
+    const s1 = applyToProject(s0, (p) => ({ ...p, tokens: [] }));
+    expect(getSnapshot(s1).project.tokens).toEqual([]);
+    expect(s1.history.past).toHaveLength(1);
+    // No-op project edits skip history.
+    expect(applyToProject(s1, (p) => p)).toBe(s1);
+    expect(getSnapshot(undoSession(s1)).project).toBe(project);
+  });
+
+  it('replaceProject changes the project without a history entry and validates id', () => {
+    const { project, pages } = fixture();
+    const s0 = createSession(project, pages);
+    const s1 = applyToProject(s0, (p) => ({ ...p, name: 'Committed' }));
+    const s2 = replaceProject(s1, { ...getSnapshot(s1).project, name: 'Typed…' });
+    expect(getSnapshot(s2).project.name).toBe('Typed…');
+    expect(s2.history.past).toHaveLength(s1.history.past.length);
+    expect(getSnapshot(undoSession(s2)).project.name).toBe('Site');
+    expect(() => replaceProject(s2, { ...project, id: 'other' })).toThrow(/unknown project/);
+  });
+
+  it('applyToSnapshot commits project + page changes as one undo step', () => {
+    const { project, pages } = fixture();
+    const s0 = createSession(project, pages);
+    const s1 = applyToSnapshot(s0, (snap) => ({
+      project: { ...snap.project, name: 'Both' },
+      pages: { ...snap.pages, home: { ...snap.pages.home, title: 'Home both' } },
+    }));
+    expect(s1.history.past).toHaveLength(1);
+    expect(getSnapshot(s1).project.name).toBe('Both');
+    expect(getActivePage(s1).title).toBe('Home both');
+    const undone = undoSession(s1);
+    expect(getSnapshot(undone).project.name).toBe('Site');
+    expect(getActivePage(undone).title).toBe('Home');
   });
 
   it('adds pages to the project entries and page map, activating the new page', () => {

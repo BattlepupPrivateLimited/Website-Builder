@@ -1,5 +1,5 @@
 import { resolveEffectiveProps } from './breakpoints';
-import { uid } from './document';
+import { cloneWithNewIds, uid } from './document';
 import type {
   Breakpoint,
   ComponentDef,
@@ -237,6 +237,130 @@ export function addComponentDef(project: ProjectFile, def: ComponentDef): Projec
     throw new Error(`Component "${def.id}" already exists in this project.`);
   }
   return { ...project, components: [...project.components, def] };
+}
+
+/**
+ * Declared slots derived from a root's placeholders (SPEC-0002 subscene
+ * editing): placeholder names in tree order, deduplicated; labels from
+ * `existing` are preserved where the name still exists.
+ */
+export function slotsFromRoot(
+  root: SceneNode,
+  existing: readonly ComponentSlotDef[] = [],
+): ComponentSlotDef[] {
+  const labels = new Map(existing.map((slot) => [slot.name, slot.label]));
+  const seen = new Set<string>();
+  const slots: ComponentSlotDef[] = [];
+  for (const name of collectSlotNames(root)) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    slots.push({ name, label: labels.get(name) ?? name });
+  }
+  return slots;
+}
+
+/** Return a copy of the definition with slots synced to its root placeholders. */
+export function syncSlotsFromRoot(def: ComponentDef): ComponentDef {
+  const slots = slotsFromRoot(def.root, def.slots);
+  const unchanged =
+    slots.length === def.slots.length &&
+    slots.every((slot, i) => slot.name === def.slots[i].name && slot.label === def.slots[i].label);
+  return unchanged ? def : { ...def, slots };
+}
+
+/**
+ * Capture a page node as a component definition (SPEC-0002): the node's
+ * subtree becomes the definition root; slots auto-declare from any
+ * component-slot placeholders inside it.
+ */
+export function createComponentDefFromNode(
+  node: SceneNode,
+  options: { name?: string; exposedProps?: string[] } = {},
+): ComponentDef {
+  return createComponentDef({
+    name: options.name?.trim() ? options.name : node.name,
+    root: node,
+    exposedProps: options.exposedProps ?? [],
+    slots: slotsFromRoot(node),
+  });
+}
+
+/**
+ * Detach an instance into a plain node tree (SPEC-0002 escape hatch):
+ * expanded content with fresh ids, keeping the instance's id and name so
+ * selection continuity is preserved.
+ */
+export function detachInstance(instance: SceneNode, def: ComponentDef): SceneNode {
+  const expanded = cloneWithNewIds(expandComponentInstance(instance, def));
+  return { ...expanded, id: instance.id, name: instance.name };
+}
+
+/** Every instance node of one component in a tree (slot children included). */
+export function findInstances(root: SceneNode, componentId: string): SceneNode[] {
+  const found: SceneNode[] = [];
+  const walk = (node: SceneNode): void => {
+    if (node.component?.componentId === componentId) found.push(node);
+    for (const child of node.children) walk(child);
+    if (node.component?.slots) {
+      for (const slotChildren of Object.values(node.component.slots)) {
+        for (const child of slotChildren) walk(child);
+      }
+    }
+  };
+  walk(root);
+  return found;
+}
+
+/**
+ * Remove one exposed-property override from every instance of a component
+ * (SPEC-0002: un-exposing a prop strips its overrides so expansion can
+ * never reference a prop the definition no longer exposes).
+ */
+export function removeInstanceOverrides(
+  root: SceneNode,
+  componentId: string,
+  property: string,
+): SceneNode {
+  let changed = false;
+  const walk = (node: SceneNode): SceneNode => {
+    let next = node;
+    if (
+      node.component?.componentId === componentId &&
+      node.component.overrides &&
+      Object.hasOwn(node.component.overrides, property)
+    ) {
+      const overrides = { ...node.component.overrides };
+      delete overrides[property];
+      next = {
+        ...next,
+        component: {
+          ...node.component,
+          overrides: Object.keys(overrides).length > 0 ? overrides : undefined,
+        },
+      };
+      changed = true;
+    }
+    const children = next.children.map(walk);
+    if (children.some((child, i) => child !== next.children[i])) {
+      next = { ...next, children };
+      changed = true;
+    }
+    if (next.component?.slots) {
+      const slots: Record<string, SceneNode[]> = {};
+      let slotsChanged = false;
+      for (const [name, slotChildren] of Object.entries(next.component.slots)) {
+        slots[name] = slotChildren.map(walk);
+        if (slots[name].some((child, i) => child !== slotChildren[i])) slotsChanged = true;
+      }
+      if (slotsChanged) {
+        next = { ...next, component: { ...next.component, slots } };
+        changed = true;
+      }
+    }
+    return next;
+  };
+  const next = walk(root);
+  return changed ? next : root;
 }
 
 /** Insert or replace a definition by id. Instances stay linked by id. */
