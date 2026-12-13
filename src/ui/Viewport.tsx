@@ -1,15 +1,15 @@
-import { memo, useMemo, type CSSProperties } from 'react';
+import { memo, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { effectivePropsByNodeId, sortBreakpoints } from '../core/breakpoints';
 import { tokenCssVarMap } from '../core/tokens';
 import type { Breakpoint, PageFile, ProjectFile } from '../core/types';
-import { NodeView } from './NodeView';
+import { NodeView, type SelectModifiers } from './NodeView';
 
 interface ViewportProps {
   project: ProjectFile;
   page: PageFile;
   selectedId: string | null;
   activeBreakpointId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivateBreakpoint: (breakpointId: string | null) => void;
 }
 
@@ -20,7 +20,7 @@ interface FrameProps {
   tokenVars: Record<string, string>;
   isActive: boolean;
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivate: (id: string) => void;
 }
 
@@ -61,7 +61,9 @@ const BreakpointFrame = memo(function BreakpointFrame({
         style={frameStyle}
         inert={!isActive}
         aria-hidden={!isActive || undefined}
-        onClick={() => onSelect(page.root.id)}
+        onClick={(event) =>
+          onSelect(page.root.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey })
+        }
       >
         <NodeView
           node={page.root}
@@ -91,10 +93,44 @@ export function Viewport({
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
+  const [zoom, setZoom] = useState(1);
+  const [panning, setPanning] = useState(false);
+  const panStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+
+  const setZoomClamped = (next: number) => setZoom(Math.min(2, Math.max(0.25, Math.round(next * 100) / 100)));
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    // Drag-to-pan starts only from empty viewport background (not frames/buttons).
+    if ((event.target as HTMLElement).closest('.viewport-canvas, button')) return;
+    panStart.current = {
+      x: event.clientX,
+      y: event.clientY,
+      left: event.currentTarget.scrollLeft,
+      top: event.currentTarget.scrollTop,
+    };
+    setPanning(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = panStart.current;
+    if (!start) return;
+    event.currentTarget.scrollLeft = start.left - (event.clientX - start.x);
+    event.currentTarget.scrollTop = start.top - (event.clientY - start.y);
+  };
+  const endPan = () => {
+    panStart.current = null;
+    setPanning(false);
+  };
 
   return (
-    <div className="viewport">
-      <div className="viewport-strip">
+    <div
+      className={`viewport${panning ? ' is-panning' : ''}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endPan}
+      onPointerCancel={endPan}
+    >
+      <div className="viewport-strip" style={{ zoom }}>
         {enabled.map((bp) => (
           <BreakpointFrame
             key={bp.id}
@@ -113,6 +149,22 @@ export function Viewport({
         )}
       </div>
       <span className="viewport-badge">Preview · {enabled.length} breakpoints</span>
+      <div className="viewport-controls" role="group" aria-label="Canvas zoom">
+        <button type="button" className="viewport-control" aria-label="Zoom out" onClick={() => setZoomClamped(zoom - 0.25)}>
+          −
+        </button>
+        <button
+          type="button"
+          className="viewport-control viewport-zoom-level"
+          aria-label="Reset zoom"
+          onClick={() => setZoomClamped(1)}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button type="button" className="viewport-control" aria-label="Zoom in" onClick={() => setZoomClamped(zoom + 0.25)}>
+          +
+        </button>
+      </div>
     </div>
   );
 }

@@ -345,6 +345,76 @@ a:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.hierarchy-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hierarchy-header .panel-title {
+  margin-bottom: 0;
+}
+
+.hierarchy-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.hierarchy-action {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.hierarchy-search {
+  position: relative;
+  margin-top: 10px;
+}
+
+.hierarchy-search input {
+  width: 100%;
+  height: 28px;
+  padding: 4px 28px 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.hierarchy-search-clear {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  min-width: 24px;
+  min-height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.hierarchy-no-results {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.multi-select-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.multi-select-delete {
+  margin-top: 0;
+  width: auto;
+}
+
 /* ------------------------------------------------------------- hierarchy */
 
 .hierarchy {
@@ -491,6 +561,44 @@ a:focus-visible {
 .viewport-empty {
   color: var(--muted);
   font-size: 13px;
+}
+
+.viewport.is-panning {
+  cursor: grabbing;
+}
+
+.viewport-controls {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(22, 24, 33, 0.92);
+}
+
+.viewport-control {
+  min-width: 28px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.viewport-control:hover {
+  background: var(--panel-2);
+}
+
+.viewport-zoom-level {
+  min-width: 44px;
+  font-size: 11px;
 }
 
 .viewport-badge {

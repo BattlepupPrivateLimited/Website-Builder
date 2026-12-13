@@ -3,10 +3,15 @@ import { resolveNodeDef } from '../core/registry';
 import type { PropertyValue, SceneNode } from '../core/types';
 import { resolveAttributes, resolveContent, resolveStyle } from '../render/style';
 
+export interface SelectModifiers {
+  toggle: boolean;
+  range: boolean;
+}
+
 interface NodeViewProps {
   node: SceneNode;
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, modifiers: SelectModifiers) => void;
   /** Breakpoint-effective props per node id; nodes absent from the map use base props. */
   effectivePropsById?: Map<string, Record<string, PropertyValue>>;
 }
@@ -41,7 +46,7 @@ export function NodeView({ node, selectedId, onSelect, effectivePropsById }: Nod
     className: node.id === selectedId ? 'scene-node is-selected' : 'scene-node',
     onClick: (event: MouseEvent) => {
       event.stopPropagation();
-      onSelect(node.id);
+      onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     },
   };
 
@@ -51,7 +56,7 @@ export function NodeView({ node, selectedId, onSelect, effectivePropsById }: Nod
     props.onClick = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      onSelect(node.id);
+      onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     };
   }
 
