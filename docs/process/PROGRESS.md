@@ -7,10 +7,10 @@
 ## Now
 
 - **Milestone**: M2 Editor loop - in progress (milestone #3, tickets #12-#17)
-- **State**: first slice on `feat/m2-session-canvas`: pure `EditorSession` with project
-  snapshot history, multi-page shell (page list/switch/add), side-by-side breakpoint
-  frame strip rendering cascaded effective props, and v2 project autosave with legacy
-  migration (ADR-0005). Inspector still edits base props; override badges are next (#14).
+- **State**: session/canvas slice merged (#18). Inspector slice on
+  `feat/m2-inspector-overrides`: scope selector (Base/breakpoint), effective values with
+  source badges, per-breakpoint override count chips, overrides-only filter, override
+  editing and reset. Next: power-user interactions (#15).
 
 ## Done
 
@@ -29,10 +29,9 @@
 
 ## Next
 
-1. Merge the M2 session/canvas slice; close tickets #12-#13.
-2. Inspector override badges, counts and filter (#14): editing at the active breakpoint
-   writes overrides via `updatePropertyOverride`.
-3. Then power-user interactions (#15), broad element library (#16), Advanced CSS (#17).
+1. Merge the inspector overrides slice; close ticket #14.
+2. Power-user interactions (#15): multi-select, copy/paste, hierarchy search, zoom/pan.
+3. Then broad element library (#16) and Advanced CSS escape hatch (#17).
 
 ## Blocked / open
 

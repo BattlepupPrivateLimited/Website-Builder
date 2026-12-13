@@ -9,7 +9,7 @@
 | ID | Issue | Impact | Plan |
 | --- | --- | --- | --- |
 | KI-001 | Save/Load/Export buttons still round-trip the active page through the legacy single-document format; project folder IO not built | No file-based project workflow yet | M4 |
-| KI-002 | Canvas shows cascaded props per breakpoint frame, but the inspector still edits base props only (no override badges/editing yet); HTML export uses base props | Responsive editing incomplete | M2 (#14)/M4 |
+| KI-002 | Inspector edits base props and per-breakpoint overrides, but HTML export still uses base props only (no per-breakpoint CSS yet) | Exported page is not responsive yet | M4 |
 | KI-003 | Tokens/components exist in core; no token editor or component UI yet | No shared design system in the editor yet | M3 |
 | KI-004 | No project folder access (FSA/ZIP) | Only localStorage + JSON download | M4 |
 | KI-005 | Preview uses inline styles; export uses inline attributes | Preview and export CSS can drift | M4 |
