@@ -39,6 +39,11 @@ describe('token references', () => {
     expect(tokenCssVar('type_scale/base size')).toBe('--type-scale-base-size');
   });
 
+  it('rejects empty token refs', () => {
+    expect(() => tokenRef('')).toThrow(/empty/);
+    expect(isTokenRef({ token: '' })).toBe(false);
+  });
+
   it('formats raw values as-is and refs as var()', () => {
     expect(formatPropertyValue('#fff')).toBe('#fff');
     expect(formatPropertyValue(16)).toBe('16');
@@ -89,6 +94,15 @@ describe('CSS export', () => {
   it('exports nothing when there are no tokens', () => {
     expect(tokensToCss([])).toBe('');
     expect(tokensToCss([{ id: 'x', name: 'X', tokens: [] }])).toBe('');
+  });
+
+  it('rejects upserting an id that lives in another group or collides as a CSS var', () => {
+    expect(() => upsertToken(groups, 'space', { id: 'color/primary', name: 'Dup', value: '#000' })).toThrow(
+      /duplicate token id/,
+    );
+    expect(() => upsertToken(groups, 'color', { id: 'color-primary', name: 'Collide', value: '#000' })).toThrow(
+      /CSS variable collision/,
+    );
   });
 
   it('rejects duplicate token ids', () => {

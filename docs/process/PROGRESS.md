@@ -22,7 +22,7 @@
 - Four project subagents, `/grill-me` command, Matt Pocock skills (locked) and eight design skills.
 - M1 core model (SPEC-0001): breakpoints/overrides, token model + CSS export, versioned
   project/page/component formats with fixture round-trips, components with slots/expansion;
-  49 Vitest unit tests.
+  65 Vitest unit tests.
 - CI (build + Conventional PR title), release-please, issue forms, PR template.
 - Labels, `M0 - Foundation` milestone, and a `main` ruleset requiring PR + green checks.
 

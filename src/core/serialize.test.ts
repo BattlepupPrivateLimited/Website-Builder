@@ -60,6 +60,13 @@ describe('project/page fixture round-trip', () => {
     expect(serialized).not.toContain('"socialImage"');
   });
 
+  it('serializes fixtures byte-identically (modulo trailing newline)', () => {
+    expect(serializeProject(parseProject(readFixture('project.json')))).toBe(
+      readFixture('project.json').trimEnd(),
+    );
+    expect(serializePage(parsePage(readFixture('page.json')))).toBe(readFixture('page.json').trimEnd());
+  });
+
   it('sorts breakpoints on serialize', () => {
     const project = parseProject(readFixture('project.json'));
     const shuffled: ProjectFile = {
@@ -113,6 +120,47 @@ describe('version and shape rejection', () => {
       mutateProjectFile(readFixture('project.json'), (d) => (d.futureField = { x: 1 })),
     );
     expect(serializeProject(parsed)).not.toContain('futureField');
+  });
+
+  it('rejects duplicate node ids, token ids, CSS-var collisions and invalid slugs', () => {
+    const page = JSON.parse(readFixture('page.json')) as { root: { children: { id: string }[] } };
+    const dupNode = { ...page, root: { ...page.root, children: [{ ...page.root.children[0] }, { ...page.root.children[0] }] } };
+    expect(() => parsePage(JSON.stringify(dupNode))).toThrow(/duplicate node id/);
+
+    expect(() =>
+      parseProject(
+        mutateProjectFile(readFixture('project.json'), (d) => {
+          (d.tokens as { tokens: unknown[] }[])[0].tokens.push({ id: 'color/primary', name: 'Dup', value: '#000' });
+        }),
+      ),
+    ).toThrow(/duplicate token id/);
+    expect(() =>
+      parseProject(
+        mutateProjectFile(readFixture('project.json'), (d) => {
+          (d.tokens as { tokens: unknown[] }[])[0].tokens.push({ id: 'color-primary', name: 'Collide', value: '#000' });
+        }),
+      ),
+    ).toThrow(/duplicate token CSS variable/);
+    expect(() =>
+      parseProject(mutateProjectFile(readFixture('project.json'), (d) => (d.pages = [{ id: 'x', slug: '../evil' }]))),
+    ).toThrow(/Invalid slug/);
+  });
+
+  it('rejects present-but-wrong-type fields instead of coercing them', () => {
+    expect(() =>
+      parseProject(
+        mutateProjectFile(readFixture('project.json'), (d) => {
+          (d.breakpoints as Record<string, unknown>[])[0].enabled = 'yes';
+        }),
+      ),
+    ).toThrow(/enabled/);
+    const page = JSON.parse(readFixture('page.json')) as Record<string, unknown>;
+    expect(() => parsePage(JSON.stringify({ ...page, title: 42 }))).toThrow(/title/);
+    const badChildren = {
+      ...(JSON.parse(readFixture('page.json')) as { root: Record<string, unknown> }),
+      root: { ...(JSON.parse(readFixture('page.json')) as { root: Record<string, unknown> }).root, children: null },
+    };
+    expect(() => parsePage(JSON.stringify(badChildren))).toThrow(/children/);
   });
 
   it('rejects invalid nodes: non-array children and non-token object values', () => {

@@ -23,12 +23,12 @@
           "text": "Hello",
           "font-size": "16px"
         },
+        "children": [],
         "overrides": {
           "tablet": {
             "font-size": "24px"
           }
-        },
-        "children": []
+        }
       }
     ]
   }

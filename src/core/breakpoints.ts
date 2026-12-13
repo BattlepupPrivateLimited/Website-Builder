@@ -11,12 +11,12 @@ import type { Breakpoint, PropertyValue, SceneNode } from './types';
  * `pruneBreakpointOverrides`).
  */
 
-export const DEFAULT_BREAKPOINTS: Breakpoint[] = [
-  { id: 'mobile', name: 'Mobile', width: 375, enabled: true },
-  { id: 'tablet', name: 'Tablet', width: 768, enabled: true },
-  { id: 'desktop', name: 'Desktop', width: 1280, enabled: true },
-  { id: 'wide', name: 'Wide', width: 1536, enabled: true },
-];
+export const DEFAULT_BREAKPOINTS: readonly Breakpoint[] = Object.freeze([
+  Object.freeze({ id: 'mobile', name: 'Mobile', width: 375, enabled: true }),
+  Object.freeze({ id: 'tablet', name: 'Tablet', width: 768, enabled: true }),
+  Object.freeze({ id: 'desktop', name: 'Desktop', width: 1280, enabled: true }),
+  Object.freeze({ id: 'wide', name: 'Wide', width: 1536, enabled: true }),
+]);
 
 function assertValidBreakpoint(bp: Breakpoint): void {
   if (!bp.id.trim()) throw new Error('Breakpoint id must not be empty.');
@@ -68,11 +68,34 @@ export interface ResolvedProperty {
   source: string;
 }
 
-function targetWidth(breakpoints: readonly Breakpoint[], targetId: string | null): number | null {
+function targetWidth(sorted: readonly Breakpoint[], targetId: string | null): number | null {
   if (targetId === null) return null;
-  const target = breakpoints.find((b) => b.id === targetId);
+  const target = sorted.find((b) => b.id === targetId);
   if (!target) throw new Error(`unknown breakpoint: ${targetId}`);
   return target.width;
+}
+
+function cloneValue(value: PropertyValue | undefined): PropertyValue | undefined {
+  return value && typeof value === 'object' ? { ...value } : value;
+}
+
+function resolveWithSorted(
+  node: SceneNode,
+  sorted: readonly Breakpoint[],
+  width: number | null,
+  property: string,
+): ResolvedProperty {
+  if (width !== null && node.overrides) {
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const bp = sorted[i];
+      if (!bp.enabled || bp.width > width) continue;
+      const values = node.overrides[bp.id];
+      if (values && Object.hasOwn(values, property)) {
+        return { value: cloneValue(values[property]), source: bp.id };
+      }
+    }
+  }
+  return { value: cloneValue(node.props[property]), source: 'base' };
 }
 
 /**
@@ -86,19 +109,8 @@ export function resolveProperty(
   targetId: string | null,
   property: string,
 ): ResolvedProperty {
-  const width = targetWidth(breakpoints, targetId);
-  if (width !== null && node.overrides) {
-    const candidates = sortBreakpoints(breakpoints)
-      .filter((b) => b.enabled && b.width <= width)
-      .reverse();
-    for (const bp of candidates) {
-      const values = node.overrides[bp.id];
-      if (values && Object.hasOwn(values, property)) {
-        return { value: values[property], source: bp.id };
-      }
-    }
-  }
-  return { value: node.props[property], source: 'base' };
+  const sorted = sortBreakpoints(breakpoints);
+  return resolveWithSorted(node, sorted, targetWidth(sorted, targetId), property);
 }
 
 /** Effective props at a target breakpoint: base merged with the cascade. */
@@ -107,14 +119,15 @@ export function resolveEffectiveProps(
   breakpoints: readonly Breakpoint[],
   targetId: string | null,
 ): Record<string, PropertyValue> {
-  targetWidth(breakpoints, targetId); // validates the target
+  const sorted = sortBreakpoints(breakpoints);
+  const width = targetWidth(sorted, targetId);
   const keys = new Set(Object.keys(node.props));
   for (const values of Object.values(node.overrides ?? {})) {
     for (const key of Object.keys(values)) keys.add(key);
   }
   const effective: Record<string, PropertyValue> = {};
   for (const key of keys) {
-    const { value } = resolveProperty(node, breakpoints, targetId, key);
+    const { value } = resolveWithSorted(node, sorted, width, key);
     if (value !== undefined) effective[key] = value;
   }
   return effective;

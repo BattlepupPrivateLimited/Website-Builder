@@ -1,4 +1,7 @@
 import { sortBreakpoints } from './breakpoints';
+import { assertSlotContract } from './components';
+import { assertValidSlug } from './project';
+import { tokenCssVar } from './tokens';
 import type {
   Breakpoint,
   BuilderDocument,
@@ -57,20 +60,43 @@ function parsePropertyValue(value: unknown, ctx: string): PropertyValue {
   return fail(`Invalid property value in ${ctx}: expected string, number, boolean or token ref.`);
 }
 
+/** Assign without triggering the `__proto__` setter of plain objects. */
+function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
 function parseProps(value: unknown, ctx: string): Record<string, PropertyValue> {
   if (value === undefined) return {};
   if (!isRecord(value)) fail(`${ctx}: props must be an object.`);
   const props: Record<string, PropertyValue> = {};
   for (const [key, entry] of Object.entries(value)) {
-    props[key] = parsePropertyValue(entry, `${ctx} prop "${key}"`);
+    setOwn(props, key, parsePropertyValue(entry, `${ctx} prop "${key}"`));
   }
   return props;
+}
+
+function assertUniqueNodeIds(root: SceneNode): void {
+  const seen = new Set<string>();
+  const walk = (node: SceneNode): void => {
+    if (seen.has(node.id)) fail(`duplicate node id: ${node.id}`);
+    seen.add(node.id);
+    for (const child of node.children) walk(child);
+    if (node.component?.slots) {
+      for (const slotChildren of Object.values(node.component.slots)) {
+        for (const child of slotChildren) walk(child);
+      }
+    }
+  };
+  walk(root);
 }
 
 export function parseSceneNode(value: unknown, ctx = 'node'): SceneNode {
   if (!isRecord(value)) fail(`${ctx}: must be an object.`);
   const id = reqString(value, 'id', ctx);
   const type = reqString(value, 'type', ctx);
+  if (value.name !== undefined && typeof value.name !== 'string') {
+    fail(`${ctx} (${id}): "name" must be a string.`);
+  }
   const name = typeof value.name === 'string' ? value.name : type;
 
   const node: SceneNode = {
@@ -86,12 +112,16 @@ export function parseSceneNode(value: unknown, ctx = 'node'): SceneNode {
     const overrides: SceneNode['overrides'] = {};
     for (const [bpId, bucket] of Object.entries(value.overrides)) {
       const parsed = parseProps(bucket, `${ctx} (${id}) override "${bpId}"`);
-      if (Object.keys(parsed).length > 0) overrides[bpId] = parsed;
+      if (Object.keys(parsed).length > 0) setOwn(overrides, bpId, parsed);
     }
     if (Object.keys(overrides).length > 0) node.overrides = overrides;
   }
 
-  node.children = reqArray({ children: value.children ?? [] }, 'children', `${ctx} (${id})`).map(
+  node.children = reqArray(
+    { children: value.children === undefined ? [] : value.children },
+    'children',
+    `${ctx} (${id})`,
+  ).map(
     (child, i) => parseSceneNode(child, `${ctx} (${id}).children[${i}]`),
   );
 
@@ -122,7 +152,10 @@ export function parseSceneNode(value: unknown, ctx = 'node'): SceneNode {
     if (!isRecord(value.editor)) fail(`${ctx} (${id}): editor must be an object.`);
     const editor: SceneNode['editor'] = {};
     for (const key of ['locked', 'hidden', 'collapsed'] as const) {
-      if (typeof value.editor[key] === 'boolean') editor[key] = value.editor[key] as boolean;
+      const flag = value.editor[key];
+      if (flag === undefined) continue;
+      if (typeof flag !== 'boolean') fail(`${ctx} (${id}): editor "${key}" must be a boolean.`);
+      editor[key] = flag;
     }
     if (Object.keys(editor).length > 0) node.editor = editor;
   }
@@ -134,6 +167,9 @@ function parseBreakpoint(value: unknown, ctx: string): Breakpoint {
   if (!isRecord(value)) fail(`${ctx}: must be an object.`);
   const width = value.width;
   if (typeof width !== 'number') fail(`${ctx}: "width" must be a number.`);
+  if (value.enabled !== undefined && typeof value.enabled !== 'boolean') {
+    fail(`${ctx}: "enabled" must be a boolean.`);
+  }
   return {
     id: reqString(value, 'id', ctx),
     name: reqString(value, 'name', ctx),
@@ -194,6 +230,13 @@ export function parseComponentDef(value: unknown, ctx = 'component'): ComponentD
     if (slotNames.has(slot.name)) fail(`${ctx}: duplicate slot name: ${slot.name}`);
     slotNames.add(slot.name);
   }
+  const exposed = new Set<string>();
+  for (const prop of def.exposedProps) {
+    if (exposed.has(prop)) fail(`${ctx}: duplicate exposed property: ${prop}`);
+    exposed.add(prop);
+  }
+  assertUniqueNodeIds(def.root);
+  assertSlotContract(def);
   return def;
 }
 
@@ -209,6 +252,9 @@ function parseProjectData(value: unknown): ProjectFile {
 
   const settingsRaw = value.settings === undefined ? {} : value.settings;
   if (!isRecord(settingsRaw)) fail('project.settings: must be an object.');
+  if (settingsRaw.language !== undefined && typeof settingsRaw.language !== 'string') {
+    fail('project.settings: "language" must be a string.');
+  }
   const settings: ProjectFile['settings'] = {
     language: typeof settingsRaw.language === 'string' ? settingsRaw.language : 'en',
   };
@@ -221,6 +267,7 @@ function parseProjectData(value: unknown): ProjectFile {
     if (!isRecord(entry)) fail(`project.pages[${i}]: must be an object.`);
     const slug = entry.slug;
     if (typeof slug !== 'string') fail(`project.pages[${i}]: "slug" must be a string.`);
+    assertValidSlug(slug);
     return { id: reqString(entry, 'id', `project.pages[${i}]`), slug };
   });
   const pageIds = new Set<string>();
@@ -232,6 +279,42 @@ function parseProjectData(value: unknown): ProjectFile {
     slugs.add(page.slug);
   }
 
+  const canvasRatios = (
+    value.canvasRatios === undefined ? [] : reqArray(value, 'canvasRatios', 'project')
+  ).map((ratio, i) => parseCanvasRatio(ratio, `project.canvasRatios[${i}]`));
+  const ratioIds = new Set<string>();
+  for (const ratio of canvasRatios) {
+    if (ratioIds.has(ratio.id)) fail(`duplicate canvas ratio id: ${ratio.id}`);
+    ratioIds.add(ratio.id);
+  }
+
+  const tokens = (value.tokens === undefined ? [] : reqArray(value, 'tokens', 'project')).map((group, i) =>
+    parseTokenGroup(group, `project.tokens[${i}]`),
+  );
+  const groupIds = new Set<string>();
+  const tokenIds = new Set<string>();
+  const tokenVars = new Set<string>();
+  for (const group of tokens) {
+    if (groupIds.has(group.id)) fail(`duplicate token group id: ${group.id}`);
+    groupIds.add(group.id);
+    for (const token of group.tokens) {
+      if (tokenIds.has(token.id)) fail(`duplicate token id: ${token.id}`);
+      tokenIds.add(token.id);
+      const varName = tokenCssVar(token.id);
+      if (tokenVars.has(varName)) fail(`duplicate token CSS variable: ${varName}`);
+      tokenVars.add(varName);
+    }
+  }
+
+  const components = (value.components === undefined ? [] : reqArray(value, 'components', 'project')).map(
+    (def, i) => parseComponentDef(def, `project.components[${i}]`),
+  );
+  const componentIds = new Set<string>();
+  for (const def of components) {
+    if (componentIds.has(def.id)) fail(`duplicate component id: ${def.id}`);
+    componentIds.add(def.id);
+  }
+
   return {
     version: 1,
     id: reqString(value, 'id', 'project'),
@@ -240,15 +323,9 @@ function parseProjectData(value: unknown): ProjectFile {
     breakpoints: sortBreakpoints(
       reqArray(value, 'breakpoints', 'project').map((bp, i) => parseBreakpoint(bp, `project.breakpoints[${i}]`)),
     ),
-    canvasRatios: (value.canvasRatios === undefined ? [] : reqArray(value, 'canvasRatios', 'project')).map(
-      (ratio, i) => parseCanvasRatio(ratio, `project.canvasRatios[${i}]`),
-    ),
-    tokens: (value.tokens === undefined ? [] : reqArray(value, 'tokens', 'project')).map((group, i) =>
-      parseTokenGroup(group, `project.tokens[${i}]`),
-    ),
-    components: (value.components === undefined ? [] : reqArray(value, 'components', 'project')).map(
-      (def, i) => parseComponentDef(def, `project.components[${i}]`),
-    ),
+    canvasRatios,
+    tokens,
+    components,
     pages,
   };
 }
@@ -258,6 +335,11 @@ function parsePageData(value: unknown): PageFile {
   assertVersion(value, 'page');
   const slug = value.slug;
   if (typeof slug !== 'string') fail('page: "slug" must be a string.');
+  assertValidSlug(slug);
+  if (value.title !== undefined && typeof value.title !== 'string') fail('page: "title" must be a string.');
+  if (value.description !== undefined && typeof value.description !== 'string') {
+    fail('page: "description" must be a string.');
+  }
   const page: PageFile = {
     version: 1,
     id: reqString(value, 'id', 'page'),
@@ -267,6 +349,7 @@ function parsePageData(value: unknown): PageFile {
     description: typeof value.description === 'string' ? value.description : '',
     root: parseSceneNode(value.root, 'page.root'),
   };
+  assertUniqueNodeIds(page.root);
   const socialImage = optString(value, 'socialImage', 'page');
   if (socialImage !== undefined) page.socialImage = socialImage;
   return page;
@@ -317,14 +400,20 @@ export function serializeDocument(document: BuilderDocument): string {
 }
 
 export function parseDocument(json: string): BuilderDocument {
-  const data = JSON.parse(json) as Partial<BuilderDocument>;
-  if (data.version !== 1 || !data.root) {
+  const data = JSON.parse(json) as unknown;
+  if (!isRecord(data) || data.version !== 1 || !data.root) {
     throw new Error('Not a Website Builder document.');
+  }
+  if (data.name !== undefined && typeof data.name !== 'string') {
+    throw new Error('Not a Website Builder document: "name" must be a string.');
+  }
+  if (data.updatedAt !== undefined && typeof data.updatedAt !== 'string') {
+    throw new Error('Not a Website Builder document: "updatedAt" must be a string.');
   }
   return {
     version: 1,
-    name: data.name ?? 'Untitled site',
+    name: typeof data.name === 'string' ? data.name : 'Untitled site',
     root: parseSceneNode(data.root, 'document.root'),
-    updatedAt: data.updatedAt ?? new Date().toISOString(),
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
   };
 }

@@ -111,10 +111,8 @@ describe('override mutation (immutable)', () => {
   });
 
   it('prunes a removed breakpoint\u2019s overrides from the whole tree, sharing untouched branches', () => {
-    const child = node({ color: 'red' }, { tablet: { color: 'blue' }, desktop: { color: 'green' } });
-    child.id = 'child';
-    const sibling = node({ color: 'gray' });
-    sibling.id = 'sibling';
+    const child: SceneNode = { ...node({ color: 'red' }, { tablet: { color: 'blue' }, desktop: { color: 'green' } }), id: 'child' };
+    const sibling: SceneNode = { ...node({ color: 'gray' }), id: 'sibling' };
     const root: SceneNode = { ...node({}), id: 'root', children: [child, sibling] };
 
     const pruned = pruneBreakpointOverrides(root, 'tablet');
@@ -122,5 +120,22 @@ describe('override mutation (immutable)', () => {
     expect(pruned.children[1]).toBe(sibling);
     expect(child.overrides).toEqual({ tablet: { color: 'blue' }, desktop: { color: 'green' } });
     expect(pruneBreakpointOverrides(root, 'wide')).toBe(root);
+  });
+
+  it('prunes overrides inside component slot children too', () => {
+    const slotted = node({ color: 'red' }, { tablet: { color: 'blue' } });
+    slotted.id = 'slotted';
+    const instance: SceneNode = {
+      id: 'inst',
+      type: 'component',
+      name: 'Card',
+      props: {},
+      children: [],
+      component: { componentId: 'card', slots: { body: [slotted] } },
+    };
+    const root: SceneNode = { ...node({}), id: 'root', children: [instance] };
+    const pruned = pruneBreakpointOverrides(root, 'tablet');
+    expect(pruned.children[0].component?.slots?.body[0].overrides).toBeUndefined();
+    expect(instance.component?.slots?.body[0].overrides).toEqual({ tablet: { color: 'blue' } });
   });
 });

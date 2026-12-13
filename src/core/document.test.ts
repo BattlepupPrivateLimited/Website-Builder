@@ -100,6 +100,27 @@ describe('scene tree operations', () => {
     expect(findNode(slotRemoved, 'slotted')).toBeUndefined();
     expect(findNode(root, 'slotted')).toBeDefined();
   });
+
+  it('rejects moving a node into its own descendant instead of deleting it', () => {
+    const root = tree();
+    expect(moveNode(root, 'root', 'a', 0)).toBe(root);
+    const nested: SceneNode = {
+      id: 'outer',
+      type: 'test/box',
+      name: 'Outer',
+      props: {},
+      children: [{ id: 'inner', type: 'test/box', name: 'Inner', props: {}, children: [] }],
+    };
+    const withNested: SceneNode = { ...root, children: [...root.children, nested] };
+    expect(moveNode(withNested, 'outer', 'inner', 0)).toBe(withNested);
+  });
+
+  it('moves nodes out of component slots', () => {
+    const root = tree();
+    const moved = moveNode(root, 'slotted', 'root', 0);
+    expect(moved.children.map((c) => c.id)).toEqual(['slotted', 'a', 'inst']);
+    expect(findNode(moved, 'slotted')).toBeDefined();
+  });
 });
 
 describe('BuilderDocument commands', () => {

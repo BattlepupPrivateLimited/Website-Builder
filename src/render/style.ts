@@ -2,8 +2,8 @@ import { formatPropertyValue, isTokenRef } from '../core/tokens';
 import type { NodeDef, PropertyDef, SceneNode } from '../core/types';
 
 function formatValue(property: PropertyDef, raw: unknown): string {
-  if (property.format) return property.format(raw);
   if (isTokenRef(raw)) return formatPropertyValue(raw);
+  if (property.format) return property.format(raw);
   if (typeof raw === 'boolean') return raw ? '1' : '0';
   return String(raw);
 }
@@ -42,7 +42,8 @@ export function resolveContent(def: NodeDef, node: SceneNode): string | null {
   for (const property of def.properties) {
     if (!property.content) continue;
     const raw = node.props[property.name];
-    return raw === undefined || raw === null ? '' : String(raw);
+    if (raw === undefined || raw === null) return '';
+    return isTokenRef(raw) ? formatPropertyValue(raw) : String(raw);
   }
   return null;
 }

@@ -166,6 +166,9 @@ export function moveNode(
 ): SceneNode {
   const node = findNode(root, id);
   if (!node || id === parentId) return root;
+  // Moving a node into itself or its own descendant would delete the subtree:
+  // after removal the target parent no longer exists. Reject as a no-op.
+  if (findNode(node, parentId)) return root;
   return insertNode(removeNode(root, id), parentId, node, index);
 }
 

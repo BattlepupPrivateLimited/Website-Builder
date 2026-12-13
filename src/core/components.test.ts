@@ -131,8 +131,7 @@ describe('component expansion', () => {
   });
 
   it('rejects unknown components and expansion cycles', () => {
-    const orphan = createInstance(cardDef);
-    orphan.component = { componentId: 'missing' };
+    const orphan = { ...createInstance(cardDef), component: { componentId: 'missing' } };
     expect(() => expandComponentInstance(orphan, cardDef)).toThrow(/unknown component/);
     expect(() => expandComponentInstances(orphan, [])).toThrow(/unknown component/);
 
@@ -165,5 +164,51 @@ describe('project-level component registry', () => {
     const upserted = upsertComponentDef(withDef, edited);
     expect(findComponentDef(upserted, 'card')?.name).toBe('Card v2');
     expect(findComponentDef(withDef, 'card')?.name).toBe('Card');
+  });
+});
+
+describe('review regressions: slots, cycles and ids', () => {
+  it('an explicitly empty slot clears the placeholder default content', () => {
+    const expanded = expandComponentInstance(createInstance(cardDef, { slots: { body: [] } }), cardDef);
+    expect(expanded.children).toEqual([]);
+  });
+
+  it('allows the same component nested through supplied slot content (not a cycle)', () => {
+    const inner = createInstance(cardDef, { slots: { body: [heading('inner-text', 'Inner')] } });
+    const outer = createInstance(cardDef, { slots: { body: [inner] } });
+    const expanded = expandComponentInstance(outer, cardDef);
+    expect(expanded.children[0].type).toBe('stack');
+    expect(expanded.children[0].children[0].props.text).toBe('Inner');
+  });
+
+  it('rejects slot contract mismatches at definition creation', () => {
+    expect(() =>
+      createComponentDef({ id: 'bad', name: 'Bad', root: heading('r', 'x'), slots: [{ name: 'body', label: 'Body' }] }),
+    ).toThrow(/no placeholder/);
+    expect(() => createComponentDef({ id: 'bad2', name: 'Bad2', root: cardDef.root })).toThrow(/not declared/);
+  });
+
+  it('rejects supplied slots with no placeholder instead of silently dropping them', () => {
+    const instance = { ...createInstance(cardDef), component: { componentId: 'card', slots: { nope: [heading('h', 'x')] } } };
+    expect(() => expandComponentInstance(instance, cardDef)).toThrow(/unknown slot/);
+  });
+
+  it('rejects direct children on an instance instead of dropping them', () => {
+    const instance = { ...createInstance(cardDef), children: [heading('h', 'x')] };
+    expect(() => expandComponentInstance(instance, cardDef)).toThrow(/through named slots/);
+  });
+
+  it('remints definition ids per instance so expanded trees stay unique', () => {
+    const page: SceneNode = {
+      id: 'page',
+      type: 'page',
+      name: 'Page',
+      props: {},
+      children: [createInstance(cardDef), createInstance(cardDef)],
+    };
+    const expanded = expandComponentInstances(page, [cardDef]);
+    const ids = expanded.children.flatMap((c) => [c.id, ...c.children.map((cc) => cc.id)]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(expanded.children[0].id).not.toBe(expanded.children[1].id);
   });
 });

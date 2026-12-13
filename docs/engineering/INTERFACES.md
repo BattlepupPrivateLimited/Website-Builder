@@ -121,7 +121,9 @@ serializeDocument(doc): string     /  parseDocument(json): BuilderDocument    //
 ```
 
 Serializers canonicalize (breakpoints sorted, unknown fields dropped, optionals omitted);
-parsers reject unknown versions and invalid nodes/values.
+parsers reject unknown versions, invalid nodes/values, wrong-type fields, duplicate
+node/token/component/page/canvas-ratio ids (including token CSS-variable collisions),
+invalid slugs, and component slot-contract mismatches.
 
 ## Renderer (`src/render`)
 
