@@ -30,8 +30,12 @@ power-user interactions, broad element library.
 ## M3 - Design system
 
 Token editor, components with slots and overrides, design-system docs, WCAG pass on the editor.
+Implemented per SPEC-0002, including subscene editing for definitions, Godot-style layout
+props (wrap/float/position/inline/grow) and canvas resize handles.
 
 **Exit:** components and tokens usable across pages; axe reports no serious issues.
+
+Planned follow-up (not M3): drag-to-move/reparent on the canvas.
 
 ## M4 - Project IO and export
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allTokens,
+  countTokenRefs,
   findToken,
   formatPropertyValue,
   isTokenRef,
@@ -10,7 +11,7 @@ import {
   tokensToCss,
   upsertToken,
 } from './tokens';
-import type { TokenGroup } from './types';
+import type { SceneNode, TokenGroup } from './types';
 
 const groups: TokenGroup[] = [
   {
@@ -111,5 +112,43 @@ describe('CSS export', () => {
       { id: 'again', name: 'Again', tokens: [{ id: 'color/primary', name: 'Dup', value: '#000' }] },
     ];
     expect(() => tokensToCss(dup)).toThrow(/duplicate token id/);
+  });
+
+  it('counts TokenRef uses across props, overrides, instance overrides and slots', () => {
+    const root: SceneNode = {
+      id: 'root',
+      type: 'page',
+      name: 'Page',
+      props: { 'background-color': tokenRef('color/primary') },
+      overrides: { mobile: { color: tokenRef('color/bg') } },
+      children: [
+        {
+          id: 'inst',
+          type: 'component',
+          name: 'Card',
+          props: {},
+          children: [],
+          component: {
+            componentId: 'card',
+            overrides: { padding: tokenRef('space/sm') },
+            slots: {
+              body: [
+                {
+                  id: 'slot-child',
+                  type: 'heading',
+                  name: 'H',
+                  props: { color: tokenRef('color/primary') },
+                  children: [],
+                },
+              ],
+            },
+          },
+        },
+      ],
+    };
+    expect(countTokenRefs([root], 'color/primary')).toBe(2);
+    expect(countTokenRefs([root], 'color/bg')).toBe(1);
+    expect(countTokenRefs([root], 'space/sm')).toBe(1);
+    expect(countTokenRefs([root], 'missing/token')).toBe(0);
   });
 });

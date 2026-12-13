@@ -21,5 +21,6 @@ it into code. Issues implement specs; ADRs record architectural decisions made a
 | Spec | Title | Status |
 | --- | --- | --- |
 | [SPEC-0001](SPEC-0001-core-scene-model.md) | Core scene model | draft |
+| [SPEC-0002](SPEC-0002-m3-design-system.md) | M3 design system (tokens, components/subscenes, a11y gate) | implemented |
 
 Template: [SPEC-0000-template.md](SPEC-0000-template.md).

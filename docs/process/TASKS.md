@@ -35,9 +35,10 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## M3 - Design system
 
-- [ ] Token editor UI
-- [ ] Component creation, instances, slots, overrides
-- [ ] Accessibility pass on the editor
+- [x] Token editor UI (+ inspector token binding, starter tokens)
+- [x] Component creation, instances, slots, overrides (+ subscene editing, detach)
+- [x] Accessibility pass on the editor (axe gate in Vitest, tree ARIA + label fixes)
+- [x] Godot-style layout props (wrap/float/position/inline/grow) + canvas resize handles
 
 ## M4 - Project IO and export
 

@@ -1,7 +1,16 @@
-import { memo, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { effectivePropsByNodeId, sortBreakpoints } from '../core/breakpoints';
+import { expandComponentInstances, findComponentDef } from '../core/components';
 import { tokenCssVarMap } from '../core/tokens';
-import type { Breakpoint, PageFile, ProjectFile } from '../core/types';
+import type { Breakpoint, PageFile, ProjectFile, SceneNode } from '../core/types';
 import { NodeView, type SelectModifiers } from './NodeView';
 
 interface ViewportProps {
@@ -11,6 +20,10 @@ interface ViewportProps {
   activeBreakpointId: string | null;
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivateBreakpoint: (breakpointId: string | null) => void;
+  /** Canvas zoom is owned here; resize deltas need it (SPEC-0002 Q20). */
+  onResizeCommit?: (nodeId: string, size: { width?: string; height?: string }) => void;
+  /** Whether width/height resizing applies to the current selection (Q20). */
+  resizeAxes?: { width: boolean; height: boolean };
 }
 
 interface FrameProps {
@@ -20,8 +33,182 @@ interface FrameProps {
   tokenVars: Record<string, string>;
   isActive: boolean;
   selectedIds: string[];
+  zoom: number;
+  resizeAxes?: { width: boolean; height: boolean };
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivate: (id: string) => void;
+  onResizeCommit?: ViewportProps['onResizeCommit'];
+}
+
+function escapeSelectorValue(value: string): string {
+  return value.replace(/["\\]/g, (ch) => `\\${ch}`);
+}
+
+/** Instance node ids in a tree (slot children included). */
+function collectInstanceIds(root: SceneNode): Set<string> {
+  const ids = new Set<string>();
+  const walk = (node: SceneNode): void => {
+    if (node.component) ids.add(node.id);
+    for (const child of node.children) walk(child);
+    if (node.component?.slots) {
+      for (const slotChildren of Object.values(node.component.slots)) {
+        for (const child of slotChildren) walk(child);
+      }
+    }
+  };
+  walk(root);
+  return ids;
+}
+
+/**
+ * Map an expanded node id back to its instance (SPEC-0002 Q10): expansion
+ * remints definition ids as `<id>__<instanceId>` (nested expansions stack),
+ * so the segment after the last `__` names the outermost instance when it
+ * matches a real instance id.
+ */
+export function resolveExpandedSelectId(expandedId: string, instanceIds: ReadonlySet<string>): string {
+  if (instanceIds.has(expandedId)) return expandedId;
+  const cut = expandedId.lastIndexOf('__');
+  if (cut >= 0) {
+    const suffix = expandedId.slice(cut + 2);
+    if (instanceIds.has(suffix)) return suffix;
+  }
+  return expandedId;
+}
+
+/** Replace instances whose definition is missing with a visible placeholder. */
+function replaceMissingInstances(root: SceneNode, project: ProjectFile): SceneNode {
+  const walk = (node: SceneNode): SceneNode => {
+    if (node.component && !findComponentDef(project, node.component.componentId)) {
+      return {
+        id: node.id,
+        type: 'component',
+        name: node.name,
+        props: { text: `Missing component: ${node.component.componentId}` },
+        children: [],
+      };
+    }
+    const children = node.children.map(walk);
+    const next: SceneNode = children.some((child, i) => child !== node.children[i])
+      ? { ...node, children }
+      : node;
+    if (next.component?.slots) {
+      const slots: Record<string, SceneNode[]> = {};
+      let changed = false;
+      for (const [name, slotChildren] of Object.entries(next.component.slots)) {
+        slots[name] = slotChildren.map(walk);
+        if (slots[name].some((child, i) => child !== slotChildren[i])) changed = true;
+      }
+      if (changed) return { ...next, component: { ...next.component, slots } };
+    }
+    return next;
+  };
+  return walk(root);
+}
+
+interface ResizeBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Pointer resize handles for the selected node (SPEC-0002 Q17/Q20):
+ * right edge = width, bottom edge = height, corner = both. Pointer-only
+ * enhancers (aria-hidden, not focusable) — the inspector Width/Height
+ * fields are the full keyboard path. Preview is local state; commit fires
+ * once on release.
+ */
+function ResizeHandles({
+  box,
+  axes,
+  zoom,
+  onPreview,
+  onCommit,
+}: {
+  box: ResizeBox;
+  axes: { width: boolean; height: boolean };
+  zoom: number;
+  onPreview: (size: { width?: string; height?: string } | null) => void;
+  onCommit: (size: { width?: string; height?: string }) => void;
+}) {
+  const drag = useRef<{
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
+    active: { width: boolean; height: boolean };
+  } | null>(null);
+
+  const begin = (event: ReactPointerEvent<HTMLDivElement>, active: { width: boolean; height: boolean }) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    drag.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      startWidth: box.width / zoom,
+      startHeight: box.height / zoom,
+      active,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const sizeFrom = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    if (!current) return null;
+    const size: { width?: string; height?: string } = {};
+    if (current.active.width) {
+      size.width = `${Math.max(0, Math.round(current.startWidth + (event.clientX - current.startX) / zoom))}px`;
+    }
+    if (current.active.height) {
+      size.height = `${Math.max(0, Math.round(current.startHeight + (event.clientY - current.startY) / zoom))}px`;
+    }
+    return size;
+  };
+
+  const end = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const size = drag.current ? sizeFrom(event) : null;
+    drag.current = null;
+    onPreview(null);
+    if (size) onCommit(size);
+  };
+
+  return (
+    <div className="resize-handles" aria-hidden style={{ left: box.left, top: box.top, width: box.width, height: box.height }}>
+      {axes.width && (
+        <div
+          className="resize-handle is-east"
+          data-resize="width"
+          onPointerDown={(event) => begin(event, { width: true, height: false })}
+          onPointerMove={(event) => onPreview(sizeFrom(event))}
+          onPointerUp={end}
+          onPointerCancel={end}
+        />
+      )}
+      {axes.height && (
+        <div
+          className="resize-handle is-south"
+          data-resize="height"
+          onPointerDown={(event) => begin(event, { width: false, height: true })}
+          onPointerMove={(event) => onPreview(sizeFrom(event))}
+          onPointerUp={end}
+          onPointerCancel={end}
+        />
+      )}
+      {axes.width && axes.height && (
+        <div
+          className="resize-handle is-south-east"
+          data-resize="both"
+          onPointerDown={(event) => begin(event, { width: true, height: true })}
+          onPointerMove={(event) => onPreview(sizeFrom(event))}
+          onPointerUp={end}
+          onPointerCancel={end}
+        />
+      )}
+    </div>
+  );
 }
 
 const BreakpointFrame = memo(function BreakpointFrame({
@@ -31,14 +218,82 @@ const BreakpointFrame = memo(function BreakpointFrame({
   tokenVars,
   isActive,
   selectedIds,
+  zoom,
+  resizeAxes,
   onSelect,
   onActivate,
+  onResizeCommit,
 }: FrameProps) {
+  const instanceIds = useMemo(() => collectInstanceIds(page.root), [page.root]);
+
+  const expandedRoot = useMemo(() => {
+    try {
+      return expandComponentInstances(page.root, project.components, project.breakpoints, breakpoint.id);
+    } catch {
+      // Unknown component / contract violation: show what renders and mark
+      // the rest instead of blanking the canvas.
+      return replaceMissingInstances(page.root, project);
+    }
+  }, [page.root, project, breakpoint.id]);
+
   const effectivePropsById = useMemo(
-    () => effectivePropsByNodeId(page.root, project.breakpoints, breakpoint.id),
-    [page.root, project.breakpoints, breakpoint.id],
+    () => effectivePropsByNodeId(expandedRoot, project.breakpoints, breakpoint.id),
+    [expandedRoot, project.breakpoints, breakpoint.id],
   );
+
+  const resolveSelectId = useMemo(
+    () => (id: string) => resolveExpandedSelectId(id, instanceIds),
+    [instanceIds],
+  );
+
   const frameStyle = { width: breakpoint.width, ...tokenVars } as CSSProperties;
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<ResizeBox | null>(null);
+  const [preview, setPreview] = useState<{ width?: string; height?: string } | null>(null);
+
+  const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
+  const showHandles = isActive && selectedId !== null && resizeAxes !== undefined && (resizeAxes.width || resizeAxes.height);
+
+  // Locate the selected node's rendered element (expanded instances render
+  // under reminted ids) and position handles in canvas content coordinates.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !showHandles || !selectedId) {
+      setBox(null);
+      return;
+    }
+    const target =
+      canvas.querySelector<HTMLElement>(`[data-node-id="${escapeSelectorValue(selectedId)}"]`) ??
+      [...canvas.querySelectorAll<HTMLElement>('[data-node-id]')].find((el) =>
+        el.dataset.nodeId ? resolveExpandedSelectId(el.dataset.nodeId, instanceIds) === selectedId : false,
+      );
+    if (!target) {
+      setBox(null);
+      return;
+    }
+    const targetRect = target.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    setBox({
+      left: (targetRect.left - canvasRect.left) / zoom + canvas.scrollLeft,
+      top: (targetRect.top - canvasRect.top) / zoom + canvas.scrollTop,
+      width: targetRect.width / zoom,
+      height: targetRect.height / zoom,
+    });
+  }, [showHandles, selectedId, expandedRoot, instanceIds, zoom, preview]);
+
+  const styleOverrides = useMemo(() => {
+    if (!preview || !box || !selectedId) return undefined;
+    const canvas = canvasRef.current;
+    const target =
+      canvas?.querySelector<HTMLElement>(`[data-node-id="${escapeSelectorValue(selectedId)}"]`) ??
+      (canvas
+        ? [...canvas.querySelectorAll<HTMLElement>('[data-node-id]')].find((el) =>
+            el.dataset.nodeId ? resolveExpandedSelectId(el.dataset.nodeId, instanceIds) === selectedId : false,
+          )
+        : undefined);
+    if (!target?.dataset.nodeId) return undefined;
+    return new Map([[target.dataset.nodeId, { ...preview }]]);
+  }, [preview, box, selectedId, instanceIds]);
 
   return (
     <section className="breakpoint-frame" aria-label={`${breakpoint.name}, ${breakpoint.width}px`}>
@@ -57,6 +312,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
         frame header activates the breakpoint and makes the frame live.
       */}
       <div
+        ref={canvasRef}
         className="viewport-canvas"
         style={frameStyle}
         inert={!isActive}
@@ -66,11 +322,22 @@ const BreakpointFrame = memo(function BreakpointFrame({
         }
       >
         <NodeView
-          node={page.root}
+          node={expandedRoot}
           selectedIds={selectedIds}
           onSelect={onSelect}
           effectivePropsById={effectivePropsById}
+          resolveSelectId={resolveSelectId}
+          styleOverrides={styleOverrides}
         />
+        {showHandles && box && resizeAxes && selectedId && (
+          <ResizeHandles
+            box={box}
+            axes={resizeAxes}
+            zoom={zoom}
+            onPreview={setPreview}
+            onCommit={(size) => onResizeCommit?.(selectedId, size)}
+          />
+        )}
       </div>
     </section>
   );
@@ -79,8 +346,9 @@ const BreakpointFrame = memo(function BreakpointFrame({
 /**
  * Side-by-side breakpoint canvas: one frame per enabled breakpoint at its
  * real width, ascending, each rendered with that breakpoint's cascaded
- * props. Project tokens are scoped as custom properties on each frame (not
- * a global `:root` block), so they cannot collide with or leak into editor
+ * props and component instances expanded for that breakpoint (SPEC-0002).
+ * Project tokens are scoped as custom properties on each frame (not a
+ * global `:root` block), so they cannot collide with or leak into editor
  * chrome styles. Selection is shared across frames.
  */
 export function Viewport({
@@ -90,6 +358,8 @@ export function Viewport({
   activeBreakpointId,
   onSelect,
   onActivateBreakpoint,
+  onResizeCommit,
+  resizeAxes,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
@@ -143,8 +413,11 @@ export function Viewport({
             tokenVars={tokenVars}
             isActive={bp.id === activeBreakpointId}
             selectedIds={selectedIds}
+            zoom={zoom}
+            resizeAxes={resizeAxes}
             onSelect={onSelect}
             onActivate={onActivateBreakpoint}
+            onResizeCommit={onResizeCommit}
           />
         ))}
         {enabled.length === 0 && (

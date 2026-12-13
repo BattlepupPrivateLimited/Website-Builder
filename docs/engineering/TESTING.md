@@ -8,9 +8,12 @@
 
 1. **Unit (Vitest)** - core logic: tree operations, override resolution, token export,
    property formatting, serialization round-trips.
-2. **Component (Vitest + Testing Library, later)** - inspector widgets, hierarchy rows.
+2. **Component (Vitest + Testing Library)** - inspector widgets, hierarchy rows,
+   token/component panels, instance inspector, full-App smoke (M3).
 3. **E2E (Playwright)** - real editor flows: add/edit/undo, breakpoint override, save/export.
-4. **Accessibility (axe via Playwright)** - editor pages and exported pages.
+4. **Accessibility (axe-core in Vitest, M3)** - `src/ui/a11y.test.tsx` gates the editor
+   chrome at zero serious/critical violations; Playwright+axe e2e remains future work.
+   jsdom cannot compute contrast — token pairs are audited manually (DESIGN_SYSTEM).
 
 ## Commands
 

@@ -12,6 +12,7 @@ const CATEGORY_GLYPHS: Record<string, string> = {
   Actions: '⬒',
   Forms: '✎',
   Tables: '▤',
+  Components: '⬣',
 };
 
 export function categoryGlyph(category: string): string {
@@ -20,9 +21,13 @@ export function categoryGlyph(category: string): string {
 
 export function ElementPalette({ onAdd }: ElementPaletteProps) {
   // The page root is the canvas itself, so it is never offered as a new element;
-  // other Structure landmarks (header, nav, main, …) are.
+  // other Structure landmarks (header, nav, main, …) are. Component instances
+  // are inserted from the Components panel, not the palette (SPEC-0002).
   const groups = nodeDefsByCategory()
-    .map((group) => ({ category: group.category, defs: group.defs.filter((def) => def.type !== 'page') }))
+    .map((group) => ({
+      category: group.category,
+      defs: group.defs.filter((def) => def.type !== 'page' && def.type !== 'component'),
+    }))
     .filter((group) => group.defs.length > 0);
 
   return (

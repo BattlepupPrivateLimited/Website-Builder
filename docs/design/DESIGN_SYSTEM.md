@@ -6,10 +6,21 @@
 
 ## Two surfaces, two languages
 
-- **Editor chrome** - dark, dense, quiet. Product-owned tokens.
+- **Editor chrome** - flat dark, dense, quiet. Product-owned tokens.
 - **Canvas** - the user's page, light by default. Styled only by the project, never by chrome.
 
 Never leak editor styles into the canvas (`NodeView` renders inline resolved styles only).
+
+## Flat principles (chrome)
+
+- Solid colours only: no gradients, no translucency (`rgba` fills), no dot/texture
+  patterns, no drop shadows. Surfaces are separated by 1px solid borders, not elevation.
+- One corner language: 2px (`--radius`/`--radius-sm`) everywhere - no pills, no large radii.
+- The canvas page is delimited by a 1px `--border-strong` outline, never a shadow.
+- Selection/active left bars keep the `inset 2px` box-shadow technique: it paints a flat
+  bar without layout shift; it is not an elevation shadow.
+- One violet accent, reserved for selection/focus/primary action; danger red is never
+  reused as accent and accent is never used for destructive actions.
 
 ## Editor tokens
 
@@ -17,20 +28,22 @@ Defined in `src/styles/global.css` as custom properties.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--bg` | `#101117` | Workspace background |
-| `--panel` | `#161821` | Panels, toolbar |
-| `--panel-2` | `#1c1f2b` | Inputs, hover rows |
-| `--panel-3` | `#222636` | Buttons, badges |
-| `--border` | `#272b3a` | Default dividers |
-| `--border-strong` | `#343a4d` | Emphasis, hover |
-| `--text` | `#e7e9f2` | Primary text |
-| `--muted` | `#979db4` | Secondary text |
-| `--accent` | `#7b6cf6` | Selection, primary action |
-| `--accent-strong` | `#8f82ff` | Hover/active accent |
-| `--accent-soft` | `rgba(123,108,246,.16)` | Selected rows |
-| `--danger` | `#e46a7a` | Destructive |
+| `--bg` | `#121212` | Workspace background |
+| `--panel` | `#1a1a1a` | Panels, toolbar |
+| `--panel-2` | `#212121` | Inputs, hover rows |
+| `--panel-3` | `#2b2b2b` | Buttons, badges |
+| `--border` | `#3d3d3d` | Default dividers |
+| `--border-strong` | `#6b6b6b` | Emphasis, hover, canvas outline |
+| `--text` | `#f5f5f5` | Primary text |
+| `--muted` | `#a8a8a8` | Secondary text |
+| `--accent` | `#7b6cf6` | Selection, focus rings, borders (non-text) |
+| `--accent-strong` | `#a99bff` | Accent text on dark surfaces |
+| `--accent-action` | `#6753e8` | Primary-button fill (white text on it: 5.28:1) |
+| `--accent-action-hover` | `#6a5ae0` | Primary-button hover fill |
+| `--accent-soft` | `#2c2749` | Selected rows (solid, replaces translucent accent) |
+| `--danger` | `#ff7a86` | Destructive |
 
-Canvas: white page, dark text, shadow `0 30px 70px rgba(0,0,0,.5)`.
+Canvas: white page, dark text, 1px `--border-strong` outline, no shadow.
 
 ## Type scale (chrome)
 
@@ -45,7 +58,7 @@ Tabular numerals for values.
 ## Spacing & radius
 
 - Space scale: 4, 6, 8, 12, 14, 16, 24, 32.
-- Radii: 6 (controls), 7 (buttons), 8 (canvas/icon), 10 (panels), 999 (badges).
+- Radii: 2px everywhere (`--radius`, `--radius-sm`) - controls, buttons, panels, badges, chips, canvas.
 
 ## Layout
 
@@ -68,13 +81,50 @@ and non-active canvas frames rendered inert/out of the tab order.
 - Label left, control right; 92px label column.
 - Override badges: `Inherited from <breakpoint>` muted, `Overridden here` accent (with Reset); per-breakpoint count chips. Advanced-flagged properties fold into a collapsed Advanced group.
 - Advanced group collapsed by default and labelled.
+- Token binding (M3): string/color/CssLength fields carry a Raw/Token picker above the
+  control; a bound value shows token name + `var(--…)` chip instead of the raw widget
+  (the picker is how you detach; detaching keeps the token's current value).
+
+## Project design tokens (editor patterns)
+
+- Left-panel "Design tokens" section, always visible below Pages.
+- Group headings over token cards: swatch (color types) + name + value (with colour
+  input for hex colours), token id as read-only accent code, type select
+  (color/spacing/font-size/radius/shadow/other), description. Ids never edit inline.
+- Reference count under a token when used (>0); delete confirms with the count.
+- Add-token form derives the id (`group/name-slug`) and previews it before creating;
+  core validation errors render inline as role=alert.
+
+## Component patterns
+
+- Left-panel "Components" section: create-from-selection (name + exposed-prop
+  checkboxes), create-blank, then one card per definition: name input, instance/slot
+  counts, Insert / Open subscene / Delete, exposed-props disclosure.
+- Delete is disabled while instances exist, with the count and remediation hint
+  (detach or delete instances first).
+- Instance inspector: exposed properties as normal fields (accent badge "Overridden
+  on this instance"), one section per slot with supplied-child list (click selects),
+  add heading/paragraph/stack, remove, clear-to-default; detach and delete actions.
+- Missing definitions render an alert state (detach disabled there — nothing to
+  expand); the canvas shows a "Missing component" placeholder.
+- Duplicate slot placeholders are an inline role=alert error on the component card.
+
+## Subscene patterns
+
+- One component subscene open at a time. Workspace banner (accent-tinted):
+  "Editing component subscene: <name>" + Back to page button (role=region).
+- While open, the Pages list is disabled and the same canvas/hierarchy/palette/
+  inspector surfaces operate on the definition root; edits commit live (instances
+  update immediately, undo reverts them).
 
 ## Hierarchy patterns
 
 - Indent 14px per depth; 28px rows.
 - Selected row: soft accent fill + 2px left bar.
 - Type icon + name + muted type label.
-- Rows are keyboard-focusable (`treeitem`, Enter/Space selects; Ctrl toggles, Shift ranges).
+- Rows are keyboard-focusable (`treeitem` on the row's `li`, children in a nested
+  `role=group` list — axe-verified structure; Enter/Space selects; Ctrl toggles,
+  Shift ranges). Component slot children appear under their instance.
 - Search box filters rows (matches keep ancestors and descendants); Copy/Paste actions beside the title.
 - Multi-select: inspector shows a selection summary with Copy/Paste/Delete actions instead of fields; every selected node is outlined on the canvas.
 
@@ -83,8 +133,27 @@ and non-active canvas frames rendered inert/out of the tab order.
 - Zoom controls pinned bottom-right of the workspace (out of the scroll area):
   `−`, percentage (click resets to 100%), `+`; range 25–200%.
 - Drag-pan starts from empty canvas background with the primary pointer; frames and buttons are excluded.
+- Resize handles (M3) on the selected node in the active frame: accent-stroked
+  right (width), bottom (height) and corner (both) grips; drag previews live and
+  commits one history entry on release. Pointer-only by design (aria-hidden, not
+  focusable) — Width/Height inspector fields are the equivalent keyboard path.
+  Instances show grips only for exposed width/height.
+- Component instances render expanded; clicking any part selects the instance
+  (slot-supplied children remain selectable via hierarchy/inspector).
 
 ## Accessibility
 
 WCAG 2.2 AA: contrast, keyboard reachability, visible focus, 24px targets, reduced motion.
 The canvas selection outline must not be the only signal (row + inspector also show it).
+
+M3 gate: axe-core runs in Vitest (`src/ui/a11y.test.tsx`) over the toolbar, pages,
+palette, hierarchy, token panel, components panel, instance inspector and inspector
+token picker — zero serious/critical violations required. jsdom cannot compute
+contrast (lands in axe "incomplete"), so colour contrast is audited manually:
+`--muted #a8a8a8` on `--panel #1a1a1a` (7.32:1) / `--panel-2 #212121` (6.77:1),
+`--text #f5f5f5` on both (15.96:1 / 14.77:1), `--accent-strong #a99bff` small text on
+panels (7.31:1 / 6.76:1), `--danger #ff7a86` errors on panels (6.95:1 / 6.43:1), white
+text on `--accent-action #6753e8` (5.28:1) — all ≥ 4.5:1 by token design (computed
+WCAG relative-luminance ratios); re-verify if tokens change. Keyboard pass: hierarchy
+treeitems (Enter/Space/Ctrl/Shift), resize via inspector fields, token picker is a
+native select, subscene banner is reachable before the canvas in tab order.

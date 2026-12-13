@@ -1,4 +1,4 @@
-import type { PropertyValue, Token, TokenGroup, TokenRef } from './types';
+import type { PropertyValue, SceneNode, Token, TokenGroup, TokenRef } from './types';
 
 /**
  * Design tokens (SPEC-0001 req 4): grouped CSS custom properties shared
@@ -113,6 +113,37 @@ export function removeToken(
   return groups
     .map((group) => ({ ...group, tokens: group.tokens.filter((t) => t.id !== tokenId) }))
     .filter((group) => group.tokens.length > 0);
+}
+
+/**
+ * Count TokenRef uses of one token across scene trees (base props,
+ * per-breakpoint overrides, instance overrides, slot children included).
+ * Drives the token editor's delete warning.
+ */
+export function countTokenRefs(roots: readonly SceneNode[], tokenId: string): number {
+  let count = 0;
+  const check = (value: PropertyValue | undefined) => {
+    if (isTokenRef(value) && value.token === tokenId) count++;
+  };
+  const walk = (node: SceneNode): void => {
+    for (const value of Object.values(node.props)) check(value);
+    if (node.overrides) {
+      for (const values of Object.values(node.overrides)) {
+        for (const value of Object.values(values)) check(value);
+      }
+    }
+    if (node.component?.overrides) {
+      for (const value of Object.values(node.component.overrides)) check(value);
+    }
+    for (const child of node.children) walk(child);
+    if (node.component?.slots) {
+      for (const slotChildren of Object.values(node.component.slots)) {
+        for (const child of slotChildren) walk(child);
+      }
+    }
+  };
+  for (const root of roots) walk(root);
+  return count;
 }
 
 /** Export tokens as a `:root` custom-property block, or '' when empty. */

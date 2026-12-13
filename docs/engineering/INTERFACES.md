@@ -91,8 +91,13 @@ findToken(groups, tokenId): Token | undefined
 allTokens(groups): Token[]
 upsertToken(groups, groupId, token): TokenGroup[]
 removeToken(groups, tokenId): TokenGroup[]
+countTokenRefs(roots, tokenId): number   // editor delete warning (SPEC-0002)
 tokensToCss(groups): string              // ":root { … }" or ""
 ```
+
+M3 UI: `InspectorField` renders a Raw/Token picker (`tokenGroups` prop) on
+string/color/CssLength fields (`isTokenEligible`); bound values show the token
+name + `var(--…)` chip, detaching writes the token's current value.
 
 ## Components (`src/core/components.ts`)
 
@@ -107,6 +112,12 @@ addComponentDef(project, def): ProjectFile        // throws on duplicate id (imp
 upsertComponentDef(project, def): ProjectFile
 expandComponentInstance(instance, def, breakpoints?, targetId?): SceneNode
 expandComponentInstances(root, defs, breakpoints?, targetId?): SceneNode
+slotsFromRoot(root, existing?): ComponentSlotDef[]   // subscene slot sync (SPEC-0002)
+syncSlotsFromRoot(def): ComponentDef                 // same object when unchanged
+createComponentDefFromNode(node, { name?, exposedProps? }): ComponentDef
+detachInstance(instance, def): SceneNode             // expanded, instance id/name kept
+findInstances(root, componentId): SceneNode[]
+removeInstanceOverrides(root, componentId, property): SceneNode
 ```
 
 Expansion clones the definition root, applies exposed overrides (plus instance-node
@@ -137,8 +148,12 @@ resolveStyle(def, node, props?): Record<string, string>     // CSS declarations
 resolveAttributes(def, node, props?): Record<string, string>
 resolveContent(def, node, props?): string | null
 renderNodeToHtml(node): string
-exportDocumentToHtml(doc): string
+exportDocumentToHtml(doc, options?): string   // options: { tokens, components } (M3 minimal)
 ```
+
+With M3 options the export expands component instances and inlines
+`tokensToCss` as a `:root` `<style>` block; without options the legacy
+single-document output is unchanged.
 
 Pass breakpoint-effective props (from `effectivePropsByNodeId`) as `props` to render a
 node at a given breakpoint; the canvas frame strip does this per enabled breakpoint.
@@ -176,6 +191,9 @@ getSnapshot(session): EditorSnapshot
 getActivePage(session): PageFile
 applyToActivePage(session, update): EditorSession
 applyToActiveRoot(session, update): EditorSession
+applyToProject(session, update): EditorSession    // M3: tokens/components edits
+replaceProject(session, project): EditorSession   // present-only: coalesced typing
+applyToSnapshot(session, update): EditorSession   // project+pages in one entry
 replaceActivePage(session, page): EditorSession   // present-only: no history entry
 setActivePage(session, pageId): EditorSession        // clears selection
 setActiveBreakpoint(session, breakpointId | null): EditorSession

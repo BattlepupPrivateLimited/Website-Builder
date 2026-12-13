@@ -13,7 +13,7 @@ export const layoutProps: PropertyDef[] = [
     type: 'enum',
     default: 'flex',
     hint: PropertyHint.Enum,
-    hintString: 'block:Block,flex:Flex,grid:Grid,none:None',
+    hintString: 'block:Block,flex:Flex,grid:Grid,inline:Inline,inline-block:Inline Block,none:None',
     group: 'Layout',
     css: 'display',
   }),
@@ -57,6 +57,39 @@ export const layoutProps: PropertyDef[] = [
     group: 'Layout',
     css: 'gap',
   }),
+  // Godot-style container extras (SPEC-0002): HFlowContainer is a row Stack
+  // with Wrap on; float/position were previously only reachable via
+  // Advanced custom-css.
+  exportedProp({
+    name: 'flex-wrap',
+    label: 'Wrap',
+    type: 'enum',
+    default: 'nowrap',
+    hint: PropertyHint.Enum,
+    hintString: 'nowrap:No Wrap,wrap:Wrap',
+    group: 'Layout',
+    css: 'flex-wrap',
+  }),
+  exportedProp({
+    name: 'float',
+    label: 'Float',
+    type: 'enum',
+    default: 'none',
+    hint: PropertyHint.Enum,
+    hintString: 'none:None,left:Left,right:Right',
+    group: 'Layout',
+    css: 'float',
+  }),
+  exportedProp({
+    name: 'position',
+    label: 'Position',
+    type: 'enum',
+    default: 'static',
+    hint: PropertyHint.Enum,
+    hintString: 'static:Static,relative:Relative,absolute:Absolute,sticky:Sticky',
+    group: 'Layout',
+    css: 'position',
+  }),
 ];
 
 export const sizeProps: PropertyDef[] = [
@@ -86,6 +119,16 @@ export const sizeProps: PropertyDef[] = [
     hint: PropertyHint.CssLength,
     group: 'Size',
     css: 'min-height',
+  }),
+  exportedProp({
+    name: 'flex-grow',
+    label: 'Grow',
+    type: 'number',
+    default: 0,
+    hint: PropertyHint.Range,
+    hintString: '0,10,0.5',
+    group: 'Size',
+    css: 'flex-grow',
   }),
 ];
 

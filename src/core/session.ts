@@ -144,6 +144,50 @@ export function selectNodes(session: EditorSession, nodeIds: string[]): EditorSe
   return { ...session, selection: [...nodeIds] };
 }
 
+/**
+ * Replace the project via a pure project transform (M3: tokens/components
+ * live at project level). No-op edits (same object returned) skip history.
+ */
+export function applyToProject(
+  session: EditorSession,
+  update: (project: ProjectFile) => ProjectFile,
+): EditorSession {
+  const { project, pages } = session.history.present;
+  const nextProject = update(project);
+  if (nextProject === project) return session;
+  return withSnapshot(session, { project: nextProject, pages });
+}
+
+/**
+ * Replace the project in the present snapshot WITHOUT a history entry —
+ * for coalesced typing edits (token/component fields), mirroring
+ * `replaceActivePage`.
+ */
+export function replaceProject(session: EditorSession, project: ProjectFile): EditorSession {
+  if (project.id !== session.history.present.project.id) {
+    throw new Error(`unknown project: ${project.id}`);
+  }
+  const { pages } = session.history.present;
+  const next: EditorSession = {
+    ...session,
+    history: { ...session.history, present: { project, pages } },
+  };
+  return { ...next, selection: pruneSelection(next, next.history.present) };
+}
+
+/**
+ * Replace the whole snapshot (project + pages) in one history entry — for
+ * cross-cutting edits that touch both, e.g. capturing a component from a
+ * page selection (new definition + instance swap) or un-exposing a prop
+ * (definition change + stripping overrides from every instance).
+ */
+export function applyToSnapshot(
+  session: EditorSession,
+  update: (snapshot: EditorSnapshot) => EditorSnapshot,
+): EditorSession {
+  return withSnapshot(session, update(session.history.present));
+}
+
 /** Add a page (project entry + page file) and activate it. */
 export function addPage(session: EditorSession, page: PageFile): EditorSession {
   assertValidSlug(page.slug);

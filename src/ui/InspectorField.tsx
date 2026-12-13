@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { enumOptions, placeholderFor, rangeOptions } from '../core/properties';
-import { formatPropertyValue, isTokenRef } from '../core/tokens';
-import { PropertyHint, PropertyUsage, type PropertyDef } from '../core/types';
+import { findToken, formatPropertyValue, isTokenRef, tokenRef } from '../core/tokens';
+import { PropertyHint, PropertyUsage, type PropertyDef, type TokenGroup } from '../core/types';
 
 interface InspectorFieldProps {
   property: PropertyDef;
@@ -12,16 +12,43 @@ interface InspectorFieldProps {
   badgeTone?: 'accent' | 'muted';
   /** When set, a Reset button clears the override at the active breakpoint. */
   onReset?: () => void;
+  /** Project token groups; eligible fields get a Raw/Token picker (SPEC-0002 Q3). */
+  tokenGroups?: readonly TokenGroup[];
+}
+
+/**
+ * Token binding applies to string/color/CssLength fields only (SPEC-0002
+ * Q3); number/enum/boolean fields stay raw-only.
+ */
+export function isTokenEligible(property: PropertyDef): boolean {
+  return (
+    property.type === 'string' ||
+    property.type === 'color' ||
+    property.hint === PropertyHint.CssLength
+  );
 }
 
 /** One Godot-style property row: label + widget chosen from type/hint. */
-export function InspectorField({ property, value, onChange, badgeText, badgeTone, onReset }: InspectorFieldProps) {
+export function InspectorField({ property, value, onChange, badgeText, badgeTone, onReset, tokenGroups }: InspectorFieldProps) {
   const id = `prop-${property.name}`;
   const disabled =
     property.usage !== undefined && (property.usage & PropertyUsage.ReadOnly) !== 0;
-  const displayValue = isTokenRef(value) ? formatPropertyValue(value) : value;
+  const tokenBound = isTokenRef(value);
+  const boundToken = tokenBound && tokenGroups ? findToken(tokenGroups, value.token) : undefined;
+  const displayValue = tokenBound ? formatPropertyValue(value) : value;
+  const tokenEligible = !disabled && Boolean(tokenGroups) && isTokenEligible(property);
 
   let control: ReactNode;
+
+  if (tokenBound) {
+    // The widget can't edit a var(); the picker below is how you detach.
+    control = (
+      <span className="token-bound-value" id={id}>
+        {boundToken ? `${boundToken.name} · ` : ''}
+        <code>{formatPropertyValue(value)}</code>
+      </span>
+    );
+  } else {
 
   switch (property.type) {
     case 'enum': {
@@ -65,6 +92,7 @@ export function InspectorField({ property, value, onChange, badgeText, badgeTone
           <div className="range-field">
             <input
               type="range"
+              aria-label={`${property.label} slider`}
               min={range.min}
               max={range.max}
               step={range.step}
@@ -135,15 +163,47 @@ export function InspectorField({ property, value, onChange, badgeText, badgeTone
         />
       );
   }
+  }
 
   const showReset = Boolean(onReset) && !disabled;
   return (
     <div className="field" title={property.tooltip}>
-      <label className="field-label" htmlFor={id}>
+      <label className="field-label" htmlFor={tokenBound ? undefined : id}>
         {property.label}
         {badgeText && <span className="sr-only">, {badgeText}</span>}
       </label>
       <div className="field-control">
+        {tokenEligible && tokenGroups && (
+          <select
+            className="token-picker"
+            aria-label={`Value source for ${property.label}`}
+            value={tokenBound ? value.token : '__raw__'}
+            onChange={(event) => {
+              const choice = event.target.value;
+              if (choice === '__raw__') {
+                // Detach to the token's current value so appearance persists.
+                const fallback = boundToken?.value ?? (property.type === 'color' ? '#000000' : '');
+                onChange(fallback);
+              } else {
+                onChange(tokenRef(choice));
+              }
+            }}
+          >
+            <option value="__raw__">Raw value</option>
+            {tokenGroups
+              .filter((group) => group.tokens.length > 0)
+              .map((group) => (
+                <optgroup key={group.id} label={group.name}>
+                  {group.tokens.map((token) => (
+                    <option key={token.id} value={token.id}>
+                      {token.name} ({token.id})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            {tokenBound && !boundToken && <option value={value.token}>{value.token} (missing)</option>}
+          </select>
+        )}
         {control}
         {(badgeText || showReset) && (
           <div className="field-badge-row">

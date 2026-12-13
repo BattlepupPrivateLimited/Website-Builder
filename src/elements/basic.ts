@@ -789,4 +789,43 @@ export const basicNodeDefs: NodeDef[] = [
       props: { padding: '8px 12px', 'border-width': '1px', 'border-color': '#d8dce8', 'text-align': 'left' },
     },
   },
+  // --- Components (SPEC-0002) ------------------------------------------------
+  {
+    // Placeholder inside a component definition: instances supply content
+    // for it by slot name, or its own children render as the default.
+    // Instances are inserted from the Components panel, never the palette.
+    type: 'component-slot',
+    label: 'Slot',
+    category: 'Components',
+    tag: 'div',
+    description: 'A named hole in a component definition. Instances fill it with their own content; children here are the default.',
+    allowChildren: true,
+    baseStyle: { border: '1px dashed #7b6cf6', padding: '8px' },
+    properties: [
+      exportedProp({
+        name: 'slot',
+        label: 'Slot Name',
+        type: 'string',
+        default: 'content',
+        group: 'Content',
+        tooltip: 'Name linking this placeholder to the component slot instances fill.',
+      }),
+      ...layoutProps,
+      ...spacingProps,
+      ...sizeProps,
+      ...appearanceProps,
+    ],
+    defaults: { name: 'Slot', props: { slot: 'content' } },
+  },
+  {
+    // Rendered only as the missing-component fallback placeholder; real
+    // instances are expanded before rendering (Viewport/export).
+    type: 'component',
+    label: 'Component',
+    category: 'Components',
+    tag: 'div',
+    description: 'A linked instance of a component definition.',
+    allowChildren: false,
+    properties: [],
+  },
 ];
