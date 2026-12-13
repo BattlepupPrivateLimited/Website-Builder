@@ -1,0 +1,29 @@
+name: Spec
+description: Propose or track a numbered specification
+title: "spec: "
+labels: ["type/spec", "status/needs-triage"]
+body:
+  - type: input
+    id: spec
+    attributes:
+      label: Spec file
+      description: Path under docs/specs/, e.g. docs/specs/SPEC-0002-project-io.md
+      placeholder: docs/specs/SPEC-0002-...
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What the spec covers and why now.
+    validations:
+      required: true
+  - type: textarea
+    id: questions
+    attributes:
+      label: Open questions
+      description: Decisions still needed before the spec is accepted.
+  - type: dropdown
+    id: status
+    attributes:
+      label: Lifecycle
+      options: [draft, accepted, implemented, superseded]
+      default: 0
