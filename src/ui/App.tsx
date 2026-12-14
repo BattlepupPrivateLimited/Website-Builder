@@ -970,13 +970,15 @@ export function App() {
 
   const arrangeNode = useCallback(
     (nodeId: string, command: ArrangeCommand) => {
+      const root = effectiveRootNow();
+      const parent = findParent(root, nodeId);
       editNode(
         nodeId,
-        (n) => applyArrange(n, command),
+        (n) => applyArrange(n, command, { parent, isRoot: nodeId === root.id }),
         `${nodeId}:arrange:${command}:${Date.now()}`,
       );
     },
-    [editNode],
+    [editNode, effectiveRootNow],
   );
 
   const openNodeContextMenu = useCallback(
@@ -1399,22 +1401,26 @@ export function App() {
         } as DOMRect;
       }
       const desired = (rect: DOMRect): { dx: number; dy: number } => {
-        switch (op) {
-          case 'align-left':
-            return { dx: (box.left - rect.left) / scale, dy: 0 };
-          case 'align-center':
-            return { dx: (box.left + (box.width ?? box.right - box.left) / 2 - (rect.left + rect.width / 2)) / scale, dy: 0 };
-          case 'align-right':
-            return { dx: (box.right - rect.right) / scale, dy: 0 };
-          case 'align-top':
-            return { dx: 0, dy: (box.top - rect.top) / scale };
-          case 'align-middle':
-            return { dx: 0, dy: (box.top + (box.height ?? box.bottom - box.top) / 2 - (rect.top + rect.height / 2)) / scale };
-          case 'align-bottom':
-            return { dx: 0, dy: (box.bottom - rect.bottom) / scale };
-          default:
-            return { dx: 0, dy: 0 };
-        }
+        if (!op.startsWith('align-')) return { dx: 0, dy: 0 };
+        const [vertical, horizontal] = op.slice('align-'.length).split('-') as [
+          'top' | 'middle' | 'bottom',
+          'left' | 'center' | 'right',
+        ];
+        const boxWidth = box.width ?? box.right - box.left;
+        const boxHeight = box.height ?? box.bottom - box.top;
+        const dx =
+          horizontal === 'left'
+            ? box.left - rect.left
+            : horizontal === 'right'
+              ? box.right - rect.right
+              : box.left + boxWidth / 2 - (rect.left + rect.width / 2);
+        const dy =
+          vertical === 'top'
+            ? box.top - rect.top
+            : vertical === 'bottom'
+              ? box.bottom - rect.bottom
+              : box.top + boxHeight / 2 - (rect.top + rect.height / 2);
+        return { dx: dx / scale, dy: dy / scale };
       };
       let nextRoot = root;
       const applyDelta = (id: string, dx: number, dy: number) => {

@@ -122,10 +122,21 @@ describe('Inspector M6 sections', () => {
   it('runs arrange commands from the inspector icon grid', () => {
     const onArrange = vi.fn();
     render(<Inspector {...baseProps} node={createNode('heading')} onArrange={onArrange} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Align left' }));
-    expect(onArrange).toHaveBeenCalledWith('align-left');
+    fireEvent.click(screen.getByRole('button', { name: 'Align top left' }));
+    expect(onArrange).toHaveBeenCalledWith('align-top-left');
     fireEvent.click(screen.getByRole('button', { name: 'Arrange as grid' }));
     expect(onArrange).toHaveBeenCalledWith('layout-grid');
+  });
+
+  it('runs position & order ops from the icon controls', () => {
+    const onAlign = vi.fn();
+    render(<Inspector {...baseProps} node={createNode('heading')} onAlign={onAlign} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Align top left' }));
+    expect(onAlign).toHaveBeenCalledWith('align-top-left');
+    fireEvent.click(screen.getByRole('button', { name: 'Distribute horizontally' }));
+    expect(onAlign).toHaveBeenCalledWith('distribute-h');
+    fireEvent.click(screen.getByRole('button', { name: 'Bring forward' }));
+    expect(onAlign).toHaveBeenCalledWith('bring-forward');
   });
 
   it('shows the grandfathered constraint warning', () => {

@@ -24,6 +24,7 @@ import {
 import { naturalDisplay } from '../render/site';
 import { pseudoStyleDeclarations, stateStyleDeclarations } from '../render/style';
 import { NodeView, type SelectModifiers } from './NodeView';
+import { resolveViewportStyles } from './viewport-units';
 import { resolveNodeDef } from '../core/registry';
 import type { DropZone } from '../core/document';
 
@@ -357,6 +358,8 @@ const BreakpointFrame = memo(function BreakpointFrame({
   );
 
   const frameHeight = Math.round(breakpoint.width / aspectRatio);
+  /** The frame stands in for the browser viewport when resolving vh/vw. */
+  const viewportSize = { width: breakpoint.width, height: frameHeight };
   const frameStyle = { width: breakpoint.width, height: frameHeight, ...tokenVars } as CSSProperties;
   const canvasRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<ResizeBox | null>(null);
@@ -380,14 +383,14 @@ const BreakpointFrame = memo(function BreakpointFrame({
       const def = resolveNodeDef(node.type);
       const selectorBase = `[data-node-id="${escapeSelectorValue(node.id)}"]`;
       for (const state of INTERACTIVE_STATES) {
-        const decls = stateStyleDeclarations(def, node, state);
+        const decls = resolveViewportStyles(stateStyleDeclarations(def, node, state), viewportSize);
         const body = renderDecls(decls);
         if (body) lines.push(`${selectorBase}:${state} { ${body} }`);
       }
       for (const child of node.children) {
         if (!isPseudoType(child.type)) continue;
         const props = effectivePropsById.get(child.id) ?? child.props;
-        const body = renderDecls(pseudoStyleDeclarations(child, props));
+        const body = renderDecls(resolveViewportStyles(pseudoStyleDeclarations(child, props), viewportSize));
         if (body) {
           lines.push(`${selectorBase}::${child.type === 'pseudo-before' ? 'before' : 'after'} { ${body} }`);
         }
@@ -396,7 +399,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
     };
     walk(expandedRoot);
     return lines.join('\n');
-  }, [expandedRoot, effectivePropsById]);
+  }, [expandedRoot, effectivePropsById, viewportSize.width, viewportSize.height]);
 
   // Locate the selected node's rendered element (expanded instances render
   // under reminted ids) and position handles in canvas content coordinates.
@@ -541,6 +544,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 selectedIds={selectedIds}
                 onSelect={onSelect}
                 effectivePropsById={effectivePropsById}
+                viewportSize={viewportSize}
                 resolveSelectId={resolveSelectId}
                 styleOverrides={styleOverrides}
                 assetUrlForPath={assetUrlForPath}

@@ -200,6 +200,9 @@ function buildStylesheet(project: ProjectFile, expanded: ExpandedPage[]): string
   // Generated node classes are more specific than this reset, so authored
   // margins/padding still win.
   blocks.push('*,\n*::before,\n*::after {\n  box-sizing: border-box;\n  margin: 0;\n  padding: 0;\n}');
+  // Give the Body root a definite containing block so its `min-height: 100%`
+  // fills the viewport (children can then expand into the leftover space).
+  blocks.push('html {\n  height: 100%;\n}');
   blocks.push('body {\n  margin: 0;\n}');
 
   const selectorFor = (page: ExpandedPage, key: string): string => {

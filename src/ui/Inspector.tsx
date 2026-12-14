@@ -19,8 +19,9 @@ import {
   type TokenGroup,
 } from '../core/types';
 import { InspectorField } from './InspectorField';
+import { AlignGrid } from './AlignGrid';
 import { ArrangeControls } from './ArrangeControls';
-import type { ArrangeCommand } from './arrange';
+import type { AlignCell, ArrangeCommand } from './arrange';
 
 interface InspectorPageOption {
   id: string;
@@ -36,12 +37,7 @@ interface InspectorNodeOption {
 
 type MoveOp = 'up' | 'down' | 'indent' | 'outdent';
 type AlignOp =
-  | 'align-left'
-  | 'align-center'
-  | 'align-right'
-  | 'align-top'
-  | 'align-middle'
-  | 'align-bottom'
+  | `align-${AlignCell}`
   | 'distribute-h'
   | 'distribute-v'
   | 'bring-forward'
@@ -460,6 +456,51 @@ export function Inspector({
         </InspectorGroup>
       )}
 
+      {onAlign && (
+        <InspectorGroup id="align-order" title="Position & order" ariaLabel="Align and order">
+          <AlignGrid onPick={(cell) => onAlign(`align-${cell}`)} />
+          <div className="node-move-actions">
+            <button
+              type="button"
+              className="arrange-button"
+              title="Distribute horizontally"
+              aria-label="Distribute horizontally"
+              onClick={() => onAlign('distribute-h')}
+            >
+              <span aria-hidden>↔</span>
+            </button>
+            <button
+              type="button"
+              className="arrange-button"
+              title="Distribute vertically"
+              aria-label="Distribute vertically"
+              onClick={() => onAlign('distribute-v')}
+            >
+              <span aria-hidden>↕</span>
+            </button>
+            <button
+              type="button"
+              className="arrange-button"
+              title="Bring forward (raise stack order)"
+              aria-label="Bring forward"
+              onClick={() => onAlign('bring-forward')}
+            >
+              <span aria-hidden>⤒</span>
+            </button>
+            <button
+              type="button"
+              className="arrange-button"
+              title="Send backward (lower stack order)"
+              aria-label="Send backward"
+              onClick={() => onAlign('send-backward')}
+            >
+              <span aria-hidden>⤓</span>
+            </button>
+          </div>
+          <p className="panel-hint">Applies to absolutely-positioned nodes in the selection.</p>
+        </InspectorGroup>
+      )}
+
       <div className="inspector-breakpoint-bar">
         <label className="inspector-scope-label" htmlFor="inspector-scope">
           Editing
@@ -555,24 +596,6 @@ export function Inspector({
           {groupProps.map(renderField)}
         </InspectorGroup>
       ))}
-
-      {onAlign && (
-        <InspectorGroup id="align-order" title="Position & order" ariaLabel="Align and order">
-          <div className="node-move-actions">
-            <button type="button" className="button ghost" onClick={() => onAlign('align-left')}>Snap left</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-center')}>Snap center</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-right')}>Snap right</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-top')}>Snap top</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-middle')}>Snap middle</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-bottom')}>Snap bottom</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('distribute-h')}>Distribute ↔</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('distribute-v')}>Distribute ↕</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('bring-forward')}>Bring forward</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('send-backward')}>Send backward</button>
-          </div>
-          <p className="panel-hint">Applies to absolutely-positioned nodes in the selection.</p>
-        </InspectorGroup>
-      )}
 
       {onTogglePseudo && !isPseudoType(node.type) && (
         <InspectorGroup id="pseudo-elements" title="Pseudo elements" ariaLabel="Pseudo elements">
