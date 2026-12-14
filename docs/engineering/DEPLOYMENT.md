@@ -65,6 +65,13 @@ no runtime caching is needed.
   active with scope `…/Website-Builder/`; with the network emulated offline, a reload
   renders the full editor (toolbar, panels, canvas) from the precache.
 - **Console**: no errors on load (in-app browser, preview build).
-- **Post-merge re-verification**: after the M5 PR merges, re-run the live checks above
-  against the new build (install button + update toast only exist live after deploy) —
-  tracked in ticket #30.
+- **Post-merge re-verification** (after #31 merged, deploy `367b664`): live Lighthouse
+  desktop — Performance/Accessibility/Best Practices/SEO all **100**; headless-Chrome CDP
+  against the live URL — service worker active at scope `/Website-Builder/`, **Install app**
+  button present (beforeinstallprompt fired), and an offline-emulated reload renders the
+  full editor from precache. Update-toast reload path is unit-tested (a fresh profile has
+  no waiting worker to show it live).
+- **Still pending (user action, #30)**: release-please workflow — repo admin must enable
+  "Allow GitHub Actions to create and approve pull requests" (Settings → Actions →
+  General → Workflow permissions: Read and write). Until then the Release workflow is red
+  on `main` pushes; deploys are unaffected.
