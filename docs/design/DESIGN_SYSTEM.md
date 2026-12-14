@@ -146,11 +146,22 @@ and non-active canvas frames rendered inert/out of the tab order.
   right (width), bottom (height) and corner (both) grips; drag previews live and
   commits one history entry on release. Pointer-only by design (aria-hidden, not
   focusable) — Width/Height inspector fields are the equivalent keyboard path.
-  Instances show grips only for exposed width/height.
+  Instances show grips only for exposed width/height. On a flex item the grip
+  along the parent's main axis edits the flex amount (`flex-basis`, with
+  `flex-shrink` pinned to 0 so the dragged size sticks) instead of
+  `width`/`height`, which flex layout would ignore; the cross axis keeps the
+  plain size property.
 - Component instances render expanded; clicking any part selects the instance
   (slot-supplied children remain selectable via hierarchy/inspector).
+- Selection outlines are overlay boxes stacked above canvas content, so
+  overlapping children or authored `z-index` can never hide them; resize
+  grips sit above the outlines.
 - Canvas drag with Alt/Ctrl/Meta held = visual move only (translate dx/dy,
   hierarchy untouched); plain drag = tree move. See USER_FLOWS §9.
+- Viewport units (`vh`/`vw`/`vmin`/`vmax` and the `d`/`s`/`l` variants)
+  preview against the breakpoint frame, not the editor window, so a Body with
+  `min-height: 100vh` matches the exported page. Export keeps the authored
+  units.
 
 ## M6 editor patterns (SPEC-0005)
 
@@ -223,16 +234,24 @@ and non-active canvas frames rendered inert/out of the tab order.
   clamped to a usable range. The hierarchy and Elements palette have filter
   searches on the left, and the inspector filters properties on the right.
 - **Arrange meta-operators**: an Arrange section at the top of the inspector
-  and a right-click menu on canvas elements share one icon grid: align item
-  (left/center/right/top/middle/bottom via auto margins), container
-  (justify/align center), expand (horizontal/vertical, maximize width/height)
-  and arrange as (flex row/column, grid, flow). Commands are ordinary prop
+  and a right-click menu on canvas elements share one icon grid: a 3×3 align
+  picker (all nine cells, auto margins on every side so cells never fight),
+  container (justify/align center), expand and arrange as (flex row/column,
+  grid, flow). Expand is context-aware: it grows along the parent's flex main
+  axis (`flex-grow`), stretches on the cross axis (`align-self`/`justify-self`
+  for grid) and fills the viewport from the Body root (`min-height: 100vh`);
+  maximize sets an explicit 100% width/height. Commands are ordinary prop
   edits, so they stay undoable and breakpoint-aware.
+- **Position & order** sits directly under Arrange and mirrors its icon
+  language: the same 3×3 picker snaps absolutely-positioned nodes (anchored or
+  `position: absolute`) against the parent frame, with icon buttons for
+  distribute and z-order. Every icon button has a hover tooltip and an
+  `aria-label`.
 - **Icon controls**: reset buttons use ↺ and the toolbar dirty state uses a
   filled dot (✓ when saved); both keep screen-reader text/`aria-label`.
 - **Right panel order**: node editing comes first — node header with
-  name/move/visibility/delete, Arrange, breakpoint scope, property search,
-  properties, pseudo elements, interactions, then Position & order. Page and
+  name/move/visibility/delete, Arrange and Position & order, breakpoint scope,
+  property search, properties, pseudo elements, interactions. Page and
   project metadata moved out to a settings dialog opened from the toolbar
   (and after New); they are no longer an always-visible section.
 - **Body root**: the page root is labelled Body. Export renders it as the real

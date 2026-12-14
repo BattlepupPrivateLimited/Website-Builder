@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { ComponentDef } from '../core/types';
 import type { PresetKind } from '../elements/presets';
 import { ElementPalette } from './ElementPalette';
@@ -17,10 +18,22 @@ interface HierarchyMenusProps {
   onManageComponents: () => void;
 }
 
+type MenuKind = 'add' | 'more';
+
+interface Anchor {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 /**
  * Header menus for the hierarchy: + inserts elements/presets/components, the
  * kebab holds tree-wide and component actions. Components come straight from
  * the live project list, so newly created ones are indexed immediately.
+ *
+ * The menus render in a portal anchored to their button (fixed positioning),
+ * so the left panel's scroll container can never clip them.
  */
 export function HierarchyMenus({
   components,
@@ -35,22 +48,50 @@ export function HierarchyMenus({
   onCreateBlankComponent,
   onManageComponents,
 }: HierarchyMenusProps) {
-  const [open, setOpen] = useState<'add' | 'more' | null>(null);
+  const [open, setOpen] = useState<MenuKind | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+
+  const measure = (kind: MenuKind): Anchor | null => {
+    const element = kind === 'add' ? addButtonRef.current : moreButtonRef.current;
+    if (!element) return null;
+    const rect = element.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  };
+
+  const toggle = (kind: MenuKind) => {
+    if (open === kind) {
+      setOpen(null);
+      return;
+    }
+    setAnchor(measure(kind));
+    setOpen(kind);
+  };
 
   useEffect(() => {
     if (!open) return;
+    const reposition = () => setAnchor(measure(open));
     const onPointer = (event: PointerEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(null);
+      const target = event.target as Node;
+      if (wrapRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setOpen(null);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(null);
     };
     window.addEventListener('pointerdown', onPointer, true);
     window.addEventListener('keydown', onKey);
+    // Capture phase catches the left panel's own scroll, not just the window's.
+    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('resize', reposition);
     return () => {
       window.removeEventListener('pointerdown', onPointer, true);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('resize', reposition);
     };
   }, [open]);
 
@@ -59,99 +100,119 @@ export function HierarchyMenus({
     setOpen(null);
   };
 
+  const popover =
+    open !== null && anchor
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            className={`hierarchy-popover ${open === 'add' ? 'add-popover' : 'more-popover'}`}
+            role="menu"
+            aria-label={open === 'add' ? 'Add to hierarchy' : 'Hierarchy options'}
+            style={
+              open === 'add'
+                ? {
+                    left: anchor.left,
+                    top: anchor.bottom + 6,
+                    maxHeight: `calc(100vh - ${Math.round(anchor.bottom) + 14}px)`,
+                  }
+                : { left: Math.max(8, anchor.right - 220), top: anchor.bottom + 6 }
+            }
+          >
+            {open === 'add' ? (
+              <>
+                <ElementPalette
+                  onAdd={(type) => run(() => onAddElement(type))}
+                  onAddPreset={(kind) => run(() => onAddPreset(kind))}
+                  onDragStart={onDragStartElement}
+                />
+                <div className="hierarchy-popover-section">
+                  <h3 className="palette-category">Components</h3>
+                  {components.length === 0 ? (
+                    <p className="panel-hint">No components yet. Create one from the ⋯ menu.</p>
+                  ) : (
+                    <ul className="hierarchy-component-list">
+                      {components.map((def) => (
+                        <li key={def.id}>
+                          <button
+                            type="button"
+                            className="hierarchy-component-row"
+                            title={`Insert an instance of ${def.name}`}
+                            onClick={() => run(() => onInsertComponent(def.id))}
+                          >
+                            <span className="hierarchy-component-name">{def.name}</span>
+                            <span className="hierarchy-component-count">
+                              {instanceCounts.get(def.id) ?? 0}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button type="button" className="button ghost" onClick={() => run(onManageComponents)}>
+                    Manage components…
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <button type="button" role="menuitem" onClick={() => run(() => onExpandAll(false))}>
+                  Expand all
+                </button>
+                <button type="button" role="menuitem" onClick={() => run(() => onExpandAll(true))}>
+                  Collapse all
+                </button>
+                <div className="hierarchy-menu-separator" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!canCreateFromSelection}
+                  title={
+                    canCreateFromSelection
+                      ? 'Turn the selected node into a reusable component'
+                      : 'Select a single plain node first'
+                  }
+                  onClick={() => run(onCreateFromSelection)}
+                >
+                  Create component from selection
+                </button>
+                <button type="button" role="menuitem" onClick={() => run(onCreateBlankComponent)}>
+                  New blank component
+                </button>
+                <button type="button" role="menuitem" onClick={() => run(onManageComponents)}>
+                  Manage components…
+                </button>
+              </>
+            )}
+          </div>,
+          document.body,
+        )
+      : null;
+
   return (
     <div className="hierarchy-menus" ref={wrapRef}>
       <button
+        ref={addButtonRef}
         type="button"
         className="hierarchy-menu-button"
         aria-label="Add element or component"
+        title="Add element or component"
         aria-expanded={open === 'add'}
-        onClick={() => setOpen((current) => (current === 'add' ? null : 'add'))}
+        onClick={() => toggle('add')}
       >
         <span aria-hidden>+</span>
       </button>
       <button
+        ref={moreButtonRef}
         type="button"
         className="hierarchy-menu-button"
         aria-label="Hierarchy options"
+        title="Hierarchy options"
         aria-expanded={open === 'more'}
-        onClick={() => setOpen((current) => (current === 'more' ? null : 'more'))}
+        onClick={() => toggle('more')}
       >
         <span aria-hidden>⋯</span>
       </button>
-
-      {open === 'add' && (
-        <div className="hierarchy-popover add-popover" role="menu" aria-label="Add to hierarchy">
-          <ElementPalette
-            onAdd={(type) => run(() => onAddElement(type))}
-            onAddPreset={(kind) => run(() => onAddPreset(kind))}
-            onDragStart={onDragStartElement}
-          />
-          <div className="hierarchy-popover-section">
-            <h3 className="palette-category">Components</h3>
-            {components.length === 0 ? (
-              <p className="panel-hint">
-                No components yet. Create one from the ⋯ menu.
-              </p>
-            ) : (
-              <ul className="hierarchy-component-list">
-                {components.map((def) => (
-                  <li key={def.id}>
-                    <button
-                      type="button"
-                      className="hierarchy-component-row"
-                      onClick={() => run(() => onInsertComponent(def.id))}
-                    >
-                      <span className="hierarchy-component-name">{def.name}</span>
-                      <span className="hierarchy-component-count">
-                        {instanceCounts.get(def.id) ?? 0}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button
-              type="button"
-              className="button ghost"
-              onClick={() => run(onManageComponents)}
-            >
-              Manage components…
-            </button>
-          </div>
-        </div>
-      )}
-
-      {open === 'more' && (
-        <div className="hierarchy-popover more-popover" role="menu" aria-label="Hierarchy options">
-          <button type="button" role="menuitem" onClick={() => run(() => onExpandAll(false))}>
-            Expand all
-          </button>
-          <button type="button" role="menuitem" onClick={() => run(() => onExpandAll(true))}>
-            Collapse all
-          </button>
-          <div className="hierarchy-menu-separator" role="separator" />
-          <button
-            type="button"
-            role="menuitem"
-            disabled={!canCreateFromSelection}
-            title={
-              canCreateFromSelection
-                ? 'Turn the selected node into a reusable component'
-                : 'Select a single plain node first'
-            }
-            onClick={() => run(onCreateFromSelection)}
-          >
-            Create component from selection
-          </button>
-          <button type="button" role="menuitem" onClick={() => run(onCreateBlankComponent)}>
-            New blank component
-          </button>
-          <button type="button" role="menuitem" onClick={() => run(onManageComponents)}>
-            Manage components…
-          </button>
-        </div>
-      )}
+      {popover}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { resolveNodeDef } from '../core/registry';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
 import type { PropertyValue, SceneNode } from '../core/types';
 import { booleanAttributeNames, resolveAttributes, resolveContent, resolveStyle } from '../render/style';
+import { resolveViewportStyles, type ViewportSize } from './viewport-units';
 
 export interface SelectModifiers {
   toggle: boolean;
@@ -28,6 +29,8 @@ interface NodeViewProps {
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   /** Breakpoint-effective props per node id; nodes absent from the map use base props. */
   effectivePropsById?: Map<string, Record<string, PropertyValue>>;
+  /** Size of the simulated viewport (breakpoint frame) for vh/vw resolution. */
+  viewportSize?: ViewportSize;
   /**
    * Map a rendered (possibly expanded-instance) node id to the real node id
    * selection should target (SPEC-0002 Q10: expanded content selects its
@@ -72,7 +75,7 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
   const [editingContent, setEditingContent] = useState(false);
   const contentEditRef = useRef<HTMLElement | null>(null);
   const cancelContentEditRef = useRef(false);
@@ -99,7 +102,12 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   const def = resolveNodeDef(node.type);
   const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
   const selectId = resolveSelectId ? resolveSelectId(node.id) : node.id;
-  const resolvedStyle = resolveStyle(def, node, effectiveProps);
+  // The canvas frame stands in for the browser viewport, so vh/vw resolve
+  // against the frame instead of the editor window (export keeps real units).
+  const resolvedStyle = resolveViewportStyles(
+    resolveStyle(def, node, effectiveProps),
+    viewportSize,
+  );
   // In the editor, scroll/clip containers stay open so their content can be
   // selected and designed downwards. Preview keeps the authored overflow.
   const authoredOverflow = ['overflow', 'overflow-x', 'overflow-y'].some(
@@ -313,6 +321,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
         selectedIds={selectedIds}
         onSelect={onSelect}
         effectivePropsById={effectivePropsById}
+        viewportSize={viewportSize}
         resolveSelectId={resolveSelectId}
         styleOverrides={styleOverrides}
         assetUrlForPath={assetUrlForPath}

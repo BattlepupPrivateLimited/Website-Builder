@@ -6,28 +6,70 @@ import { applyArrange, ARRANGE_ACTIONS } from './arrange';
 registerBuiltinNodes();
 
 describe('arrange commands', () => {
-  it('aligns via auto margins', () => {
+  it('aligns to any 3×3 cell with a full set of auto margins', () => {
     const node = createNode('heading');
-    expect(applyArrange(node, 'align-left').props).toMatchObject({
+    expect(applyArrange(node, 'align-top-left').props).toMatchObject({
+      'margin-top': '0px',
+      'margin-bottom': 'auto',
       'margin-left': '0px',
       'margin-right': 'auto',
     });
-    expect(applyArrange(node, 'align-center-h').props).toMatchObject({
+    expect(applyArrange(node, 'align-middle-center').props).toMatchObject({
+      'margin-top': 'auto',
+      'margin-bottom': 'auto',
       'margin-left': 'auto',
       'margin-right': 'auto',
     });
-    expect(applyArrange(node, 'align-bottom').props).toMatchObject({
+    expect(applyArrange(node, 'align-bottom-right').props).toMatchObject({
       'margin-top': 'auto',
       'margin-bottom': '0px',
+      'margin-left': 'auto',
+      'margin-right': '0px',
     });
   });
 
-  it('expands, maximizes and arranges layouts', () => {
+  it('clears flex-grow so alignment is visible along a flex main axis', () => {
+    const column = createNode('stack'); // flex column
+    const node = { ...createNode('heading'), props: { 'flex-grow': 1 } };
+    expect(applyArrange(node, 'align-bottom-center', { parent: column }).props['flex-grow']).toBe(0);
+  });
+
+  it('expands along the parent main axis and stretches on the cross axis', () => {
     const node = createNode('heading');
-    expect(applyArrange(node, 'expand-horizontal').props).toMatchObject({
-      'flex-grow': 1,
-      width: '100%',
-    });
+    const column = createNode('stack'); // flex column
+    expect(applyArrange(node, 'expand-vertical', { parent: column }).props['flex-grow']).toBe(1);
+    expect(applyArrange(node, 'expand-horizontal', { parent: column }).props['align-self']).toBe(
+      'stretch',
+    );
+
+    const row = { ...createNode('stack'), props: { direction: 'row' } };
+    expect(applyArrange(node, 'expand-horizontal', { parent: row }).props['flex-grow']).toBe(1);
+    expect(applyArrange(node, 'expand-vertical', { parent: row }).props['align-self']).toBe(
+      'stretch',
+    );
+
+    const grid = { ...createNode('stack'), props: { display: 'grid' } };
+    expect(applyArrange(node, 'expand-vertical', { parent: grid }).props['align-self']).toBe(
+      'stretch',
+    );
+    expect(applyArrange(node, 'expand-horizontal', { parent: grid }).props['justify-self']).toBe(
+      'stretch',
+    );
+  });
+
+  it('fills the viewport when expanding the root', () => {
+    const body = createNode('page');
+    expect(applyArrange(body, 'expand-vertical', { isRoot: true }).props['min-height']).toBe(
+      '100vh',
+    );
+    expect(applyArrange(body, 'maximize-vertical', { isRoot: true }).props['min-height']).toBe(
+      '100vh',
+    );
+  });
+
+  it('maximizes and arranges layouts', () => {
+    const node = createNode('heading');
+    expect(applyArrange(node, 'maximize-horizontal').props.width).toBe('100%');
     expect(applyArrange(node, 'maximize-vertical').props.height).toBe('100%');
     expect(applyArrange(node, 'layout-flex-row').props).toMatchObject({
       display: 'flex',
@@ -46,12 +88,13 @@ describe('arrange commands', () => {
     expect(applyArrange(once, 'layout-flex-row')).toBe(once);
   });
 
-  it('covers every command with a labelled icon action', () => {
+  it('covers every command with a labelled action', () => {
     const commands = new Set(ARRANGE_ACTIONS.map((action) => action.command));
     expect(commands.size).toBe(ARRANGE_ACTIONS.length);
     for (const action of ARRANGE_ACTIONS) {
       expect(action.label).not.toBe('');
-      expect(action.icon).not.toBe('');
+      if (action.group === 'align') expect(action.cell).toBeTruthy();
+      else expect(action.icon).toBeTruthy();
     }
   });
 });

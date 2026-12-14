@@ -632,12 +632,12 @@ a:focus-visible,
   color: var(--text);
 }
 
+/* Portaled to <body> and anchored to its button, so panel overflow never
+   clips the menu. Left/top come from the measured button rect. */
 .hierarchy-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 40;
-  width: min(300px, 78vw);
+  position: fixed;
+  z-index: 80;
+  width: min(300px, calc(100vw - 16px));
   max-height: min(70vh, 560px);
   overflow: auto;
   padding: 10px;
@@ -648,8 +648,6 @@ a:focus-visible,
 }
 
 .more-popover {
-  left: auto;
-  right: 0;
   width: 220px;
 }
 
@@ -904,9 +902,14 @@ a:focus-visible,
   padding: 0;
 }
 
-.scene-node.is-selected {
+/* Selection is painted as an overlay (see .selection-outline) so authored
+   content can never cover it; is-selected stays as a state hook. */
+.selection-outline {
+  position: absolute;
+  z-index: 1000;
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+  pointer-events: none;
 }
 
 /* Authored scroll/clip container shown open while editing: the dashed edge
@@ -1296,7 +1299,7 @@ a:focus-visible,
 
 .resize-handles {
   position: absolute;
-  z-index: 5;
+  z-index: 1001;
   pointer-events: none;
 }
 
@@ -1855,6 +1858,57 @@ a:focus-visible,
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* 3×3 alignment picker: the mark shows the item's spot inside its parent. */
+.arrange-align-grid {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 4px;
+  width: max-content;
+}
+
+.arrange-align-mark {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+}
+
+.arrange-align-mark::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: currentColor;
+  place-self: center;
+}
+
+.arrange-align-mark[data-v='top']::after {
+  grid-row: 1;
+}
+
+.arrange-align-mark[data-v='middle']::after {
+  grid-row: 2;
+}
+
+.arrange-align-mark[data-v='bottom']::after {
+  grid-row: 3;
+}
+
+.arrange-align-mark[data-h='left']::after {
+  grid-column: 1;
+}
+
+.arrange-align-mark[data-h='center']::after {
+  grid-column: 2;
+}
+
+.arrange-align-mark[data-h='right']::after {
+  grid-column: 3;
 }
 
 .arrange-button {

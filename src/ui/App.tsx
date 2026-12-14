@@ -112,7 +112,7 @@ import { clampPanelWidth } from './panel-resize';
 import { UpdateToast } from './PwaControls';
 import { TokenPanel } from './TokenPanel';
 import { Toolbar } from './Toolbar';
-import { Viewport } from './Viewport';
+import { Viewport, type ResizeCommit } from './Viewport';
 
 /** One draft store for the app lifetime (IndexedDB, memory fallback). */
 const draftStore = createDefaultDraftStore();
@@ -970,13 +970,15 @@ export function App() {
 
   const arrangeNode = useCallback(
     (nodeId: string, command: ArrangeCommand) => {
+      const root = effectiveRootNow();
+      const parent = findParent(root, nodeId);
       editNode(
         nodeId,
-        (n) => applyArrange(n, command),
+        (n) => applyArrange(n, command, { parent, isRoot: nodeId === root.id }),
         `${nodeId}:arrange:${command}:${Date.now()}`,
       );
     },
-    [editNode],
+    [editNode, effectiveRootNow],
   );
 
   const openNodeContextMenu = useCallback(
@@ -1399,22 +1401,26 @@ export function App() {
         } as DOMRect;
       }
       const desired = (rect: DOMRect): { dx: number; dy: number } => {
-        switch (op) {
-          case 'align-left':
-            return { dx: (box.left - rect.left) / scale, dy: 0 };
-          case 'align-center':
-            return { dx: (box.left + (box.width ?? box.right - box.left) / 2 - (rect.left + rect.width / 2)) / scale, dy: 0 };
-          case 'align-right':
-            return { dx: (box.right - rect.right) / scale, dy: 0 };
-          case 'align-top':
-            return { dx: 0, dy: (box.top - rect.top) / scale };
-          case 'align-middle':
-            return { dx: 0, dy: (box.top + (box.height ?? box.bottom - box.top) / 2 - (rect.top + rect.height / 2)) / scale };
-          case 'align-bottom':
-            return { dx: 0, dy: (box.bottom - rect.bottom) / scale };
-          default:
-            return { dx: 0, dy: 0 };
-        }
+        if (!op.startsWith('align-')) return { dx: 0, dy: 0 };
+        const [vertical, horizontal] = op.slice('align-'.length).split('-') as [
+          'top' | 'middle' | 'bottom',
+          'left' | 'center' | 'right',
+        ];
+        const boxWidth = box.width ?? box.right - box.left;
+        const boxHeight = box.height ?? box.bottom - box.top;
+        const dx =
+          horizontal === 'left'
+            ? box.left - rect.left
+            : horizontal === 'right'
+              ? box.right - rect.right
+              : box.left + boxWidth / 2 - (rect.left + rect.width / 2);
+        const dy =
+          vertical === 'top'
+            ? box.top - rect.top
+            : vertical === 'bottom'
+              ? box.bottom - rect.bottom
+              : box.top + boxHeight / 2 - (rect.top + rect.height / 2);
+        return { dx: dx / scale, dy: dy / scale };
       };
       let nextRoot = root;
       const applyDelta = (id: string, dx: number, dy: number) => {
@@ -1750,7 +1756,7 @@ export function App() {
   }, [selectedNode, effectiveSelection.length, project]);
 
   const handleResizeCommit = useCallback(
-    (nodeId: string, size: { width?: string; height?: string }) => {
+    (nodeId: string, size: ResizeCommit) => {
       editNode(
         nodeId,
         (node) => {
@@ -1758,11 +1764,20 @@ export function App() {
             let next = node;
             if (size.width !== undefined) next = setInstanceOverride(next, 'width', size.width);
             if (size.height !== undefined) next = setInstanceOverride(next, 'height', size.height);
+            // Instances expose width/height, not flex-basis: map the flex
+            // amount back onto the axis the handle was dragged along.
+            if (size.basis) next = setInstanceOverride(next, size.basis.axis, size.basis.value);
             return next;
           }
           const props = { ...node.props };
           if (size.width !== undefined) props.width = size.width;
           if (size.height !== undefined) props.height = size.height;
+          if (size.basis) {
+            props['flex-basis'] = size.basis.value;
+            // A dragged flex size is explicit: stop shrink from squeezing it
+            // back below the handle the user just placed.
+            props['flex-shrink'] = 0;
+          }
           return { ...node, props };
         },
         `${nodeId}:resize:${Date.now()}`,
