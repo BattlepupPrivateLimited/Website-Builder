@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createNode } from '../core/document';
 import { registerBuiltinNodes } from '../elements';
-import { applyArrange, ARRANGE_ACTIONS } from './arrange';
+import {
+  applyArrange,
+  ARRANGE_ACTIONS,
+  isPositionedNode,
+  stackOrderSwap,
+} from './arrange';
 
 registerBuiltinNodes();
 
@@ -96,5 +101,21 @@ describe('arrange commands', () => {
       if (action.group === 'align') expect(action.cell).toBeTruthy();
       else expect(action.icon).toBeTruthy();
     }
+  });
+
+  it('treats anchored or absolute nodes as positioned, including overrides', () => {
+    const node = createNode('heading');
+    expect(isPositionedNode(node)).toBe(false);
+    expect(isPositionedNode(node, { anchor: 'center' })).toBe(true);
+    expect(isPositionedNode(node, { position: 'absolute' })).toBe(true);
+    expect(isPositionedNode(node, { position: 'relative' })).toBe(false);
+  });
+
+  it('swaps stack order and breaks ties so the change is never a no-op', () => {
+    expect(stackOrderSwap(1, 4, 'forward')).toEqual([4, 1]);
+    expect(stackOrderSwap(4, 1, 'backward')).toEqual([1, 4]);
+    // Equal z-index: forward must land above the neighbour, backward below.
+    expect(stackOrderSwap(0, 0, 'forward')).toEqual([1, 0]);
+    expect(stackOrderSwap(0, 0, 'backward')).toEqual([-1, 0]);
   });
 });

@@ -245,8 +245,13 @@ and non-active canvas frames rendered inert/out of the tab order.
 - **Position & order** sits directly under Arrange and mirrors its icon
   language: the same 3×3 picker snaps absolutely-positioned nodes (anchored or
   `position: absolute`) against the parent frame, with icon buttons for
-  distribute and z-order. Every icon button has a hover tooltip and an
-  `aria-label`.
+  distribute and z-order. The align/distribute controls only appear when the
+  selected node is actually placed (anchor set or absolute, checked against
+  effective props so a breakpoint override counts); the bring-forward /
+  send-backward order buttons are always present. Stack-order swaps always
+  write a real z-index change (ties get distinct neighbours), so the result
+  marks the project dirty and is a meaningful undo step. Every icon button has
+  a hover tooltip and an `aria-label`.
 - **Icon controls**: reset buttons use ↺ and the toolbar dirty state uses a
   filled dot (✓ when saved); both keep screen-reader text/`aria-label`.
 - **Right panel order**: node editing comes first — node header with

@@ -21,7 +21,7 @@ import {
 import { InspectorField } from './InspectorField';
 import { AlignGrid } from './AlignGrid';
 import { ArrangeControls } from './ArrangeControls';
-import type { AlignCell, ArrangeCommand } from './arrange';
+import { isPositionedNode, type AlignCell, type ArrangeCommand } from './arrange';
 
 interface InspectorPageOption {
   id: string;
@@ -313,6 +313,9 @@ export function Inspector({
     resolveProperty(node, breakpoints, active.id, property).source === active.id;
 
   const ownDisplay = String(effectiveProps.display ?? def.baseStyle?.display ?? '');
+  // Positioning controls only make sense for a placed node; stack order is
+  // always available (z-index also applies to flex/grid items).
+  const positioned = isPositionedNode(node, effectiveProps);
 
   // Overrides-only = overridden at the active breakpoint; disabled at Base.
   const needle = propertyQuery.trim().toLowerCase();
@@ -458,26 +461,32 @@ export function Inspector({
 
       {onAlign && (
         <InspectorGroup id="align-order" title="Position & order" ariaLabel="Align and order">
-          <AlignGrid onPick={(cell) => onAlign(`align-${cell}`)} />
-          <div className="node-move-actions">
-            <button
-              type="button"
-              className="arrange-button"
-              title="Distribute horizontally"
-              aria-label="Distribute horizontally"
-              onClick={() => onAlign('distribute-h')}
-            >
-              <span aria-hidden>↔</span>
-            </button>
-            <button
-              type="button"
-              className="arrange-button"
-              title="Distribute vertically"
-              aria-label="Distribute vertically"
-              onClick={() => onAlign('distribute-v')}
-            >
-              <span aria-hidden>↕</span>
-            </button>
+          {positioned && (
+            <>
+              <AlignGrid onPick={(cell) => onAlign(`align-${cell}`)} />
+              <div className="node-move-actions" role="group" aria-label="Distribute">
+                <button
+                  type="button"
+                  className="arrange-button"
+                  title="Distribute horizontally"
+                  aria-label="Distribute horizontally"
+                  onClick={() => onAlign('distribute-h')}
+                >
+                  <span aria-hidden>↔</span>
+                </button>
+                <button
+                  type="button"
+                  className="arrange-button"
+                  title="Distribute vertically"
+                  aria-label="Distribute vertically"
+                  onClick={() => onAlign('distribute-v')}
+                >
+                  <span aria-hidden>↕</span>
+                </button>
+              </div>
+            </>
+          )}
+          <div className="node-move-actions" role="group" aria-label="Stack order">
             <button
               type="button"
               className="arrange-button"
@@ -497,7 +506,11 @@ export function Inspector({
               <span aria-hidden>⤓</span>
             </button>
           </div>
-          <p className="panel-hint">Applies to absolutely-positioned nodes in the selection.</p>
+          <p className="panel-hint">
+            {positioned
+              ? 'Align snaps this node to its parent frame; the arrows reorder the stack.'
+              : 'Anchor or absolutely position this element to unlock align. The arrows reorder the stack.'}
+          </p>
         </InspectorGroup>
       )}
 
