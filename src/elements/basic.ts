@@ -58,7 +58,7 @@ export const basicNodeDefs: NodeDef[] = [
         name: 'padding',
         label: 'Padding',
         type: 'string',
-        default: '48px',
+        default: '0px',
         hint: PropertyHint.CssLength,
         group: 'Spacing',
         css: 'padding',
@@ -90,7 +90,7 @@ export const basicNodeDefs: NodeDef[] = [
     ],
     defaults: {
       name: 'Section',
-      props: { padding: '32px', gap: '16px', 'background-color': '#f5f6fb' },
+      props: { padding: '0px', gap: '16px', 'background-color': '#f5f6fb' },
     },
   },
   {
@@ -107,7 +107,7 @@ export const basicNodeDefs: NodeDef[] = [
       ...sizeProps,
       ...appearanceProps,
     ],
-    defaults: { props: { gap: '12px', padding: '16px' } },
+    defaults: { props: { gap: '12px', padding: '0px' } },
   },
   {
     type: 'grid',
@@ -290,7 +290,7 @@ export const basicNodeDefs: NodeDef[] = [
     description: 'Introductory band, typically holding the site title and navigation.',
     allowChildren: true,
     properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
-    defaults: { props: { padding: '16px 24px' } },
+    defaults: { props: { padding: '0px' } },
   },
   {
     type: 'nav',
@@ -310,7 +310,7 @@ export const basicNodeDefs: NodeDef[] = [
     description: 'The dominant content of the page. Use once per page.',
     allowChildren: true,
     properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
-    defaults: { props: { padding: '24px', gap: '16px' } },
+    defaults: { props: { padding: '0px', gap: '16px' } },
   },
   {
     type: 'footer',
@@ -320,7 +320,7 @@ export const basicNodeDefs: NodeDef[] = [
     description: 'Closing band with credits, links or contact details.',
     allowChildren: true,
     properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
-    defaults: { props: { padding: '16px 24px' } },
+    defaults: { props: { padding: '0px' } },
   },
   {
     type: 'aside',
@@ -383,7 +383,7 @@ export const basicNodeDefs: NodeDef[] = [
     description: 'A horizontal rule separating sections.',
     allowChildren: false,
     properties: [...sizeProps, ...spacingProps, ...appearanceProps],
-    defaults: { props: { width: '100%', height: '1px', margin: '16px 0px', 'background-color': '#d8dce8' } },
+    defaults: { props: { width: '100%', height: '1px', margin: '0px', 'background-color': '#d8dce8' } },
   },
   {
     type: 'unordered-list',
@@ -554,7 +554,7 @@ export const basicNodeDefs: NodeDef[] = [
       ...sizeProps,
       ...appearanceProps,
     ],
-    defaults: { props: { gap: '12px', padding: '16px' } },
+    defaults: { props: { gap: '12px', padding: '0px' } },
   },
   {
     type: 'label',

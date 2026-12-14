@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createNode } from '../core/document';
 import { CUSTOM_CSS_PROPERTY } from '../core/properties';
-import { allNodeDefs, getNodeDef } from '../core/registry';
+import { allNodeDefs, getNodeDef, resolveNodeDef } from '../core/registry';
 import { PropertyUsage } from '../core/types';
+import { resolveStyle } from '../render/style';
 import { registerBuiltinNodes } from './index';
 
 registerBuiltinNodes();
@@ -48,6 +49,24 @@ describe('built-in element library', () => {
         expect(names, `${def.type} default "${key}" is not a declared property`).toContain(key);
       }
     }
+  });
+
+  it('gives every node an Expand (flex-grow) control and zero default spacing', () => {
+    for (const def of allNodeDefs()) {
+      expect(
+        def.properties.some((property) => property.name === 'flex-grow'),
+        `${def.type} is missing the universal Expand property`,
+      ).toBe(true);
+    }
+    const heading = createNode('heading');
+    const expandStyle = resolveStyle(resolveNodeDef('heading'), heading, {
+      ...heading.props,
+      'flex-grow': 1,
+    });
+    expect(expandStyle['flex-grow']).toBe('1');
+    expect(createNode('stack').props.padding).toBe('0px');
+    expect(createNode('section').props.padding).toBe('0px');
+    expect(createNode('page').props.padding).toBe('0px');
   });
 
   it('covers landmarks, lists, media, forms and tables via the PropertyDef contract', () => {
