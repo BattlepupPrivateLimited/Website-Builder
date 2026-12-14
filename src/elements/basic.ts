@@ -1088,6 +1088,18 @@ function simpleVoidDef(type: string, label: string, tag: string, description: st
 }
 
 const extendedNodeDefs: NodeDef[] = [
+  containerDef('box', 'Box', 'div', 'A plain block container with no layout assumptions.'),
+  ...[1, 3, 4, 5, 6].map(
+    (level): NodeDef => ({
+      type: `heading-${level}`,
+      label: `Heading ${level}`,
+      category: 'Text',
+      tag: `h${level}`,
+      description: `A level-${level} document heading.`,
+      allowChildren: true,
+      properties: [textContentProp('Text', `Heading ${level}`), ...textProps],
+    }),
+  ),
   ...INLINE_TEXT_ELEMENTS.map(([type, label, tag, description]) =>
     inlineTextDef(type, label, tag, description),
   ),
