@@ -116,8 +116,7 @@ describe('Inspector M6 sections', () => {
 });
 
 describe('HierarchyPanel M6 affordances', () => {
-  it('renders constraint badges, expand/collapse-all, and row actions call back', () => {
-    const onMoveOp = vi.fn();
+  it('renders constraint badges, expand/collapse-all, drag handles, and no row buttons', () => {
     const onExpandAll = vi.fn();
     const root: SceneNode = {
       ...createNode('page'),
@@ -130,7 +129,7 @@ describe('HierarchyPanel M6 affordances', () => {
         selectedIds={[item.id]}
         onSelect={vi.fn()}
         onToggleCollapsed={vi.fn()}
-        onMoveOp={onMoveOp}
+        onMoveNodes={vi.fn()}
         onExpandAll={onExpandAll}
         violations={new Map([[item.id, 'List Item must be placed inside a list']])}
       />,
@@ -138,8 +137,10 @@ describe('HierarchyPanel M6 affordances', () => {
     expect(screen.getByLabelText(/Nesting warning/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(onExpandAll).toHaveBeenCalledWith(false);
-    fireEvent.click(screen.getByRole('button', { name: `Move ${item.name} down` }));
-    expect(onMoveOp).toHaveBeenCalledWith(item.id, 'down');
+    // Drag-only row management (owner, post-M6): grip handle, no button cluster.
+    expect(document.querySelectorAll('.tree-drag-handle').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.tree-row-action').length).toBe(0);
+    expect(screen.queryByRole('button', { name: `Move ${item.name} down` })).toBeNull();
   });
 
   it('Alt+Arrow keys move the row', () => {

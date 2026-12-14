@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { canBeChildOf } from '../core/constraints';
 import type { DropZone } from '../core/document';
-import { allNodeDefs, resolveNodeDef } from '../core/registry';
-import { isPseudoType, type SceneNode } from '../core/types';
+import { resolveNodeDef } from '../core/registry';
+import type { SceneNode } from '../core/types';
 import { categoryGlyph } from './ElementPalette';
 import type { SelectModifiers } from './NodeView';
 
@@ -21,12 +20,8 @@ interface HierarchyPanelProps {
   onQueryChange?: (query: string) => void;
   /** Drag rows to reorder/reparent the selection set (M6 #39). */
   onMoveNodes?: (ids: string[], targetId: string, zone: DropZone) => void;
-  /** ↑/↓/indent/outdent buttons + Alt+Arrow (M6 #39). */
+  /** Alt+Arrow keyboard moves (M6 #39); pointer moves are drag-only (owner, post-M6). */
   onMoveOp?: (id: string, op: MoveOp) => void;
-  /** Row "+": add a child via constraints-filtered picker (M6 #39). */
-  onAddChild?: (parentId: string, type: string) => void;
-  onDuplicate?: (id: string) => void;
-  onDeleteNode?: (id: string) => void;
   /** Expand/collapse all (M6 #39). */
   onExpandAll?: (collapsed: boolean) => void;
   /** Grandfathered constraint warnings by node id (M6 #38). */
@@ -109,14 +104,9 @@ interface TreeRowProps {
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onToggleCollapsed: (id: string) => void;
   onMoveOp?: HierarchyPanelProps['onMoveOp'];
-  onAddChild?: HierarchyPanelProps['onAddChild'];
-  onDuplicate?: HierarchyPanelProps['onDuplicate'];
-  onDeleteNode?: HierarchyPanelProps['onDeleteNode'];
   violations?: ReadonlyMap<string, string>;
   dropTarget?: { id: string; zone: DropZone } | null;
   onRowPointerDown?: (node: SceneNode, event: ReactPointerEvent) => void;
-  addChildOpenId: string | null;
-  onToggleAddChild: (id: string | null) => void;
 }
 
 function TreeRow({
@@ -128,14 +118,9 @@ function TreeRow({
   onSelect,
   onToggleCollapsed,
   onMoveOp,
-  onAddChild,
-  onDuplicate,
-  onDeleteNode,
   violations,
   dropTarget,
   onRowPointerDown,
-  addChildOpenId,
-  onToggleAddChild,
 }: TreeRowProps) {
   const def = resolveNodeDef(node.type);
   const allChildren = hierarchyChildren(node);
@@ -145,23 +130,6 @@ function TreeRow({
   const isSelected = selectedIds.includes(node.id);
   const warning = violations?.get(node.id);
   const dropZone = dropTarget?.id === node.id ? dropTarget.zone : null;
-  const pickerOpen = addChildOpenId === node.id;
-  const [pickerType, setPickerType] = useState('stack');
-
-  const childTypeOptions = useMemo(
-    () =>
-      allNodeDefs().filter(
-        (candidate) =>
-          candidate.type !== 'page' &&
-          candidate.type !== 'component' &&
-          !isPseudoType(candidate.type) &&
-          canBeChildOf(node, candidate.type),
-      ),
-    [node],
-  );
-  const effectivePickerType = childTypeOptions.some((d) => d.type === pickerType)
-    ? pickerType
-    : childTypeOptions[0]?.type ?? '';
 
   const handleClick = (event: MouseEvent) => {
     onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
@@ -189,21 +157,6 @@ function TreeRow({
     event.preventDefault();
     onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
   };
-
-  const rowAction = (label: string, title: string, op: () => void) => (
-    <button
-      type="button"
-      className="tree-row-action"
-      aria-label={title}
-      title={title}
-      onClick={(event) => {
-        event.stopPropagation();
-        op();
-      }}
-    >
-      {label}
-    </button>
-  );
 
   return (
     <li
@@ -240,51 +193,12 @@ function TreeRow({
           </span>
         )}
         <span className="tree-type">{def.label}</span>
-        {(onMoveOp || onAddChild || onDuplicate || onDeleteNode) && (
-          <span className="tree-row-actions">
-            {onMoveOp && rowAction('↑', `Move ${node.name} up`, () => onMoveOp(node.id, 'up'))}
-            {onMoveOp && rowAction('↓', `Move ${node.name} down`, () => onMoveOp(node.id, 'down'))}
-            {onMoveOp && rowAction('⇤', `Outdent ${node.name}`, () => onMoveOp(node.id, 'outdent'))}
-            {onMoveOp && rowAction('⇥', `Indent ${node.name}`, () => onMoveOp(node.id, 'indent'))}
-            {onAddChild &&
-              !isPseudoType(node.type) &&
-              rowAction('+', `Add child to ${node.name}`, () =>
-                onToggleAddChild(pickerOpen ? null : node.id),
-              )}
-            {onDuplicate && rowAction('⧉', `Duplicate ${node.name}`, () => onDuplicate(node.id))}
-            {onDeleteNode && rowAction('×', `Delete ${node.name}`, () => onDeleteNode(node.id))}
+        {onRowPointerDown && (
+          <span className="tree-drag-handle" aria-hidden title="Drag to reorder">
+            ⠿
           </span>
         )}
       </div>
-      {pickerOpen && onAddChild && (
-        <div className="tree-add-picker" style={{ paddingLeft: 22 + depth * 14 }}>
-          <label>
-            Add to {node.name}
-            <select
-              aria-label={`Child element for ${node.name}`}
-              value={effectivePickerType}
-              onChange={(event) => setPickerType(event.target.value)}
-            >
-              {childTypeOptions.map((candidate) => (
-                <option key={candidate.type} value={candidate.type}>
-                  {candidate.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="button ghost"
-            disabled={!effectivePickerType}
-            onClick={() => {
-              if (effectivePickerType) onAddChild(node.id, effectivePickerType);
-              onToggleAddChild(null);
-            }}
-          >
-            Add element
-          </button>
-        </div>
-      )}
       {hasChildren && !collapsed && (
         <ul className="tree-children" role="group">
           {visibleChildren.map((child) => (
@@ -298,14 +212,9 @@ function TreeRow({
               onSelect={onSelect}
               onToggleCollapsed={onToggleCollapsed}
               onMoveOp={onMoveOp}
-              onAddChild={onAddChild}
-              onDuplicate={onDuplicate}
-              onDeleteNode={onDeleteNode}
               violations={violations}
               dropTarget={dropTarget}
               onRowPointerDown={onRowPointerDown}
-              addChildOpenId={addChildOpenId}
-              onToggleAddChild={onToggleAddChild}
             />
           ))}
         </ul>
@@ -326,9 +235,6 @@ export function HierarchyPanel({
   onQueryChange,
   onMoveNodes,
   onMoveOp,
-  onAddChild,
-  onDuplicate,
-  onDeleteNode,
   onExpandAll,
   violations,
 }: HierarchyPanelProps) {
@@ -337,7 +243,6 @@ export function HierarchyPanel({
   const setQuery = onQueryChange ?? setInternalQuery;
   const searching = query.trim() !== '';
   const [dropTarget, setDropTarget] = useState<{ id: string; zone: DropZone } | null>(null);
-  const [addChildOpenId, setAddChildOpenId] = useState<string | null>(null);
   const dragRef = useRef<{ ids: string[]; startX: number; startY: number; active: boolean } | null>(null);
   const callbacksRef = useRef({ onMoveNodes, onSelect, selectedIds });
   callbacksRef.current = { onMoveNodes, onSelect, selectedIds };
@@ -472,14 +377,9 @@ export function HierarchyPanel({
             onSelect={onSelect}
             onToggleCollapsed={onToggleCollapsed}
             onMoveOp={onMoveOp}
-            onAddChild={onAddChild}
-            onDuplicate={onDuplicate}
-            onDeleteNode={onDeleteNode}
             violations={violations}
             dropTarget={dropTarget}
             onRowPointerDown={handleRowPointerDown}
-            addChildOpenId={addChildOpenId}
-            onToggleAddChild={setAddChildOpenId}
           />
         )}
       </ul>

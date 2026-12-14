@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
+import { createComponentDef } from '../src/core/components';
 import { createNode } from '../src/core/document';
 import { createPage, createProject } from '../src/core/project';
 import type { SceneNode } from '../src/core/types';
@@ -42,12 +43,42 @@ test('builds a page: palette drag adds a heading to the canvas', async ({ page }
   const from = (await paletteItem.boundingBox())!;
   const canvas = page.locator('.viewport-canvas').first();
   const to = (await canvas.boundingBox())!;
+  // Drop on empty frame space (below any content): must land inside the
+  // page root, not be rejected for missing a node target (post-M6 fix).
   await dragMouse(
     page,
     { x: from.x + from.width / 2, y: from.y + from.height / 2 },
-    { x: to.x + to.width / 2, y: to.y + 60 },
+    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120) },
   );
   await expect(canvas.getByText('A clear heading')).toBeVisible();
+});
+
+test('component drag inserts an instance onto the canvas', async ({ page }) => {
+  const defRoot = {
+    ...createNode('stack', { name: 'HeroCard' }),
+    children: [{ ...createNode('heading'), props: { ...createNode('heading').props, text: 'Component hero' } }],
+  };
+  const def = createComponentDef({ name: 'HeroCard', root: defRoot });
+  const home = createPage({ name: 'Home', slug: '', title: 'Home' });
+  const pageFile = { ...home, root: createNode('page') };
+  const project = { ...createProject({ name: 'E2E', pages: [{ id: home.id, slug: '' }] }), components: [def] };
+  await page.addInitScript((seed) => {
+    localStorage.setItem('website-builder:project-v2', JSON.stringify(seed));
+  }, { project, pages: { [home.id]: pageFile } });
+  await page.goto('/');
+  await expect(page.getByText('Website Builder', { exact: true })).toBeVisible();
+
+  const insert = page.getByRole('button', { name: 'Insert' }).first();
+  await insert.scrollIntoViewIfNeeded();
+  const from = (await insert.boundingBox())!;
+  const canvas = page.locator('.viewport-canvas').first();
+  const to = (await canvas.boundingBox())!;
+  await dragMouse(
+    page,
+    { x: from.x + from.width / 2, y: from.y + from.height / 2 },
+    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120) },
+  );
+  await expect(canvas.getByText('Component hero')).toBeVisible();
 });
 
 test('breakpoint override edits only that breakpoint', async ({ page }) => {

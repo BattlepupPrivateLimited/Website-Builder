@@ -167,11 +167,18 @@ and non-active canvas frames rendered inert/out of the tab order.
   fires node actions and turns selection off (badge reads "Preview").
 - **Drag affordances**: insertion indicator = accent inset bar (before/after)
   or outline (inside) on canvas nodes and hierarchy rows alike; Esc cancels.
-  Hierarchy rows reveal ↑ ↓ ⇤ ⇥ + ⧉ × actions on hover/focus-within;
-  Alt+Arrow is the keyboard equivalent. Grandfathered nesting violations
-  show a ⚠ badge (title = message) in hierarchy and an alert in the inspector.
-- **Hierarchy**: dashed indent guides per depth level, Expand/Collapse all in
-  the header, selection auto-scrolls into view.
+  Hierarchy rows are drag-only (owner, post-M6): a grip handle (⠿) at the row
+  end and grab cursor; no per-row buttons. Alt+Arrow is the keyboard
+  equivalent. Grandfathered nesting violations show a ⚠ badge (title =
+  message) in hierarchy and an alert in the inspector. Palette elements and
+  component instances drag onto the canvas the same way (empty frame space
+  drops inside the page root); plain clicks still add/insert.
+- **Hierarchy**: topmost section of the left panel (above Pages); dashed
+  indent guides per depth level, Expand/Collapse all in the header, selection
+  auto-scrolls into view.
+- **Canvas margin**: frames sit in a large bounded margin (480px strip
+  padding, initial scroll offset into it) so panning feels free in every
+  direction without literally infinite scroll space.
 
 ## Accessibility
 

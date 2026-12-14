@@ -16,7 +16,6 @@ import {
 } from '../core/components';
 import { findConstraintViolations } from '../core/constraints';
 import {
-  cloneWithNewIds,
   createNode,
   findNode,
   findParent,
@@ -801,44 +800,6 @@ export function App() {
     [commitEffectiveRoot, effectiveRootNow, showMessage],
   );
 
-  const duplicateNodeById = useCallback(
-    (id: string) => {
-      const root = effectiveRootNow();
-      const node = findNode(root, id);
-      if (!node || id === root.id) return;
-      void cloneWithNewIds(node);
-      const { root: nextRoot, pastedIds, skipped } = pasteSubtrees(root, [node]);
-      if (pastedIds.length > 0) commitEffectiveRoot(nextRoot, pastedIds);
-      if (skipped.length > 0) showMessage(`Duplicate blocked — ${skipped[0]}`);
-    },
-    [commitEffectiveRoot, effectiveRootNow, showMessage],
-  );
-
-  const deleteNodeById = useCallback(
-    (id: string) => {
-      const root = effectiveRootNow();
-      if (!findNode(root, id) || id === root.id) return;
-      const parentId = findParent(root, id)?.id ?? root.id;
-      commitEffectiveRoot(removeNode(root, id), [parentId]);
-    },
-    [commitEffectiveRoot, effectiveRootNow],
-  );
-
-  const addChildTo = useCallback(
-    (parentId: string, type: string) => {
-      const root = effectiveRootNow();
-      const parent = findNode(root, parentId);
-      if (!parent) return;
-      const child = createNode(type);
-      try {
-        commitEffectiveRoot(insertNode(root, parentId, child), [child.id]);
-      } catch (error) {
-        showMessage(errorMessage(error, 'That element cannot be added there.'));
-      }
-    },
-    [commitEffectiveRoot, effectiveRootNow, showMessage],
-  );
-
   const expandAll = useCallback(
     (collapsed: boolean) => {
       const root = effectiveRootNow();
@@ -909,9 +870,33 @@ export function App() {
   const canvasTargetAt = useCallback(
     (clientX: number, clientY: number): { id: string; zone: DropZone } | null => {
       const root = effectiveRootNow();
-      const at = document.elementFromPoint(clientX, clientY);
-      const el = at?.closest?.('[data-node-id]') as HTMLElement | null;
-      if (!el?.dataset.nodeId) return null;
+      // Walk the element stack: drops must land even when editor chrome
+      // (viewport controls, toasts) floats over the canvas at the point.
+      const stack: Element[] =
+        typeof document.elementsFromPoint === 'function'
+          ? document.elementsFromPoint(clientX, clientY)
+          : ([document.elementFromPoint(clientX, clientY)].filter(Boolean) as Element[]);
+      let el: HTMLElement | null = null;
+      let canvasEl: HTMLElement | null = null;
+      for (const candidate of stack) {
+        const nodeEl = candidate.closest?.('[data-node-id]') as HTMLElement | null;
+        if (nodeEl?.dataset.nodeId) {
+          el = nodeEl;
+          break;
+        }
+        if (!canvasEl) {
+          canvasEl = candidate.closest?.('[data-canvas-root-id]') as HTMLElement | null;
+          if (canvasEl) break;
+        }
+      }
+      if (!el?.dataset.nodeId) {
+        // Empty frame space (below/short of the rendered root content):
+        // dropping there means "inside the page root" — the natural
+        // palette/component drop target (post-M6 fix).
+        const rootId = canvasEl?.dataset.canvasRootId;
+        if (rootId && findNode(root, rootId)) return { id: rootId, zone: 'inside' };
+        return null;
+      }
       let modelId = el.dataset.nodeId;
       if (!findNode(root, modelId)) {
         const cut = modelId.lastIndexOf('__');
@@ -924,11 +909,12 @@ export function App() {
     [effectiveRootNow],
   );
 
-  // Palette drag-out (Req 11): pointerdown records, crossing 4px drags an
-  // insertion indicator over the canvas; drop inserts at the resolved
-  // target. Click-add retained (plain click still adds).
-  const handlePaletteDragStart = useCallback(
-    (type: string, event: { clientX: number; clientY: number; button: number }) => {
+  // Palette/component drag-out (Req 11): pointerdown records, crossing 4px
+  // drags an insertion indicator over the canvas; drop inserts at the
+  // resolved target (empty frame space = inside the page root). Click-add
+  // retained (plain click still adds/inserts).
+  const beginInsertDrag = useCallback(
+    (create: () => SceneNode | null, event: { clientX: number; clientY: number; button: number }) => {
       if (event.button !== 0) return;
       const startX = event.clientX;
       const startY = event.clientY;
@@ -958,7 +944,8 @@ export function App() {
         }
         const resolved = resolveDropTarget(root, target.id, target.zone);
         if (!resolved) return;
-        const child = createNode(type);
+        const child = create();
+        if (!child) return;
         try {
           const nextRoot = insertNode(root, resolved.parentId, child, resolved.index);
           commitEffectiveRoot(nextRoot, [child.id]);
@@ -977,6 +964,21 @@ export function App() {
       window.addEventListener('keydown', onKey, true);
     },
     [canvasTargetAt, commitEffectiveRoot, effectiveRootNow, showMessage],
+  );
+
+  const handlePaletteDragStart = useCallback(
+    (type: string, event: { clientX: number; clientY: number; button: number }) =>
+      beginInsertDrag(() => createNode(type), event),
+    [beginInsertDrag],
+  );
+
+  const handleComponentDragStart = useCallback(
+    (componentId: string, event: { clientX: number; clientY: number; button: number }) =>
+      beginInsertDrag(() => {
+        const def = findComponentDef(sessionRef.current.history.present.project, componentId);
+        return def ? createInstance(def) : null;
+      }, event),
+    [beginInsertDrag],
   );
 
   const parsePx = (value: unknown): number | null => {
@@ -1359,6 +1361,11 @@ export function App() {
 
   const handleInsertComponent = useCallback(
     (componentId: string) => {
+      // A completed Insert-button drag suppresses the trailing click insert.
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false;
+        return;
+      }
       const def = findComponentDef(sessionRef.current.history.present.project, componentId);
       if (!def) return;
       insertEffective(createInstance(def));
@@ -1987,6 +1994,27 @@ export function App() {
 
       <div className="app-body">
         <aside className="panel panel-left">
+          <HierarchyPanel
+            root={effectiveRoot}
+            selectedIds={effectiveSelection}
+            onSelect={select}
+            onCopy={copySelection}
+            onPaste={pasteSelection}
+            canPaste={clipboard.length > 0}
+            query={hierarchyQuery}
+            onQueryChange={setHierarchyQuery}
+            onToggleCollapsed={(id) =>
+              editNode(
+                id,
+                (n) => ({ ...n, editor: { ...n.editor, collapsed: !n.editor?.collapsed } }),
+                null,
+              )
+            }
+            onMoveNodes={moveSelectionTo}
+            onMoveOp={moveNodeOp}
+            onExpandAll={expandAll}
+            violations={violations}
+          />
           <PageList
             project={snapshot.project}
             pages={snapshot.pages}
@@ -2009,6 +2037,7 @@ export function App() {
             onCreateFromNode={handleCreateFromNode}
             onNewBlank={handleNewBlankComponent}
             onInsert={handleInsertComponent}
+            onDragStartComponent={(componentId, event) => handleComponentDragStart(componentId, event)}
             onOpen={openSubscene}
             onRename={handleRenameComponent}
             onToggleExposed={handleToggleExposed}
@@ -2027,30 +2056,6 @@ export function App() {
             onAdd={addElement}
             onAddPreset={addPreset}
             onDragStart={(type, event) => handlePaletteDragStart(type, event)}
-          />
-          <HierarchyPanel
-            root={effectiveRoot}
-            selectedIds={effectiveSelection}
-            onSelect={select}
-            onCopy={copySelection}
-            onPaste={pasteSelection}
-            canPaste={clipboard.length > 0}
-            query={hierarchyQuery}
-            onQueryChange={setHierarchyQuery}
-            onToggleCollapsed={(id) =>
-              editNode(
-                id,
-                (n) => ({ ...n, editor: { ...n.editor, collapsed: !n.editor?.collapsed } }),
-                null,
-              )
-            }
-            onMoveNodes={moveSelectionTo}
-            onMoveOp={moveNodeOp}
-            onAddChild={addChildTo}
-            onDuplicate={duplicateNodeById}
-            onDeleteNode={deleteNodeById}
-            onExpandAll={expandAll}
-            violations={violations}
           />
         </aside>
 
