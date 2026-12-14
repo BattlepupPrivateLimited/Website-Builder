@@ -7,7 +7,9 @@
 ## Now
 
 - **Milestone**: M6 editor completeness (GitHub milestone #7) - implemented
-  per SPEC-0005 (tickets #35-#45) on `feat/m6-editor-completeness`:
+  per SPEC-0005 (tickets #35-#45), merged as #47 (milestone #7 closed;
+  post-merge Release run on `main` green under the org read-only default,
+  release PR #48 opened):
   infra + 1.0.0, viewport pan/aspect/rulers/grid/snap, collapsible panels,
   hybrid nesting constraints + grandfather warnings, legacy export retired,
   full drag suite (palette/hierarchy/canvas) + reorder + Ctrl+G grouping,
@@ -16,10 +18,10 @@
   transforms), ::before/::after pseudo nodes + Hover/Focus/Active states +
   scoped exposing, Card/Hero/Modal/Carousel presets, node actions +
   Preview mode + export runtime, Playwright golden flows. Evidence:
-  255 Vitest tests + 7 Playwright tests green locally, `npm run build`
-  green, bundle JS 129.3 kB gzip / CSS 4.6 kB gzip (within budget).
-  Milestone #7 closes on merge; org read-only + ruleset bypass verified
-  post-merge via a Release workflow dispatch (see DEPLOYMENT.md).
+  255 Vitest tests + 7 Playwright tests green locally and in CI (build,
+  e2e, lighthouse, pr-title all green on #47), `npm run build` green,
+  bundle JS 129.3 kB gzip / CSS 4.6 kB gzip (within budget). Org read-only
+  + ruleset bypass verified post-merge (see DEPLOYMENT.md).
 - **State**: M5 merged (#31, squash `367b664`); `website-builder-v0.2.0`
   published. Version bumped to **1.0.0** for MVP (M6 #35).
 
@@ -75,8 +77,8 @@
 
 ## Next
 
-1. Merge M6, close milestone #7, verify release workflow under the org
-   read-only default (manual dispatch), publish the 1.0 release.
+1. Merge release PR #48 (proposes 1.1.0 from the 1.0.0 manifest bump) to
+   cut the release; M6 itself merged as #47 and milestone #7 is closed.
 2. Follow-up (post-M6 candidates): functional carousel, raw-JS Advanced,
    export-to-folder (`dist-site/`).
 

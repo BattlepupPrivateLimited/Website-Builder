@@ -34,9 +34,10 @@ Workflow permissions (M6 #35, 2026-12-14): the **org default tightened back to r
 org ceiling (PUT repo write -> 409 "Write permissions for workflows are disabled by the
 organization"); release-please keeps working through the workflow's explicit
 `permissions: contents: write` + `pull-requests: write` in `release.yml` (the read-only
-setting is only the default for scopes a workflow does not declare). Post-merge
-verification: dispatch the Release workflow manually (`workflow_dispatch` added for this)
-and confirm it still opens/updates the release PR. Note: release-bot PRs don't trigger CI
+setting is only the default for scopes a workflow does not declare). **Verified
+post-merge 2026-12-14**: after M6 merged (#47), the Release workflow run on `main`
+completed **success** under the read-only org default and opened release PR #48 —
+the explicit workflow permissions elevate as expected. Note: release-bot PRs don't trigger CI
 (GITHUB_TOKEN limitation), so the `main` ruleset gained a bypass actor — repository-admin
 role (actor 5, `pull_request` mode), because the API rejects the `github-actions`
 Integration actor ("must be part of the ruleset source or owner organization"). An admin
