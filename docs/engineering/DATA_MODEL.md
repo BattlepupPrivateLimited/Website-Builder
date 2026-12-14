@@ -97,14 +97,38 @@ interface SceneNode {
   children: SceneNode[];
   component?: ComponentInstance;
   editor?: { locked?: boolean; hidden?: boolean; collapsed?: boolean };
+  stateProps?: Partial<Record<'hover'|'focus'|'active', Record<string, PropertyValue>>>; // M6 #42
+  actions?: NodeAction[];        // M6 #44 interactions (absent = none)
+}
+
+interface NodeAction {
+  id: string;
+  trigger: 'click' | 'hover' | 'load' | 'submit';
+  kind: 'show' | 'hide' | 'toggle' | 'scroll-to' | 'navigate';
+  targetId?: string;  // same-page node id (rename-safe) for show/hide/toggle/scroll-to
+  pageId?: string;    // navigate-to-page
+  url?: string;       // navigate-to-URL (sanitized at export)
 }
 
 interface ComponentInstance {
   componentId: string;
   overrides?: Record<string, PropertyValue>; // exposed definition properties
   slots?: Record<string, SceneNode[]>;        // slot name -> children
+  actionOverrides?: NodeAction[];             // M6: whole-list override when `actions` is exposed
 }
 ```
+
+M6 model additions (SPEC-0005): universal layout/positioning/transform
+props are ordinary PropertyDefs appended to every built-in def at
+registration (contextual inspector groups by display). Anchors
+(`anchor`, `offset-x/y`) compose to CSS inset in `resolveStyle`.
+Interactive states are `stateProps` layers exported as pseudo-class rules.
+::before/::after are real child nodes of type `pseudo-before`/`pseudo-after`
+(enabled from the inspector, editable in the hierarchy); renderers turn
+them into `::before`/`::after` CSS rules and never emit elements for them.
+Nesting is structurally free except hard parent rules on defs
+(`allowedParentTypes`: li, table parts, option, figcaption) enforced in
+core tree ops; pre-existing violations load with warnings (grandfathered).
 
 Override resolution (mobile-first): for breakpoint B, the effective value of a property is the
 value from the nearest enabled breakpoint with width <= B.width, falling back to the base.
@@ -163,6 +187,8 @@ Exported as `:root { --color-primary: #7b6cf6; }`. Token ids become custom prope
 | Token | `:root` custom property in shared `styles.css` |
 | Assets | `assets/<file>` verbatim; references rewritten relative to page depth |
 | 404 | `404.html` = home content at root depth, title `404 — <project>` |
+| Actions (M6) | `runtime.js` + per-page `<script data-page>` **only when a page has actions**; action-free sites ship zero JS |
+| Pseudo/state (M6) | `.class::before/::after` and `.class:hover/:focus/:active` rules in `styles.css` (per-breakpoint diffs like base rules) |
 | SEO | `robots.txt` always; `sitemap.xml` only with a valid http(s) `baseUrl` |
 
 ## Draft storage (M4, ADR-0006)

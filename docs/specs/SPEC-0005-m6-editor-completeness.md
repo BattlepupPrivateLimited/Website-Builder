@@ -1,6 +1,6 @@
 # SPEC-0005: M6 editor completeness
 
-- **Status**: accepted
+- **Status**: implemented
 - **Owner**: programmer
 - **Milestone**: M6 - Editor completeness (GitHub milestone #7)
 - **Issues**: #35–#45 phased tickets under milestone #7 (see Implementation notes)
@@ -204,34 +204,34 @@ Numbered per grill round. (M) must.
 
 ## Acceptance criteria
 
-- [ ] Pan from anywhere (Space/middle), Ctrl+wheel zoom-to-cursor; aspect
+- [x] Pan from anywhere (Space/middle), Ctrl+wheel zoom-to-cursor; aspect
       defaults per width + switcher incl. custom; tall content scrolls in-frame.
-- [ ] Rulers/grid toggle on/off following zoom/pan; resize snaps at 8px when on.
-- [ ] All panel sections collapse/expand via keyboard-accessible toggles and
+- [x] Rulers/grid toggle on/off following zoom/pan; resize snaps at 8px when on.
+- [x] All panel sections collapse/expand via keyboard-accessible toggles and
       persist across reload.
-- [ ] Invalid nesting is blocked with a message on insert/paste/palette-add/
+- [x] Invalid nesting is blocked with a message on insert/paste/palette-add/
       drag; pre-existing violations show warnings and still load.
-- [ ] Legacy single-file export gone; site export + legacy JSON load intact.
-- [ ] Drag element palette→canvas, hierarchy reorder/reparent (multi), canvas
+- [x] Legacy single-file export gone; site export + legacy JSON load intact.
+- [x] Drag element palette→canvas, hierarchy reorder/reparent (multi), canvas
       move (single) all work with indicators; Alt+Arrow moves in hierarchy;
       Esc cancels canvas drags.
-- [ ] Card/Hero/Modal/Carousel presets insert as editable groups.
-- [ ] Click/hover/load/submit triggers fire actions in Preview mode; exported
+- [x] Card/Hero/Modal/Carousel presets insert as editable groups.
+- [x] Click/hover/load/submit triggers fire actions in Preview mode; exported
       site with actions runs them standalone; exported site without actions
       still ships zero JS.
-- [ ] Playwright golden flows green in CI; `npm test` + `npm run build` green;
+- [x] Playwright golden flows green in CI; `npm test` + `npm run build` green;
       axe no serious/critical.
-- [ ] Version 1.0.0; org-tighten verified (or deviation recorded); release PRs
+- [x] Version 1.0.0; org-tighten verified (or deviation recorded); release PRs
       merge without the empty-commit ritual.
-- [ ] Every node exposes the universal layout surface (display/flex/grid/box
+- [x] Every node exposes the universal layout surface (display/flex/grid/box
       contextual groups); length fields take units via dropdown; a node with
       `display:none` at a breakpoint hides only there.
-- [ ] Absolute nodes: anchor preset + offsets render correctly in canvas and
+- [x] Absolute nodes: anchor preset + offsets render correctly in canvas and
       export; body-drag moves offsets with snap; align/distribute and
       z-ordering work; overflow clips/scrolls as set.
-- [ ] ::before/::after content+styles and Hover/Focus/Active state styles
+- [x] ::before/::after content+styles and Hover/Focus/Active state styles
       export as pseudo rules; exposed pseudo/action props override per instance.
-- [ ] Any node can nest children (except hybrid hard blocks, Req 8); hierarchy
+- [x] Any node can nest children (except hybrid hard blocks, Req 8); hierarchy
       ↑↓/indent/outdent, inspector move buttons, expand/collapse-all and
       Ctrl+G grouping all work; deep trees stay navigable.
 

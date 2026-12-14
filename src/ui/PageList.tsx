@@ -1,4 +1,5 @@
 import type { PageFile, ProjectFile } from '../core/types';
+import { CollapsibleSection } from './CollapsibleSection';
 
 interface PageListProps {
   project: ProjectFile;
@@ -12,13 +13,16 @@ interface PageListProps {
 
 export function PageList({ project, pages, activePageId, onSwitch, onAdd, disabled = false }: PageListProps) {
   return (
-    <section className="panel-section page-list">
-      <div className="page-list-header">
-        <h2 className="panel-title">Pages</h2>
+    <CollapsibleSection
+      id="pages"
+      title="Pages"
+      className="page-list"
+      headerActions={
         <button type="button" className="button ghost page-add-button" onClick={onAdd} disabled={disabled}>
           + Page
         </button>
-      </div>
+      }
+    >
       <ul className="page-list-items">
         {project.pages.map((entry) => {
           const page = pages[entry.id];
@@ -39,6 +43,6 @@ export function PageList({ project, pages, activePageId, onSwitch, onAdd, disabl
           );
         })}
       </ul>
-    </section>
+    </CollapsibleSection>
   );
 }

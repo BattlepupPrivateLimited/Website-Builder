@@ -6,15 +6,22 @@
 
 ## Now
 
-- **Milestone**: M5 PWA and release (GitHub milestone #6) - implemented
-  per SPEC-0004 and merged (#31, squash `367b664`); live re-verification done
-  (Lighthouse 100s, Install button present, offline reload renders editor).
-  Docs closeout lands with this update; milestone #6 to close on merge.
-- **State**: M4 merged (#26, squash `a353e65`); GitHub milestone #5 closed by
-  that merge. M5 evidence: 215 Vitest tests (26 files), bundle JS 113.5 kB
-  gzip / CSS 3.9 kB gzip, LHCI desktop 100s locally and live, CDP offline
-  reload verified locally and against the live URL. Release workflow fixed
-  2026-12-14 (org+repo permissions via API); `website-builder-v0.2.0` published.
+- **Milestone**: M6 editor completeness (GitHub milestone #7) - implemented
+  per SPEC-0005 (tickets #35-#45) on `feat/m6-editor-completeness`:
+  infra + 1.0.0, viewport pan/aspect/rulers/grid/snap, collapsible panels,
+  hybrid nesting constraints + grandfather warnings, legacy export retired,
+  full drag suite (palette/hierarchy/canvas) + reorder + Ctrl+G grouping,
+  universal layout surface + unit dropdowns, positioning system
+  (anchors/inset, pixel drag, z-order, overflow, align/distribute,
+  transforms), ::before/::after pseudo nodes + Hover/Focus/Active states +
+  scoped exposing, Card/Hero/Modal/Carousel presets, node actions +
+  Preview mode + export runtime, Playwright golden flows. Evidence:
+  255 Vitest tests + 7 Playwright tests green locally, `npm run build`
+  green, bundle JS 129.3 kB gzip / CSS 4.6 kB gzip (within budget).
+  Milestone #7 closes on merge; org read-only + ruleset bypass verified
+  post-merge via a Release workflow dispatch (see DEPLOYMENT.md).
+- **State**: M5 merged (#31, squash `367b664`); `website-builder-v0.2.0`
+  published. Version bumped to **1.0.0** for MVP (M6 #35).
 
 ## Done
 
@@ -68,9 +75,8 @@
 
 ## Next
 
-1. M6 editor completeness — specced (SPEC-0005, grilled R1–R6), milestone #7,
-   tickets #35–#45 phased. Implementation starts in a fresh session via `/goal`
-   (ticket #35 infra + 1.0 first).
+1. Merge M6, close milestone #7, verify release workflow under the org
+   read-only default (manual dispatch), publish the 1.0 release.
 2. Follow-up (post-M6 candidates): functional carousel, raw-JS Advanced,
    export-to-folder (`dist-site/`).
 

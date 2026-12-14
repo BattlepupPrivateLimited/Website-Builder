@@ -1,7 +1,5 @@
-import { expandComponentInstances } from '../core/components';
 import { resolveNodeDef } from '../core/registry';
-import { tokensToCss } from '../core/tokens';
-import type { BuilderDocument, ComponentDef, SceneNode, TokenGroup } from '../core/types';
+import type { ComponentDef, SceneNode } from '../core/types';
 import { resolveAttributes, resolveContent, resolveStyle } from './style';
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -15,13 +13,6 @@ function escapeHtml(value: string): string {
 
 function escapeAttr(value: string): string {
   return escapeHtml(value).replaceAll('"', '&quot;');
-}
-
-export interface ExportOptions {
-  /** Project tokens, inlined as a `:root` custom-property block (SPEC-0002). */
-  tokens?: readonly TokenGroup[];
-  /** Component definitions; instances are expanded before rendering. */
-  components?: readonly ComponentDef[];
 }
 
 export function renderNodeToHtml(node: SceneNode, indent = 0, components?: readonly ComponentDef[]): string {
@@ -58,30 +49,7 @@ export function renderNodeToHtml(node: SceneNode, indent = 0, components?: reado
   return `${pad}${open}>\n${inner.join('\n')}\n${pad}</${def.tag}>`;
 }
 
-/**
- * Export the whole document as a standalone HTML file. With project options
- * (SPEC-0002 minimal M3 support), component instances are expanded and
- * tokens are inlined as a `:root` block so `var(--…)` references resolve;
- * the full multi-page export remains M4.
- */
-export function exportDocumentToHtml(document: BuilderDocument, options: ExportOptions = {}): string {
-  const root = options.components
-    ? expandComponentInstances(document.root, options.components)
-    : document.root;
-  const tokenCss = options.tokens ? tokensToCss(options.tokens) : '';
-  return [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<head>',
-    '  <meta charset="utf-8" />',
-    '  <meta name="viewport" content="width=device-width, initial-scale=1" />',
-    `  <title>${escapeHtml(document.name)}</title>`,
-    ...(tokenCss ? ['  <style>', tokenCss, '  </style>'] : []),
-    '</head>',
-    '<body style="margin: 0">',
-    renderNodeToHtml(root, 1, options.components),
-    '</body>',
-    '</html>',
-    '',
-  ].join('\n');
-}
+// NOTE (M6 #38, SPEC-0005 Req 10): the legacy single-file document export
+// (`exportDocumentToHtml`) was retired — it ignored breakpoint overrides.
+// `exportSite` (src/render/site.ts) is the only publishable export; legacy
+// single-document JSON *loading* (`parseDocument`) stays.

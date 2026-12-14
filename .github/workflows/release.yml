@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     branches: [main]
+  # Manual re-run path (M6 #35): verifies the explicit permissions below
+  # keep release-please working under the org read-only token default.
+  workflow_dispatch:
 
 permissions:
   contents: write

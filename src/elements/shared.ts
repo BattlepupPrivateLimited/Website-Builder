@@ -13,7 +13,8 @@ export const layoutProps: PropertyDef[] = [
     type: 'enum',
     default: 'flex',
     hint: PropertyHint.Enum,
-    hintString: 'block:Block,flex:Flex,grid:Grid,inline:Inline,inline-block:Inline Block,none:None',
+    hintString:
+      'block:Block,inline:Inline,inline-block:Inline Block,flex:Flex,inline-flex:Inline Flex,grid:Grid,inline-grid:Inline Grid,table:Table,table-row:Table Row,table-cell:Table Cell,table-header-group:Table Header Group,table-row-group:Table Row Group,none:None',
     group: 'Layout',
     css: 'display',
   }),
@@ -23,7 +24,7 @@ export const layoutProps: PropertyDef[] = [
     type: 'enum',
     default: 'column',
     hint: PropertyHint.Enum,
-    hintString: 'row:Row,column:Column',
+    hintString: 'row:Row,column:Column,row-reverse:Row Reverse,column-reverse:Column Reverse',
     group: 'Layout',
     css: 'flex-direction',
   }),
@@ -34,7 +35,7 @@ export const layoutProps: PropertyDef[] = [
     default: 'flex-start',
     hint: PropertyHint.Enum,
     hintString:
-      'flex-start:Start,center:Center,flex-end:End,space-between:Space Between,space-around:Space Around',
+      'flex-start:Start,center:Center,flex-end:End,space-between:Space Between,space-around:Space Around,space-evenly:Space Evenly',
     group: 'Layout',
     css: 'justify-content',
   }),
@@ -44,7 +45,7 @@ export const layoutProps: PropertyDef[] = [
     type: 'enum',
     default: 'stretch',
     hint: PropertyHint.Enum,
-    hintString: 'stretch:Stretch,flex-start:Start,center:Center,flex-end:End',
+    hintString: 'stretch:Stretch,flex-start:Start,center:Center,flex-end:End,baseline:Baseline',
     group: 'Layout',
     css: 'align-items',
   }),
@@ -66,9 +67,48 @@ export const layoutProps: PropertyDef[] = [
     type: 'enum',
     default: 'nowrap',
     hint: PropertyHint.Enum,
-    hintString: 'nowrap:No Wrap,wrap:Wrap',
+    hintString: 'nowrap:No Wrap,wrap:Wrap,wrap-reverse:Wrap Reverse',
     group: 'Layout',
     css: 'flex-wrap',
+  }),
+  exportedProp({
+    name: 'align-content',
+    label: 'Align Content',
+    type: 'enum',
+    default: 'normal',
+    hint: PropertyHint.Enum,
+    hintString:
+      'normal:Normal,flex-start:Start,center:Center,flex-end:End,space-between:Space Between,space-around:Space Around,space-evenly:Space Evenly,stretch:Stretch',
+    group: 'Layout',
+    css: 'align-content',
+  }),
+  exportedProp({
+    name: 'row-gap',
+    label: 'Row Gap',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Layout',
+    css: 'row-gap',
+  }),
+  exportedProp({
+    name: 'column-gap',
+    label: 'Column Gap',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Layout',
+    css: 'column-gap',
+  }),
+  exportedProp({
+    name: 'clear',
+    label: 'Clear',
+    type: 'enum',
+    default: 'none',
+    hint: PropertyHint.Enum,
+    hintString: 'none:None,left:Left,right:Right,both:Both',
+    group: 'Layout',
+    css: 'clear',
   }),
   exportedProp({
     name: 'float',
@@ -152,6 +192,390 @@ export const spacingProps: PropertyDef[] = [
     css: 'margin',
   }),
 ];
+
+/**
+ * Universal layout surface (SPEC-0005 Req 20-22, M6 #40/#41): appended to
+ * every built-in def at registration (names already present on a def win).
+ * Inspector groups appear contextually by the node's/parent's display.
+ */
+export const flexItemProps: PropertyDef[] = [
+  exportedProp({
+    name: 'flex-shrink',
+    label: 'Shrink',
+    type: 'number',
+    default: 1,
+    hint: PropertyHint.Range,
+    hintString: '0,10,0.5',
+    group: 'Flex Item',
+    css: 'flex-shrink',
+  }),
+  exportedProp({
+    name: 'flex-basis',
+    label: 'Basis',
+    type: 'string',
+    default: 'auto',
+    hint: PropertyHint.CssLength,
+    group: 'Flex Item',
+    css: 'flex-basis',
+  }),
+  exportedProp({
+    name: 'align-self',
+    label: 'Align Self',
+    type: 'enum',
+    default: 'auto',
+    hint: PropertyHint.Enum,
+    hintString: 'auto:Auto,stretch:Stretch,flex-start:Start,center:Center,flex-end:End,baseline:Baseline',
+    group: 'Flex Item',
+    css: 'align-self',
+  }),
+  exportedProp({
+    name: 'order',
+    label: 'Order',
+    type: 'number',
+    default: 0,
+    hint: PropertyHint.Range,
+    hintString: '-10,10,1',
+    group: 'Flex Item',
+    css: 'order',
+  }),
+];
+
+export const gridContainerProps: PropertyDef[] = [
+  exportedProp({
+    name: 'grid-template-columns',
+    label: 'Template Columns',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Grid Container',
+    css: 'grid-template-columns',
+    tooltip: 'Freeform tracks, e.g. "1fr 2fr 120px".',
+  }),
+  exportedProp({
+    name: 'grid-template-rows',
+    label: 'Template Rows',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Grid Container',
+    css: 'grid-template-rows',
+    tooltip: 'Freeform tracks, e.g. "auto 1fr".',
+  }),
+  exportedProp({
+    name: 'grid-auto-flow',
+    label: 'Auto Flow',
+    type: 'enum',
+    default: 'row',
+    hint: PropertyHint.Enum,
+    hintString: 'row:Row,column:Column,row dense:Row Dense,column dense:Column Dense',
+    group: 'Grid Container',
+    css: 'grid-auto-flow',
+  }),
+  exportedProp({
+    name: 'justify-items',
+    label: 'Justify Items',
+    type: 'enum',
+    default: 'normal',
+    hint: PropertyHint.Enum,
+    hintString: 'normal:Normal,stretch:Stretch,start:Start,center:Center,end:End',
+    group: 'Grid Container',
+    css: 'justify-items',
+  }),
+];
+
+export const gridItemProps: PropertyDef[] = [
+  exportedProp({
+    name: 'grid-column',
+    label: 'Column',
+    type: 'string',
+    default: '',
+    group: 'Grid Item',
+    css: 'grid-column',
+    tooltip: 'Line/span, e.g. "2 / span 2" or "1 / 3".',
+  }),
+  exportedProp({
+    name: 'grid-row',
+    label: 'Row',
+    type: 'string',
+    default: '',
+    group: 'Grid Item',
+    css: 'grid-row',
+    tooltip: 'Line/span, e.g. "1 / span 2".',
+  }),
+  exportedProp({
+    name: 'grid-column-start',
+    label: 'Column Start',
+    type: 'string',
+    default: '',
+    group: 'Grid Item',
+    css: 'grid-column-start',
+  }),
+  exportedProp({
+    name: 'grid-column-end',
+    label: 'Column End',
+    type: 'string',
+    default: '',
+    group: 'Grid Item',
+    css: 'grid-column-end',
+  }),
+  exportedProp({
+    name: 'grid-row-start',
+    label: 'Row Start',
+    type: 'string',
+    default: '',
+    group: 'Grid Item',
+    css: 'grid-row-start',
+  }),
+  exportedProp({
+    name: 'grid-row-end',
+    label: 'Row End',
+    type: 'string',
+    default: '',
+    group: 'Grid Item',
+    css: 'grid-row-end',
+  }),
+  exportedProp({
+    name: 'grid-area',
+    label: 'Area',
+    type: 'string',
+    default: '',
+    group: 'Grid Item',
+    css: 'grid-area',
+  }),
+  exportedProp({
+    name: 'justify-self',
+    label: 'Justify Self',
+    type: 'enum',
+    default: 'auto',
+    hint: PropertyHint.Enum,
+    hintString: 'auto:Auto,stretch:Stretch,start:Start,center:Center,end:End',
+    group: 'Grid Item',
+    css: 'justify-self',
+  }),
+];
+
+function perSideProps(kind: 'margin' | 'padding'): PropertyDef[] {
+  const sides: [string, string][] = [
+    ['top', 'Top'],
+    ['right', 'Right'],
+    ['bottom', 'Bottom'],
+    ['left', 'Left'],
+  ];
+  return sides.map(([side, label]) =>
+    exportedProp({
+      name: `${kind}-${side}`,
+      label: `${label}`,
+      type: 'string',
+      default: '',
+      hint: PropertyHint.CssLength,
+      group: 'Spacing',
+      css: `${kind}-${side}`,
+    }),
+  );
+}
+
+export const boxPerSideProps: PropertyDef[] = [...perSideProps('margin'), ...perSideProps('padding')];
+
+/**
+ * Positioning system props (SPEC-0005 Req 23-28, M6 #41). `anchor` +
+ * `offset-x/y` are consumed by `resolveStyle` (no direct `css` mapping):
+ * a set anchor implies `position: absolute` (unless position is already
+ * non-static) and writes the inset edges for the anchor point.
+ */
+export const positioningProps: PropertyDef[] = [
+  exportedProp({
+    name: 'anchor',
+    label: 'Anchor',
+    type: 'enum',
+    default: '',
+    hint: PropertyHint.Enum,
+    hintString:
+      ':None,top-left:Top Left,top-center:Top Center,top-right:Top Right,center-left:Middle Left,center:Center,center-right:Middle Right,bottom-left:Bottom Left,bottom-center:Bottom Center,bottom-right:Bottom Right,stretch:Stretch',
+    group: 'Positioning',
+    tooltip: '9-point anchor: choosing one positions the node absolutely and sets inset edges from the offsets.',
+  }),
+  exportedProp({
+    name: 'offset-x',
+    label: 'Offset X',
+    type: 'string',
+    default: '0px',
+    hint: PropertyHint.CssLength,
+    group: 'Positioning',
+  }),
+  exportedProp({
+    name: 'offset-y',
+    label: 'Offset Y',
+    type: 'string',
+    default: '0px',
+    hint: PropertyHint.CssLength,
+    group: 'Positioning',
+  }),
+  exportedProp({
+    name: 'top',
+    label: 'Top',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Positioning',
+    css: 'top',
+  }),
+  exportedProp({
+    name: 'right',
+    label: 'Right',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Positioning',
+    css: 'right',
+  }),
+  exportedProp({
+    name: 'bottom',
+    label: 'Bottom',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Positioning',
+    css: 'bottom',
+  }),
+  exportedProp({
+    name: 'left',
+    label: 'Left',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Positioning',
+    css: 'left',
+  }),
+  exportedProp({
+    name: 'z-index',
+    label: 'Stack Order (Z)',
+    type: 'number',
+    default: 0,
+    hint: PropertyHint.Range,
+    hintString: '-100,100,1',
+    group: 'Positioning',
+    css: 'z-index',
+  }),
+  exportedProp({
+    name: 'overflow',
+    label: 'Overflow',
+    type: 'enum',
+    default: 'visible',
+    hint: PropertyHint.Enum,
+    hintString: 'visible:Visible,hidden:Hidden,auto:Auto,scroll:Scroll',
+    group: 'Positioning',
+    css: 'overflow',
+  }),
+  exportedProp({
+    name: 'overflow-x',
+    label: 'Overflow X',
+    type: 'enum',
+    default: '',
+    hint: PropertyHint.Enum,
+    hintString: ':Inherit,visible:Visible,hidden:Hidden,auto:Auto,scroll:Scroll',
+    group: 'Positioning',
+    css: 'overflow-x',
+  }),
+  exportedProp({
+    name: 'overflow-y',
+    label: 'Overflow Y',
+    type: 'enum',
+    default: '',
+    hint: PropertyHint.Enum,
+    hintString: ':Inherit,visible:Visible,hidden:Hidden,auto:Auto,scroll:Scroll',
+    group: 'Positioning',
+    css: 'overflow-y',
+  }),
+];
+
+/** Transform component fields (Req 28, present-only; composed in resolveStyle). */
+export const transformProps: PropertyDef[] = [
+  exportedProp({
+    name: 'translate-x',
+    label: 'Translate X',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Transform',
+  }),
+  exportedProp({
+    name: 'translate-y',
+    label: 'Translate Y',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    group: 'Transform',
+  }),
+  exportedProp({
+    name: 'rotate',
+    label: 'Rotate',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    hintString: 'units:angle',
+    group: 'Transform',
+  }),
+  exportedProp({
+    name: 'scale',
+    label: 'Scale',
+    type: 'number',
+    default: 1,
+    hint: PropertyHint.Range,
+    hintString: '0,4,0.05',
+    group: 'Transform',
+  }),
+  exportedProp({
+    name: 'skew-x',
+    label: 'Skew X',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    hintString: 'units:angle',
+    group: 'Transform',
+  }),
+  exportedProp({
+    name: 'skew-y',
+    label: 'Skew Y',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.CssLength,
+    hintString: 'units:angle',
+    group: 'Transform',
+  }),
+  exportedProp({
+    name: 'transform-origin',
+    label: 'Origin',
+    type: 'string',
+    default: '',
+    group: 'Transform',
+    css: 'transform-origin',
+    tooltip: 'e.g. "top left", "50% 50%".',
+  }),
+];
+
+/** Every universal prop appended to defs that do not already declare it. */
+export const universalProps: PropertyDef[] = [
+  ...layoutProps,
+  ...flexItemProps,
+  ...gridContainerProps,
+  ...gridItemProps,
+  ...boxPerSideProps,
+  ...positioningProps,
+  ...transformProps,
+];
+
+/** Property names consumed directly by `resolveStyle` (no own css slot). */
+export const STYLE_CONSUMED_PROPS: ReadonlySet<string> = new Set([
+  'anchor',
+  'offset-x',
+  'offset-y',
+  'translate-x',
+  'translate-y',
+  'rotate',
+  'scale',
+  'skew-x',
+  'skew-y',
+]);
 
 export const appearanceProps: PropertyDef[] = [
   exportedProp({

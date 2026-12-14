@@ -60,7 +60,9 @@ Viewport (pan/aspect heights/rulers), collapsible panels, drag suite with hard
 nesting constraints (hybrid), universal CSS layout surface, positioning system,
 ::before/::after + interactive states, preset components, node actions with
 export runtime, Playwright e2e, 1.0 declaration. Specced per SPEC-0005
-(grilled R1–R6), tickets #35–#45 under milestone #7.
+(grilled R1–R6), tickets #35–#45 under milestone #7. **Implemented** (all
+tickets #35–#45): 255 Vitest tests + 7 Playwright golden flows green,
+`npm run build` green, bundle within budget; version declared 1.0.0.
 
 **Exit:** designer builds, drags, previews interactions and exports a working
-interactive page without code; e2e golden flows green.
+interactive page without code; e2e golden flows green. — Met.

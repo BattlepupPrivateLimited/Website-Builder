@@ -53,3 +53,17 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] GitHub Pages deployment verified
 - [x] Performance pass
 - [x] License decision + public README
+
+## M6 - Editor completeness (SPEC-0005, milestone #7)
+
+- [x] Infra + declare 1.0.0 (#35: org read-only tighten, ruleset bypass, version bump)
+- [x] Viewport pan, aspect frame heights, rulers/grid/snap (#36)
+- [x] Collapsible panels, persisted (#37)
+- [x] Hybrid nesting constraints + grandfather warnings; legacy export retired (#38)
+- [x] Drag suite (palette, hierarchy, canvas) + reorder controls + grouping (#39)
+- [x] Universal layout surface + unit dropdowns (#40)
+- [x] Positioning system: anchors, pixel drag, z-index, overflow, align, transforms (#41)
+- [x] Pseudo-elements, interactive states, scoped exposing (#42)
+- [x] Presets: Card, Hero, Modal, Carousel shell (#43)
+- [x] Node actions + Preview mode + export runtime (#44)
+- [x] Playwright e2e golden flows + closeout (#45)

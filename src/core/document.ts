@@ -1,4 +1,5 @@
 import { clearOverride, setOverride } from './breakpoints';
+import { parentViolation, subtreeInternalViolation, subtreeViolation } from './constraints';
 import { resolveNodeDef } from './registry';
 import type { BuilderDocument, PropertyValue, SceneNode } from './types';
 
@@ -64,31 +65,69 @@ export function cloneWithNewIds(node: SceneNode): SceneNode {
     Object.fromEntries(
       Object.entries(props).map(([key, value]) => [key, typeof value === 'object' ? { ...value } : value]),
     );
-  const clone: SceneNode = {
-    ...node,
-    id: uid(),
-    props: cloneProps(node.props),
-    children: node.children.map(cloneWithNewIds),
-  };
-  if (node.overrides) {
-    clone.overrides = Object.fromEntries(
-      Object.entries(node.overrides).map(([bp, values]) => [bp, cloneProps(values)]),
-    );
-  }
-  if (node.component) {
-    clone.component = { ...node.component };
-    if (node.component.overrides) clone.component.overrides = cloneProps(node.component.overrides);
-    if (node.component.slots) {
-      clone.component.slots = Object.fromEntries(
-        Object.entries(node.component.slots).map(([name, children]) => [
-          name,
-          children.map(cloneWithNewIds),
-        ]),
+  const idMap = new Map<string, string>();
+  const cloneInner = (source: SceneNode): SceneNode => {
+    const newId = uid();
+    idMap.set(source.id, newId);
+    const clone: SceneNode = {
+      ...source,
+      id: newId,
+      props: cloneProps(source.props),
+      children: source.children.map(cloneInner),
+    };
+    if (source.overrides) {
+      clone.overrides = Object.fromEntries(
+        Object.entries(source.overrides).map(([bp, values]) => [bp, cloneProps(values)]),
       );
     }
-  }
-  if (node.editor) clone.editor = { ...node.editor };
-  return clone;
+    if (source.stateProps) {
+      clone.stateProps = Object.fromEntries(
+        Object.entries(source.stateProps).map(([state, values]) => [state, cloneProps(values ?? {})]),
+      );
+    }
+    if (source.actions) {
+      clone.actions = source.actions.map((action) => ({ ...action }));
+    }
+    if (source.component) {
+      clone.component = { ...source.component };
+      if (source.component.overrides) clone.component.overrides = cloneProps(source.component.overrides);
+      if (source.component.actionOverrides) {
+        clone.component.actionOverrides = source.component.actionOverrides.map((a) => ({ ...a }));
+      }
+      if (source.component.slots) {
+        clone.component.slots = Object.fromEntries(
+          Object.entries(source.component.slots).map(([name, children]) => [
+            name,
+            children.map(cloneInner),
+          ]),
+        );
+      }
+    }
+    if (source.editor) clone.editor = { ...source.editor };
+    return clone;
+  };
+  const result = cloneInner(node);
+  // Remap action targets that pointed inside the cloned subtree to the
+  // fresh ids (duplicating a modal keeps its open/close wiring internal);
+  // targets outside keep pointing at the originals.
+  const remap = (current: SceneNode): void => {
+    if (current.actions) {
+      for (const action of current.actions) {
+        if (action.targetId && idMap.has(action.targetId)) action.targetId = idMap.get(action.targetId);
+      }
+    }
+    for (const child of current.children) remap(child);
+    if (current.component?.actionOverrides) {
+      for (const action of current.component.actionOverrides) {
+        if (action.targetId && idMap.has(action.targetId)) action.targetId = idMap.get(action.targetId);
+      }
+    }
+    if (current.component?.slots) {
+      for (const slotChildren of Object.values(current.component.slots)) slotChildren.forEach(remap);
+    }
+  };
+  remap(result);
+  return result;
 }
 
 type ChildListRef = { parentId: string; list: string };
@@ -151,7 +190,7 @@ function insertIntoList(
 export function pasteSubtrees(
   root: SceneNode,
   sources: readonly SceneNode[],
-): { root: SceneNode; pastedIds: string[] } {
+): { root: SceneNode; pastedIds: string[]; skipped: string[] } {
   const isAncestor = (ancestorId: string, id: string): boolean => {
     let current = findParent(root, id);
     while (current) {
@@ -177,15 +216,30 @@ export function pasteSubtrees(
   const offsets = new Map<string, number>();
   let nextRoot = root;
   const pastedIds: string[] = [];
+  const skipped: string[] = [];
   for (const placement of placements) {
     const clone = cloneWithNewIds(placement.source);
+    const parent = findNode(nextRoot, placement.parentId);
+    // Hard nesting rules (Req 8): a paste that would create a new
+    // violation is skipped with a message instead of landing broken.
+    // Slot destinations render through definition placeholders, so only
+    // the subtree's internal edges are checked there.
+    const violation = !parent
+      ? 'Paste destination no longer exists.'
+      : placement.list === 'children'
+        ? subtreeViolation(parent, clone)
+        : subtreeInternalViolation(clone);
+    if (violation) {
+      skipped.push(violation);
+      continue;
+    }
     const key = `${placement.parentId}|${placement.list}`;
     const offset = offsets.get(key) ?? 0;
     offsets.set(key, offset + 1);
     nextRoot = insertIntoList(nextRoot, placement.parentId, placement.list, clone, placement.index + offset);
     pastedIds.push(clone.id);
   }
-  return { root: nextRoot, pastedIds };
+  return { root: nextRoot, pastedIds, skipped };
 }
 
 /**
@@ -283,6 +337,13 @@ export function insertNode(
   node: SceneNode,
   index = -1,
 ): SceneNode {
+  // Hard nesting rules (Req 8): inserting a subtree that would create a
+  // new violation throws; the UI surfaces the message and adds nothing.
+  const parent = findNode(root, parentId);
+  if (parent) {
+    const violation = subtreeViolation(parent, node);
+    if (violation) throw new Error(violation);
+  }
   return updateNode(root, parentId, (parent) => {
     const children = [...parent.children];
     if (index < 0 || index >= children.length) {
@@ -344,7 +405,233 @@ export function moveNode(
   // Moving a node into itself or its own descendant would delete the subtree:
   // after removal the target parent no longer exists. Reject as a no-op.
   if (findNode(node, parentId)) return root;
-  return insertNode(removeNode(root, id), parentId, node, index);
+  const destination = findNode(root, parentId);
+  if (!destination) return root;
+  // Destination edge only: the subtree's internal edges are unchanged by a
+  // move (pre-existing internal violations stay grandfathered).
+  const violation = parentViolation(destination, node.type);
+  if (violation) throw new Error(violation);
+  return insertIntoList(removeNode(root, id), parentId, 'children', node, index);
+}
+
+export type DropZone = 'before' | 'after' | 'inside';
+
+export interface DropTarget {
+  parentId: string;
+  list: string;
+  index: number;
+}
+
+/**
+ * Resolve a before/after/inside drop on `targetId` to a parent + index
+ * (shared by palette drag, hierarchy drag and canvas move, Req 11-13).
+ * Root before/after collapse to inside-root edges.
+ */
+export function resolveDropTarget(root: SceneNode, targetId: string, zone: DropZone): DropTarget | null {
+  const target = findNode(root, targetId);
+  if (!target) return null;
+  if (zone === 'inside') {
+    return { parentId: target.id, list: 'children', index: target.children.length };
+  }
+  const located = locateInLists(root, targetId);
+  if (!located) {
+    // Target is the root: before = first child slot, after = last.
+    return { parentId: root.id, list: 'children', index: zone === 'before' ? 0 : root.children.length };
+  }
+  return {
+    parentId: located.parentId,
+    list: located.list,
+    index: zone === 'before' ? located.index : located.index + 1,
+  };
+}
+
+/** Topmost ids (no ancestor in the set), in `ids` order. */
+function topmostIds(root: SceneNode, ids: readonly string[]): string[] {
+  const unique = [...new Set(ids)];
+  return unique.filter(
+    (id) =>
+      !unique.some((other) => {
+        if (other === id) return false;
+        let ancestor = findParent(root, id);
+        while (ancestor) {
+          if (ancestor.id === other) return true;
+          ancestor = findParent(root, ancestor.id);
+        }
+        return false;
+      }),
+  );
+}
+
+/**
+ * Move a set of nodes (the selection set, Req 12) to a destination
+ * parent/index. Destination-edge violations throw; internal edges of
+ * moved subtrees are grandfathered. Index refers to the list *before*
+ * removal (as produced by `resolveDropTarget`).
+ */
+export function moveNodes(
+  root: SceneNode,
+  ids: readonly string[],
+  parentId: string,
+  index: number,
+  list = 'children',
+): SceneNode {
+  const topmost = topmostIds(root, ids).filter((id) => id !== root.id);
+  if (topmost.length === 0) return root;
+  const destination = findNode(root, parentId);
+  if (!destination) return root;
+  for (const id of topmost) {
+    const node = findNode(root, id);
+    if (!node) continue;
+    if (findNode(node, parentId)) continue; // into own descendant: skip silently
+    if (list === 'children') {
+      const violation = parentViolation(destination, node.type);
+      if (violation) throw new Error(violation);
+    }
+  }
+  const movable = topmost
+    .filter((id) => {
+      const node = findNode(root, id);
+      return node !== undefined && !findNode(node, parentId);
+    })
+    // Preserve document order regardless of selection click order.
+    .sort((a, b) => flattenNodeIds(root).indexOf(a) - flattenNodeIds(root).indexOf(b));
+  if (movable.length === 0) return root;
+  let removedBefore = 0;
+  for (const id of movable) {
+    const located = locateInLists(root, id);
+    if (located && located.parentId === parentId && located.list === list && located.index < index) {
+      removedBefore += 1;
+    }
+  }
+  const nodes = movable.map((id) => findNode(root, id)).filter((n): n is SceneNode => n !== undefined);
+  let next = root;
+  for (const id of movable) next = removeNode(next, id);
+  let insertAt = Math.max(0, index - removedBefore);
+  for (const node of nodes) {
+    next = insertIntoList(next, parentId, list, node, insertAt);
+    insertAt += 1;
+  }
+  return next;
+}
+
+/** Swap a node with its previous/next sibling in the same list. */
+export function swapWithSibling(root: SceneNode, id: string, direction: -1 | 1): SceneNode {
+  const located = locateInLists(root, id);
+  if (!located) return root;
+  const parent = findNode(root, located.parentId);
+  if (!parent) return root;
+  const listNodes =
+    located.list === 'children'
+      ? parent.children
+      : (parent.component?.slots?.[located.list] ?? []);
+  const other = listNodes[located.index + direction];
+  if (!other) return root;
+  const next = moveNodes(root, [id], located.parentId, located.index + direction + (direction === 1 ? 1 : 0), located.list);
+  return next;
+}
+
+/** Indent: become the last child of the previous sibling (Req 32). */
+export function indentNode(root: SceneNode, id: string): SceneNode {
+  const located = locateInLists(root, id);
+  if (!located || located.index === 0) return root;
+  const parent = findNode(root, located.parentId);
+  if (!parent) return root;
+  const listNodes =
+    located.list === 'children' ? parent.children : (parent.component?.slots?.[located.list] ?? []);
+  const previous = listNodes[located.index - 1];
+  if (!previous) return root;
+  return moveNodes(root, [id], previous.id, previous.children.length);
+}
+
+/** Outdent: move out to after the parent in the grandparent (Req 32). */
+export function outdentNode(root: SceneNode, id: string): SceneNode {
+  const located = locateInLists(root, id);
+  if (!located) return root;
+  const parent = findNode(root, located.parentId);
+  if (!parent || parent.id === root.id) return root;
+  const parentLocated = locateInLists(root, parent.id);
+  if (!parentLocated) return root;
+  return moveNodes(root, [id], parentLocated.parentId, parentLocated.index + 1, parentLocated.list);
+}
+
+/**
+ * Wrap the selection in a Stack (Ctrl+G, Req 34): selected nodes keep
+ * document order inside a fresh stack inserted at the first node's
+ * position. Selection must share destination-edge validity against the
+ * stack (e.g. list items cannot be grouped into a Stack).
+ */
+export function groupSelection(
+  root: SceneNode,
+  ids: readonly string[],
+): { root: SceneNode; wrapperId: string | null } {
+  const ordered = flattenNodeIds(root).filter((id) => ids.includes(id));
+  const topmost = topmostIds(root, ordered).filter((id) => id !== root.id);
+  if (topmost.length === 0) return { root, wrapperId: null };
+  const firstLocated = locateInLists(root, topmost[0]);
+  if (!firstLocated) return { root, wrapperId: null };
+  const wrapper = createNode('stack', { name: 'Group' });
+  for (const id of topmost) {
+    const node = findNode(root, id);
+    if (!node) continue;
+    const violation = parentViolation(wrapper, node.type);
+    if (violation) throw new Error(violation);
+  }
+  const nodes = topmost.map((id) => findNode(root, id)).filter((n): n is SceneNode => n !== undefined);
+  let next = root;
+  for (const id of topmost) next = removeNode(next, id);
+  if (!findNode(next, firstLocated.parentId)) return { root, wrapperId: null };
+  // The first topmost node is earliest in document order, so no removed
+  // sibling sits before its slot: its index is still the insert point.
+  next = insertIntoList(
+    next,
+    firstLocated.parentId,
+    firstLocated.list,
+    { ...wrapper, children: nodes },
+    firstLocated.index,
+  );
+  return { root: next, wrapperId: wrapper.id };
+}
+
+/** Ungroup (Ctrl+Shift+G): replace a node with its children in-layer. */
+export function ungroupNode(root: SceneNode, id: string): SceneNode {
+  const located = locateInLists(root, id);
+  if (!located) return root;
+  const node = findNode(root, id);
+  const parent = findNode(root, located.parentId);
+  if (!node || !parent || id === root.id) return root;
+  for (const child of node.children) {
+    const violation = parentViolation(parent, child.type);
+    if (violation) throw new Error(violation);
+  }
+  let next = removeNode(root, id);
+  node.children.forEach((child, i) => {
+    next = insertIntoList(next, located.parentId, located.list, child, located.index + i);
+  });
+  return next;
+}
+
+/** Set collapsed/expanded on every node that has children (Expand/collapse all, Req 33). */
+export function setCollapsedSubtree(root: SceneNode, collapsed: boolean): SceneNode {
+  const walk = (node: SceneNode): SceneNode => {
+    const hasChildren = node.children.length > 0 || Object.values(node.component?.slots ?? {}).some((l) => l.length > 0);
+    let next: SceneNode = node;
+    const children = node.children.map(walk);
+    if (children.some((c, i) => c !== node.children[i])) next = { ...next, children };
+    if (next.component?.slots) {
+      const slots: Record<string, SceneNode[]> = {};
+      let changed = false;
+      for (const [name, slotChildren] of Object.entries(next.component.slots)) {
+        slots[name] = slotChildren.map(walk);
+        if (slots[name].some((c, i) => c !== slotChildren[i])) changed = true;
+      }
+      if (changed) next = { ...next, component: { ...next.component, slots } };
+    }
+    if (hasChildren && next.editor?.collapsed !== collapsed) {
+      next = { ...next, editor: { ...next.editor, collapsed } };
+    }
+    return next;
+  };
+  return walk(root);
 }
 
 function withRoot(document: BuilderDocument, root: SceneNode): BuilderDocument {

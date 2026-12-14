@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createNode } from '../core/document';
+import type { SceneNode } from '../core/types';
+import { registerBuiltinNodes } from '../elements';
+import { CollapsibleSection } from './CollapsibleSection';
+import { HierarchyPanel } from './HierarchyPanel';
+import { Inspector } from './Inspector';
+import { InspectorField } from './InspectorField';
+
+registerBuiltinNodes();
+
+afterEach(() => cleanup());
+beforeEach(() => localStorage.clear());
+
+describe('collapsible panels (Req 7)', () => {
+  it('toggles with aria-expanded and persists to localStorage', () => {
+    render(
+      <CollapsibleSection id="test-sec" title="Tokens">
+        <p>Body content</p>
+      </CollapsibleSection>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Collapse Tokens' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Body content')).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Expand Tokens' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Body content')).toBeNull();
+    expect(localStorage.getItem('website-builder:collapsed-sections')).toContain('"test-sec":true');
+  });
+
+  it('starts collapsed when persisted', () => {
+    localStorage.setItem('website-builder:collapsed-sections', JSON.stringify({ 'test-sec': true }));
+    render(
+      <CollapsibleSection id="test-sec" title="Tokens">
+        <p>Body content</p>
+      </CollapsibleSection>,
+    );
+    expect(screen.queryByText('Body content')).toBeNull();
+  });
+});
+
+describe('CssLength unit dropdown (Req 21)', () => {
+  it('edits numeric + unit and preserves keywords', () => {
+    const onChange = vi.fn();
+    const width = createNode('stack').props;
+    void width;
+    const { container } = render(
+      <InspectorField
+        property={{
+          name: 'width',
+          label: 'Width',
+          type: 'string',
+          default: 'auto',
+          hint: 'css-length' as never,
+          css: 'width',
+        }}
+        value="24px"
+        onChange={onChange}
+      />,
+    );
+    expect(container.querySelector('.css-length-field')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Width unit'), { target: { value: 'rem' } });
+    expect(onChange).toHaveBeenCalledWith('24rem');
+    fireEvent.change(screen.getByLabelText('Width unit'), { target: { value: 'auto' } });
+    expect(onChange).toHaveBeenCalledWith('auto');
+  });
+});
+
+describe('Inspector M6 sections', () => {
+  const baseProps = {
+    canDelete: true,
+    breakpoints: [],
+    activeBreakpointId: null,
+    onActivateBreakpoint: vi.fn(),
+    onChange: vi.fn(),
+    onChangeAtBreakpoint: vi.fn(),
+    onClearOverride: vi.fn(),
+    onRename: vi.fn(),
+    onDelete: vi.fn(),
+  };
+
+  it('shows pseudo enable toggles and knotifies the parent', () => {
+    const onTogglePseudo = vi.fn();
+    const node = createNode('heading');
+    render(<Inspector {...baseProps} node={node} onTogglePseudo={onTogglePseudo} />);
+    fireEvent.click(screen.getByLabelText('Enable ::before'));
+    expect(onTogglePseudo).toHaveBeenCalledWith('before', true);
+  });
+
+  it('adds an action and picks a rename-safe target from the node picker', () => {
+    const onActionsChange = vi.fn();
+    const node = createNode('button');
+    render(
+      <Inspector
+        {...baseProps}
+        node={node}
+        onActionsChange={onActionsChange}
+        pageNodes={[{ id: 'target-1', name: 'Hero', label: 'Section' }]}
+        pages={[{ id: 'p2', slug: 'about', name: 'About' }]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '+ Add action' }));
+    const added = onActionsChange.mock.calls[0][0];
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ trigger: 'click', kind: 'toggle' });
+  });
+
+  it('shows the grandfathered constraint warning', () => {
+    render(
+      <Inspector {...baseProps} node={createNode('list-item')} constraintWarning="List Item must be placed inside a list" />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('List Item must be placed inside');
+  });
+});
+
+describe('HierarchyPanel M6 affordances', () => {
+  it('renders constraint badges, expand/collapse-all, and row actions call back', () => {
+    const onMoveOp = vi.fn();
+    const onExpandAll = vi.fn();
+    const root: SceneNode = {
+      ...createNode('page'),
+      children: [createNode('list-item')],
+    };
+    const item = root.children[0];
+    render(
+      <HierarchyPanel
+        root={root}
+        selectedIds={[item.id]}
+        onSelect={vi.fn()}
+        onToggleCollapsed={vi.fn()}
+        onMoveOp={onMoveOp}
+        onExpandAll={onExpandAll}
+        violations={new Map([[item.id, 'List Item must be placed inside a list']])}
+      />,
+    );
+    expect(screen.getByLabelText(/Nesting warning/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(onExpandAll).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getByRole('button', { name: `Move ${item.name} down` }));
+    expect(onMoveOp).toHaveBeenCalledWith(item.id, 'down');
+  });
+
+  it('Alt+Arrow keys move the row', () => {
+    const onMoveOp = vi.fn();
+    const root: SceneNode = { ...createNode('page'), children: [createNode('heading')] };
+    const heading = root.children[0];
+    render(
+      <HierarchyPanel root={root} selectedIds={[heading.id]} onSelect={vi.fn()} onToggleCollapsed={vi.fn()} onMoveOp={onMoveOp} />,
+    );
+    // The keydown handler lives on the treeitem <li>; fire there directly.
+    const row = document.querySelector(`[data-tree-id="${heading.id}"]`);
+    fireEvent.keyDown(row as Element, { key: 'ArrowDown', altKey: true });
+    expect(onMoveOp).toHaveBeenCalledWith(heading.id, 'down');
+  });
+});

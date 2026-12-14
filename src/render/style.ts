@@ -1,6 +1,14 @@
 import { CUSTOM_CSS_PROPERTY } from '../core/properties';
+import { resolveNodeDef } from '../core/registry';
 import { formatPropertyValue, isTokenRef } from '../core/tokens';
-import type { NodeDef, PropertyDef, PropertyValue, SceneNode } from '../core/types';
+import {
+  isPseudoType,
+  type InteractiveState,
+  type NodeDef,
+  type PropertyDef,
+  type PropertyValue,
+  type SceneNode,
+} from '../core/types';
 
 type Props = Record<string, PropertyValue>;
 
@@ -36,6 +44,19 @@ export function resolveStyle(
     if (value !== '') style[canonicalPropertyName(property.css)] = value;
   }
 
+  // Positioning anchors (Req 23): a set anchor overrides the inset edges
+  // and implies absolute positioning unless position is already non-static.
+  const anchorStyle = resolveAnchorStyle(props);
+  Object.assign(style, anchorStyle.declarations);
+
+  // Transform components (Req 28) compose into one `transform`, with the
+  // anchor centering translation first so both survive.
+  const transformParts: string[] = [];
+  if (anchorStyle.translate) transformParts.push(anchorStyle.translate);
+  const userTransform = resolveTransform(props);
+  if (userTransform) transformParts.push(userTransform);
+  if (transformParts.length > 0) style.transform = transformParts.join(' ');
+
   // Advanced raw CSS (#17): applied last, so explicit declarations win over
   // PropertyDef resolution on conflict. Read straight from props so it also
   // works for defs registered without the property (older docs, components).
@@ -45,6 +66,148 @@ export function resolveStyle(
   }
 
   return style;
+}
+
+function stringProp(props: Props, name: string): string {
+  const value = props[name];
+  if (value === undefined || value === null || typeof value === 'boolean') return '';
+  if (isTokenRef(value)) return formatPropertyValue(value);
+  return String(value);
+}
+
+/**
+ * 9-point anchor (Req 23) -> inset declarations + optional centering
+ * translate. Corner anchors pin two edges at the offsets; edge anchors
+ * pin one edge at the offset and center the other axis with a
+ * `calc(-50% + offset)` translation; stretch pins all four edges.
+ * Explicit top/right/bottom/left props still apply to edges the anchor
+ * does not mention.
+ */
+export function resolveAnchorStyle(props: Props): { declarations: Record<string, string>; translate?: string } {
+  const anchor = stringProp(props, 'anchor');
+  if (!anchor || anchor === 'none') return { declarations: {} };
+  const ox = stringProp(props, 'offset-x') || '0px';
+  const oy = stringProp(props, 'offset-y') || '0px';
+  const declarations: Record<string, string> = {};
+  const position = stringProp(props, 'position');
+  if (!position || position === 'static') declarations.position = 'absolute';
+  const centerX = `calc(-50% + ${ox})`;
+  const centerY = `calc(-50% + ${oy})`;
+  let translate: string | undefined;
+  switch (anchor) {
+    case 'stretch':
+      declarations.top = oy;
+      declarations.right = ox;
+      declarations.bottom = oy;
+      declarations.left = ox;
+      break;
+    case 'top-left':
+      declarations.top = oy;
+      declarations.left = ox;
+      break;
+    case 'top-center':
+      declarations.top = oy;
+      declarations.left = '50%';
+      translate = `translateX(${centerX})`;
+      break;
+    case 'top-right':
+      declarations.top = oy;
+      declarations.right = ox;
+      break;
+    case 'center-left':
+      declarations.left = ox;
+      declarations.top = '50%';
+      translate = `translateY(${centerY})`;
+      break;
+    case 'center':
+      declarations.left = '50%';
+      declarations.top = '50%';
+      translate = `translate(${centerX}, ${centerY})`;
+      break;
+    case 'center-right':
+      declarations.right = ox;
+      declarations.top = '50%';
+      translate = `translateY(${centerY})`;
+      break;
+    case 'bottom-left':
+      declarations.bottom = oy;
+      declarations.left = ox;
+      break;
+    case 'bottom-center':
+      declarations.bottom = oy;
+      declarations.left = '50%';
+      translate = `translateX(${centerX})`;
+      break;
+    case 'bottom-right':
+      declarations.bottom = oy;
+      declarations.right = ox;
+      break;
+    default:
+      return { declarations: {} };
+  }
+  return { declarations, translate };
+}
+
+/** Compose translate/rotate/scale/skew component props (Req 28). Empty when unset. */
+export function resolveTransform(props: Props): string {
+  const parts: string[] = [];
+  const tx = stringProp(props, 'translate-x');
+  const ty = stringProp(props, 'translate-y');
+  if (tx || ty) parts.push(`translate(${tx || '0px'}, ${ty || '0px'})`);
+  const rotate = stringProp(props, 'rotate');
+  if (rotate) parts.push(`rotate(${rotate})`);
+  const scale = props.scale;
+  if (typeof scale === 'number' && scale !== 1) parts.push(`scale(${scale})`);
+  else if (typeof scale === 'string' && scale !== '' && scale !== '1') parts.push(`scale(${scale})`);
+  const skewX = stringProp(props, 'skew-x');
+  const skewY = stringProp(props, 'skew-y');
+  if (skewX || skewY) parts.push(`skew(${skewX || '0deg'}, ${skewY || '0deg'})`);
+  return parts.join(' ');
+}
+
+/**
+ * Declarations for one interactive-state layer (Req 30): the node's
+ * `stateProps[state]` values resolved through the def's PropertyDefs.
+ */
+export function stateStyleDeclarations(
+  def: NodeDef,
+  node: SceneNode,
+  state: InteractiveState,
+  props: Props = node.props,
+): Record<string, string> {
+  void props;
+  const layer = node.stateProps?.[state];
+  if (!layer) return {};
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(layer)) {
+    const property = def.properties.find((p) => p.name === name);
+    if (!property?.css || value === '' || value === undefined) continue;
+    const formatted = formatValue(property, value);
+    if (formatted !== '') out[canonicalPropertyName(property.css)] = formatted;
+  }
+  return out;
+}
+
+/**
+ * Declarations for a ::before/::after pseudo node (Req 29): its props
+ * through its def, plus `content` as a quoted CSS string. The pseudo
+ * node's own `display` etc. resolve like any node's style.
+ */
+export function pseudoStyleDeclarations(
+  pseudoNode: SceneNode,
+  props: Props = pseudoNode.props,
+): Record<string, string> {
+  if (!isPseudoType(pseudoNode.type)) return {};
+  const declarations = resolveStyle(resolveNodeDef(pseudoNode.type), pseudoNode, props);
+  const content = props.content;
+  const text =
+    content === undefined || content === null
+      ? ''
+      : isTokenRef(content)
+        ? formatPropertyValue(content)
+        : String(content);
+  declarations.content = JSON.stringify(text);
+  return declarations;
 }
 
 const CUSTOM_PROPERTY_NAME = /^-{0,2}[a-zA-Z_][a-zA-Z0-9_-]*$/;
