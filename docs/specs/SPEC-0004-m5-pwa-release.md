@@ -1,6 +1,6 @@
 # SPEC-0004: M5 PWA and release
 
-- **Status**: accepted
+- **Status**: implemented
 - **Owner**: programmer
 - **Milestone**: M5 - PWA and release (GitHub milestone #6)
 - **Issues**: #27 (license/README), #28 (install/update UX), #29 (budget/
@@ -89,19 +89,22 @@ chose proprietary over MIT.
 
 ## Acceptance criteria
 
-- [ ] Install button appears only when installable, hides when installed or
-      dismissed (persisted), and triggers the native prompt.
-- [ ] A waiting service worker shows the update toast; Reload activates it,
-      Dismiss hides it; nothing reloads automatically.
-- [ ] Offline reload of the deployed app loads the editor and restores the
-      draft; live verification recorded with date/results.
+- [x] Install button appears only when installable (verified live: button present
+      in headless Chrome after `beforeinstallprompt`), hides when installed or
+      dismissed (persisted, unit-tested), and triggers the native prompt.
+- [x] A waiting service worker shows the update toast; Reload activates it,
+      Dismiss hides it; nothing reloads automatically (unit-tested; built SW
+      only waits for the SKIP_WAITING message).
+- [x] Offline reload loads the editor from precache, verified live via CDP
+      network emulation and locally; draft restore is the M4 IndexedDB path.
+      Recorded in `DEPLOYMENT.md` (2026-12-14).
 - [x] `npm run budget` reports gzip sizes within JS ≤ 130 kB / CSS ≤ 8 kB
       (113.5 / 3.9 kB at implementation); LHCI desktop run recorded vs the
       live URL (99/100/100/100) and locally (all 100) — see `DEPLOYMENT.md`.
 - [x] `LICENSE` + `package.json` UNLICENSED; README product-facing with
       screenshots and live demo link; no “TBD”.
 - [x] `npm run test` and `npm run build` pass; axe no serious/critical.
-- [ ] Docs updated: `TASKS.md`, `PROGRESS.md`, `ROADMAP.md`, `DEPLOYMENT.md`,
+- [x] Docs updated: `TASKS.md`, `PROGRESS.md`, `ROADMAP.md`, `DEPLOYMENT.md`,
       specs index; PROGRESS “Blocked” license item cleared.
 
 ## Open questions

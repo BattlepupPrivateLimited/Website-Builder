@@ -7,12 +7,14 @@
 ## Now
 
 - **Milestone**: M5 PWA and release (GitHub milestone #6) - implemented
-  per SPEC-0004, pending merge. Tickets #27-#30 cut from the spec.
+  per SPEC-0004 and merged (#31, squash `367b664`); live re-verification done
+  (Lighthouse 100s, Install button present, offline reload renders editor).
+  Docs closeout lands with this update; milestone #6 to close on merge.
 - **State**: M4 merged (#26, squash `a353e65`); GitHub milestone #5 closed by
-  that merge. M5 evidence at implementation: 215 Vitest tests (26 files),
-  bundle JS 113.5 kB gzip / CSS 3.9 kB gzip, LHCI desktop 100s locally and
-  99/100/100/100 on the live URL (pre-M5 build), CDP offline-reload verified
-  on the preview build. Post-merge live re-verification tracked in #30.
+  that merge. M5 evidence: 215 Vitest tests (26 files), bundle JS 113.5 kB
+  gzip / CSS 3.9 kB gzip, LHCI desktop 100s locally and live, CDP offline
+  reload verified locally and against the live URL. Only open item: the
+  release-please admin toggle (#30, user action).
 
 ## Done
 
@@ -64,8 +66,8 @@
 
 ## Next
 
-1. Post-merge closeout (#30): re-verify live install/update/offline on the deployed
-   M5 build, mark SPEC-0004 implemented, close milestone #6.
+1. User action (#30): enable "Allow GitHub Actions to create and approve pull
+   requests" + workflow Read/write permissions so release-please goes green.
 2. Follow-up: canvas drag-to-move/reparent (core `moveNode` exists, no UI yet).
 3. Follow-up: export-to-folder (`dist-site/`), Playwright e2e (KI-006).
 
