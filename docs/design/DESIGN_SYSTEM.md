@@ -158,7 +158,9 @@ and non-active canvas frames rendered inert/out of the tab order.
   Assets, Elements) and right section (Page, Project) shares
   `CollapsibleSection`: uppercase title button with ▸/▾, `aria-expanded` +
   `aria-controls`, persisted in localStorage, default expanded. Header actions
-  (+ Page, Import) stay outside the toggle.
+  (+ Page, Import) stay outside the toggle. Every inspector group (property
+  groups plus Align & order, Pseudo elements and Interactions) uses the same
+  toggle pattern; Advanced starts folded, the rest start expanded.
 - **Viewport**: Space+drag / middle-drag pan from anywhere (grab/grabbing
   cursors), Ctrl+wheel zooms to the cursor; frame heights follow the aspect
   switcher (Auto by width · 16:9 · 4:3 · 1:1 · 9:16 · custom) with taller
@@ -169,15 +171,22 @@ and non-active canvas frames rendered inert/out of the tab order.
   fires node actions and turns selection off (badge reads "Preview").
 - **Drag affordances**: insertion indicator = accent inset bar (before/after)
   or outline (inside) on canvas nodes and hierarchy rows alike; Esc cancels.
-  Hierarchy rows are drag-only (owner, post-M6): a grip handle (⠿) at the row
-  end and grab cursor; no per-row buttons. Alt+Arrow is the keyboard
-  equivalent. Grandfathered nesting violations show a ⚠ badge (title =
-  message) in hierarchy and an alert in the inspector. Palette elements and
-  component instances drag onto the canvas the same way (empty frame space
-  drops inside the page root); plain clicks still add/insert.
+  Hierarchy rows are drag-only apart from the visibility eye: a grip handle
+  (⠿) at the row end and grab cursor. Alt+Arrow is the keyboard equivalent.
+  Grandfathered nesting violations show a ⚠ badge (title = message) in
+  hierarchy and an alert in the inspector. Palette elements and component
+  instances drag onto the canvas the same way (empty frame space drops inside
+  the page root); plain clicks still add/insert.
 - **Hierarchy**: topmost section of the left panel (above Pages); dashed
   indent guides per depth level, Expand/Collapse all in the header, selection
-  auto-scrolls into view.
+  auto-scrolls into view. Each row has an eye toggle (◉ shown / ◌ hidden,
+  `aria-pressed`) mirrored in the inspector header. Hidden nodes are dimmed in
+  the hierarchy and skipped on the canvas, but stay in the model, export and
+  Preview.
+- **Spacing and Expand**: new elements start with zero padding/margin (the
+  scene also resets user-agent spacing, so authored values are the only
+  spacing). Every node has an **Expand** field (stored as `flex-grow`) that
+  fills free space along the parent flex direction.
 - **Canvas margin**: frames sit in a large bounded margin (720px top /
   480px sides strip padding, initial scroll offset into it) so panning
   feels free in every direction without literally infinite scroll space.
