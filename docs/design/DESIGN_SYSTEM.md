@@ -155,12 +155,13 @@ and non-active canvas frames rendered inert/out of the tab order.
 ## M6 editor patterns (SPEC-0005)
 
 - **Collapsible panels**: every left section (Pages, Design Tokens, Components,
-  Assets, Elements) and right section (Page, Project) shares
-  `CollapsibleSection`: uppercase title button with ▸/▾, `aria-expanded` +
-  `aria-controls`, persisted in localStorage, default expanded. Header actions
-  (+ Page, Import) stay outside the toggle. Every inspector group (property
-  groups plus Align & order, Pseudo elements and Interactions) uses the same
-  toggle pattern; Advanced starts folded, the rest start expanded.
+  Assets, Elements) shares `CollapsibleSection`: uppercase title button with
+  ▸/▾, `aria-expanded` + `aria-controls`, persisted in localStorage, default
+  expanded. Header actions (+ Page, Import) stay outside the toggle. The Page
+  and Project sections live in the settings dialog and use the same component.
+  Every inspector group (property groups plus Arrange, Position & order,
+  Pseudo elements and Interactions) uses the same toggle pattern; Advanced
+  starts folded, the rest start expanded.
 - **Viewport**: Space+drag / middle-drag pan from anywhere (grab/grabbing
   cursors), Ctrl+wheel zooms to the cursor; frame heights follow the aspect
   switcher (Auto by width · 16:9 · 4:3 · 1:1 · 9:16 · custom) with taller
@@ -185,8 +186,11 @@ and non-active canvas frames rendered inert/out of the tab order.
   Preview.
 - **Spacing and Expand**: new elements start with zero padding/margin (the
   scene also resets user-agent spacing, so authored values are the only
-  spacing). Every node has an **Expand** field (stored as `flex-grow`) that
-  fills free space along the parent flex direction.
+  spacing). Spacing holds the padding/margin shorthands plus gap/row-gap/
+  column-gap; per-side margin/padding overrides live in their own Per-side
+  spacing group so they do not read as duplicate fields. Every node has an
+  **Expand** field (stored as `flex-grow`) that fills free space along the
+  parent flex direction.
 - **Overflow editing**: while editing, clip/scroll containers render open with
   a dashed edge marking where the real site clips; the breakpoint frame keeps
   its dashed viewport outline at the top and content extends downwards. Only
@@ -206,6 +210,22 @@ and non-active canvas frames rendered inert/out of the tab order.
   panels (or focus a seam and use Arrow keys) to resize them; widths are
   clamped to a usable range. The hierarchy and Elements palette have filter
   searches on the left, and the inspector filters properties on the right.
+- **Arrange meta-operators**: an Arrange section at the top of the inspector
+  and a right-click menu on canvas elements share one icon grid: align item
+  (left/center/right/top/middle/bottom via auto margins), container
+  (justify/align center), expand (horizontal/vertical, maximize width/height)
+  and arrange as (flex row/column, grid, flow). Commands are ordinary prop
+  edits, so they stay undoable and breakpoint-aware.
+- **Icon controls**: reset buttons use ↺ and the toolbar dirty state uses a
+  filled dot (✓ when saved); both keep screen-reader text/`aria-label`.
+- **Right panel order**: node editing comes first — node header with
+  name/move/visibility/delete, Arrange, breakpoint scope, property search,
+  properties, pseudo elements, interactions, then Position & order. Page and
+  project metadata moved out to a settings dialog opened from the toolbar
+  (and after New); they are no longer an always-visible section.
+- **Body root**: the page root is labelled Body. Export renders it as the real
+  `<body>` element (one body per page); the canvas renders it as a div because
+  a nested body is invalid inside the editor.
 - **Canvas margin**: frames sit in a large bounded margin (720px top /
   480px sides strip padding, initial scroll offset into it) so panning
   feels free in every direction without literally infinite scroll space.
