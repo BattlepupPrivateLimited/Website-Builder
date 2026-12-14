@@ -26,6 +26,8 @@ interface HierarchyPanelProps {
   onExpandAll?: (collapsed: boolean) => void;
   /** Grandfathered constraint warnings by node id (M6 #38). */
   violations?: ReadonlyMap<string, string>;
+  /** Toggle editor visibility for a node (eye control on each row). */
+  onToggleHidden?: (id: string) => void;
 }
 
 /**
@@ -105,6 +107,7 @@ interface TreeRowProps {
   onToggleCollapsed: (id: string) => void;
   onMoveOp?: HierarchyPanelProps['onMoveOp'];
   violations?: ReadonlyMap<string, string>;
+  onToggleHidden?: (id: string) => void;
   dropTarget?: { id: string; zone: DropZone } | null;
   onRowPointerDown?: (node: SceneNode, event: ReactPointerEvent) => void;
 }
@@ -119,6 +122,7 @@ function TreeRow({
   onToggleCollapsed,
   onMoveOp,
   violations,
+  onToggleHidden,
   dropTarget,
   onRowPointerDown,
 }: TreeRowProps) {
@@ -128,6 +132,7 @@ function TreeRow({
   const hasChildren = allChildren.length > 0;
   const collapsed = !searching && Boolean(node.editor?.collapsed);
   const isSelected = selectedIds.includes(node.id);
+  const hidden = Boolean(node.editor?.hidden);
   const warning = violations?.get(node.id);
   const dropZone = dropTarget?.id === node.id ? dropTarget.zone : null;
 
@@ -168,7 +173,7 @@ function TreeRow({
       onKeyDown={handleKeyDown}
     >
       <div
-        className={`tree-row${isSelected ? ' is-selected' : ''}${dropZone ? ` is-drop-${dropZone}` : ''}`}
+        className={`tree-row${isSelected ? ' is-selected' : ''}${hidden ? ' is-hidden' : ''}${dropZone ? ` is-drop-${dropZone}` : ''}`}
         style={{ paddingLeft: 8 + depth * 14 }}
         onClick={handleClick}
         onPointerDown={(event) => onRowPointerDown?.(node, event)}
@@ -195,6 +200,21 @@ function TreeRow({
           </span>
         )}
         <span className="tree-type">{def.label}</span>
+        {onToggleHidden && (
+          <button
+            type="button"
+            className={`tree-visibility${hidden ? ' is-hidden' : ''}`}
+            aria-label={`${hidden ? 'Show' : 'Hide'} ${node.name}`}
+            aria-pressed={!hidden}
+            title={hidden ? 'Show on canvas' : 'Hide from canvas (still exported)'}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleHidden(node.id);
+            }}
+          >
+            <span aria-hidden>{hidden ? '◌' : '◉'}</span>
+          </button>
+        )}
         {onRowPointerDown && (
           <span className="tree-drag-handle" aria-hidden title="Drag to reorder">
             ⠿
@@ -215,6 +235,7 @@ function TreeRow({
               onToggleCollapsed={onToggleCollapsed}
               onMoveOp={onMoveOp}
               violations={violations}
+              onToggleHidden={onToggleHidden}
               dropTarget={dropTarget}
               onRowPointerDown={onRowPointerDown}
             />
@@ -239,6 +260,7 @@ export function HierarchyPanel({
   onMoveOp,
   onExpandAll,
   violations,
+  onToggleHidden,
 }: HierarchyPanelProps) {
   const [internalQuery, setInternalQuery] = useState('');
   const query = controlledQuery ?? internalQuery;
@@ -380,6 +402,7 @@ export function HierarchyPanel({
             onToggleCollapsed={onToggleCollapsed}
             onMoveOp={onMoveOp}
             violations={violations}
+            onToggleHidden={onToggleHidden}
             dropTarget={dropTarget}
             onRowPointerDown={handleRowPointerDown}
           />

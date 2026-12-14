@@ -60,6 +60,9 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   // Pseudo nodes exist only as generated CSS (canvas <style> / exported
   // rules); they are edited via hierarchy/inspector, never rendered here.
   if (isPseudoType(node.type)) return null;
+  // Editor visibility is canvas-only: hidden nodes stay in the model and
+  // export, and Preview shows the real site.
+  if (node.editor?.hidden && !previewMode) return null;
   const def = resolveNodeDef(node.type);
   const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
   const selectId = resolveSelectId ? resolveSelectId(node.id) : node.id;

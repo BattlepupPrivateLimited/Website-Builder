@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   overrideCounts,
   resolveEffectiveProps,
@@ -78,6 +78,8 @@ interface InspectorProps {
   pages?: readonly InspectorPageOption[];
   /** Align/distribute/z-order ops for positioned nodes (M6 #41). */
   onAlign?: (op: AlignOp) => void;
+  /** Toggle editor visibility for this node (hierarchy eye equivalent). */
+  onToggleHidden?: () => void;
 }
 
 const GROUP_ORDER = [
@@ -157,6 +159,52 @@ function isContextuallyVisible(
 const ACTION_TRIGGERS: NodeAction['trigger'][] = ['click', 'hover', 'load', 'submit'];
 const ACTION_KINDS: NodeAction['kind'][] = ['show', 'hide', 'toggle', 'scroll-to', 'navigate'];
 
+interface InspectorGroupProps {
+  id: string;
+  title: string;
+  /** Advanced starts folded; every other section starts expanded. */
+  defaultCollapsed?: boolean;
+  ariaLabel?: string;
+  children: ReactNode;
+}
+
+/** One collapsible inspector section with an accessible header toggle. */
+function InspectorGroup({
+  id,
+  title,
+  defaultCollapsed = false,
+  ariaLabel,
+  children,
+}: InspectorGroupProps) {
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const bodyId = `inspector-group-${id}`;
+  return (
+    <section className="inspector-group" aria-label={ariaLabel}>
+      <h3 className="inspector-group-title">
+        <button
+          type="button"
+          className="inspector-group-toggle"
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          onClick={() => setCollapsed((current) => !current)}
+        >
+          <span>{title}</span>
+          <span aria-hidden>{collapsed ? '▸' : '▾'}</span>
+        </button>
+      </h3>
+      {!collapsed && (
+        <div id={bodyId} className="inspector-group-body">
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function groupId(group: string): string {
+  return group.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 /**
  * Property inspector with breakpoint editing (M2 #14, ADR-0003/0005): the
  * scope selector picks Base or a breakpoint; at a breakpoint, fields show
@@ -189,10 +237,10 @@ export function Inspector({
   pageNodes,
   pages,
   onAlign,
+  onToggleHidden,
 }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const [overridesOnly, setOverridesOnly] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [stateTab, setStateTab] = useState<'default' | InteractiveState>('default');
   useEffect(() => {
     setOverridesOnly(false);
@@ -335,11 +383,26 @@ export function Inspector({
             </button>
           </div>
         )}
-        {canDelete && (
-          <button type="button" className="button danger" onClick={onDelete}>
-            Delete node
-          </button>
-        )}
+        <div className="node-header-actions">
+          {onToggleHidden && (
+            <button
+              type="button"
+              className="button ghost node-visibility-toggle"
+              aria-pressed={!node.editor?.hidden}
+              aria-label={node.editor?.hidden ? 'Show node' : 'Hide node'}
+              title={node.editor?.hidden ? 'Show on canvas' : 'Hide from canvas (still exported)'}
+              onClick={onToggleHidden}
+            >
+              <span aria-hidden>{node.editor?.hidden ? '◌' : '◉'}</span>{' '}
+              {node.editor?.hidden ? 'Show' : 'Hide'}
+            </button>
+          )}
+          {canDelete && (
+            <button type="button" className="button danger" onClick={onDelete}>
+              Delete node
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="inspector-breakpoint-bar">
@@ -408,33 +471,18 @@ export function Inspector({
       )}
 
       {groups.map(([group, groupProps]) => (
-        <section key={group} className="inspector-group">
-          <h3 className="inspector-group-title">
-            {group === 'Advanced' ? (
-              <button
-                type="button"
-                className="inspector-group-toggle"
-                aria-expanded={advancedOpen}
-                onClick={() => setAdvancedOpen((open) => !open)}
-              >
-                <span>Advanced</span>
-                <span aria-hidden>{advancedOpen ? '▾' : '▸'}</span>
-              </button>
-            ) : (
-              <span>{group}</span>
-            )}
-          </h3>
-          {group === 'Advanced' && !advancedOpen
-            ? null
-            : groupProps.map(renderField)}
-        </section>
+        <InspectorGroup
+          key={group}
+          id={`prop-${groupId(group)}`}
+          title={group}
+          defaultCollapsed={group === 'Advanced'}
+        >
+          {groupProps.map(renderField)}
+        </InspectorGroup>
       ))}
 
       {onAlign && (
-        <section className="inspector-group" aria-label="Align and order">
-          <h3 className="inspector-group-title">
-            <span>Align &amp; order</span>
-          </h3>
+        <InspectorGroup id="align-order" title="Align & order" ariaLabel="Align and order">
           <div className="node-move-actions">
             <button type="button" className="button ghost" onClick={() => onAlign('align-left')}>Align left</button>
             <button type="button" className="button ghost" onClick={() => onAlign('align-center')}>Align center</button>
@@ -448,14 +496,11 @@ export function Inspector({
             <button type="button" className="button ghost" onClick={() => onAlign('send-backward')}>Send backward</button>
           </div>
           <p className="panel-hint">Applies to absolutely-positioned nodes in the selection.</p>
-        </section>
+        </InspectorGroup>
       )}
 
       {onTogglePseudo && !isPseudoType(node.type) && (
-        <section className="inspector-group" aria-label="Pseudo elements">
-          <h3 className="inspector-group-title">
-            <span>Pseudo elements</span>
-          </h3>
+        <InspectorGroup id="pseudo-elements" title="Pseudo elements" ariaLabel="Pseudo elements">
           <label className="component-expose-option">
             <input
               type="checkbox"
@@ -473,14 +518,11 @@ export function Inspector({
             Enable ::after
           </label>
           <p className="panel-hint">Pseudo nodes appear in the hierarchy — select one to edit its content and styles.</p>
-        </section>
+        </InspectorGroup>
       )}
 
       {onActionsChange && (
-        <section className="inspector-group" aria-label="Interactions">
-          <h3 className="inspector-group-title">
-            <span>Interactions</span>
-          </h3>
+        <InspectorGroup id="interactions" title="Interactions" ariaLabel="Interactions">
           {actions.length === 0 && <p className="panel-hint">No actions yet. Add one to react to click, hover, load or submit.</p>}
           {actions.map((action, index) => (
             <div key={action.id} className="action-row">
@@ -596,7 +638,7 @@ export function Inspector({
           >
             + Add action
           </button>
-        </section>
+        </InspectorGroup>
       )}
     </div>
   );

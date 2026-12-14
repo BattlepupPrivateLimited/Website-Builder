@@ -23,6 +23,19 @@ describe('NodeView form and media rendering', () => {
     expect(label?.textContent).toBe('Email');
   });
 
+  it('hides editor-hidden nodes on the canvas but still shows them in preview', () => {
+    const hidden: SceneNode = {
+      ...node('heading', { text: 'Hidden heading' }),
+      editor: { hidden: true },
+    };
+    const { container, rerender } = render(
+      <NodeView node={hidden} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    expect(container.querySelector('h2')).toBeNull();
+    rerender(<NodeView node={hidden} selectedIds={[]} onSelect={vi.fn()} previewMode />);
+    expect(container.querySelector('h2')?.textContent).toBe('Hidden heading');
+  });
+
   it('renders a required email input read-only, and checked checkboxes checked', () => {
     const { container } = render(
       <NodeView

@@ -17,6 +17,8 @@ interface ComponentInspectorProps {
   onSlotRemove: (slotName: string, childId: string) => void;
   onSlotClear: (slotName: string) => void;
   onSelectNode: (id: string) => void;
+  /** Toggle editor visibility for the instance (same as the hierarchy eye). */
+  onToggleHidden?: () => void;
 }
 
 const SLOT_ADD_TYPES: { type: string; label: string }[] = [
@@ -43,6 +45,7 @@ export function ComponentInspector({
   onSlotRemove,
   onSlotClear,
   onSelectNode,
+  onToggleHidden,
 }: ComponentInspectorProps) {
   const instance = node.component;
   return (
@@ -61,6 +64,20 @@ export function ComponentInspector({
           <span className="node-meta-sep">/</span>
           <span>Instance</span>
         </div>
+        {onToggleHidden && (
+          <div className="node-header-actions">
+            <button
+              type="button"
+              className="button ghost node-visibility-toggle"
+              aria-pressed={!node.editor?.hidden}
+              aria-label={node.editor?.hidden ? 'Show instance' : 'Hide instance'}
+              onClick={onToggleHidden}
+            >
+              <span aria-hidden>{node.editor?.hidden ? '◌' : '◉'}</span>{' '}
+              {node.editor?.hidden ? 'Show' : 'Hide'}
+            </button>
+          </div>
+        )}
       </div>
 
       {!def || !instance ? (
