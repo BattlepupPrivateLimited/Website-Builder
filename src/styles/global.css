@@ -902,9 +902,14 @@ a:focus-visible,
   padding: 0;
 }
 
-.scene-node.is-selected {
+/* Selection is painted as an overlay (see .selection-outline) so authored
+   content can never cover it; is-selected stays as a state hook. */
+.selection-outline {
+  position: absolute;
+  z-index: 1000;
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+  pointer-events: none;
 }
 
 /* Authored scroll/clip container shown open while editing: the dashed edge
@@ -1294,7 +1299,7 @@ a:focus-visible,
 
 .resize-handles {
   position: absolute;
-  z-index: 5;
+  z-index: 1001;
   pointer-events: none;
 }
 

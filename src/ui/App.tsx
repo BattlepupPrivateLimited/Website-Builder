@@ -1772,7 +1772,12 @@ export function App() {
           const props = { ...node.props };
           if (size.width !== undefined) props.width = size.width;
           if (size.height !== undefined) props.height = size.height;
-          if (size.basis) props['flex-basis'] = size.basis.value;
+          if (size.basis) {
+            props['flex-basis'] = size.basis.value;
+            // A dragged flex size is explicit: stop shrink from squeezing it
+            // back below the handle the user just placed.
+            props['flex-shrink'] = 0;
+          }
           return { ...node, props };
         },
         `${nodeId}:resize:${Date.now()}`,

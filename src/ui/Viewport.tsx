@@ -92,6 +92,23 @@ function escapeSelectorValue(value: string): string {
   return value.replace(/["\\]/g, (ch) => `\\${ch}`);
 }
 
+/**
+ * Rendered element for a model node id. Expanded component instances render
+ * under reminted ids, so fall back to matching by id suffix.
+ */
+function findRenderedNode(
+  canvas: HTMLElement,
+  id: string,
+  instanceIds: ReadonlySet<string>,
+): HTMLElement | undefined {
+  return (
+    canvas.querySelector<HTMLElement>(`[data-node-id="${escapeSelectorValue(id)}"]`) ??
+    [...canvas.querySelectorAll<HTMLElement>('[data-node-id]')].find((el) =>
+      el.dataset.nodeId ? resolveExpandedSelectId(el.dataset.nodeId, instanceIds) === id : false,
+    )
+  );
+}
+
 /** One resize commit: plain sizes plus the flex amount for main-axis drags. */
 export interface ResizeCommit {
   width?: string;
@@ -380,6 +397,10 @@ const BreakpointFrame = memo(function BreakpointFrame({
   const canvasRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<ResizeBox | null>(null);
   const [preview, setPreview] = useState<ResizeCommit | null>(null);
+  /** Selection outlines drawn as an overlay above all canvas content. */
+  const [selectionBoxes, setSelectionBoxes] = useState<
+    { id: string; left: number; top: number; width: number; height: number }[]
+  >([]);
   /** Main-axis of a flex parent: the handle there edits flex-basis. */
   const [basisAxis, setBasisAxis] = useState<ResizeAxis | null>(null);
 
@@ -427,11 +448,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
       setBox(null);
       return;
     }
-    const target =
-      canvas.querySelector<HTMLElement>(`[data-node-id="${escapeSelectorValue(selectedId)}"]`) ??
-      [...canvas.querySelectorAll<HTMLElement>('[data-node-id]')].find((el) =>
-        el.dataset.nodeId ? resolveExpandedSelectId(el.dataset.nodeId, instanceIds) === selectedId : false,
-      );
+    const target = findRenderedNode(canvas, selectedId, instanceIds);
     if (!target) {
       setBox(null);
       setBasisAxis(null);
@@ -451,21 +468,47 @@ const BreakpointFrame = memo(function BreakpointFrame({
     });
   }, [showHandles, selectedId, expandedRoot, instanceIds, zoom, preview]);
 
+  // Selection outline overlay: one absolutely-positioned box per selected
+  // node, painted above canvas content so overlapping children or authored
+  // stacking contexts can never cover it.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || previewMode || selectedIds.length === 0) {
+      setSelectionBoxes([]);
+      return;
+    }
+    const canvasRect = canvas.getBoundingClientRect();
+    const boxes: typeof selectionBoxes = [];
+    for (const id of selectedIds) {
+      const target = findRenderedNode(canvas, id, instanceIds);
+      if (!target) continue;
+      const rect = target.getBoundingClientRect();
+      boxes.push({
+        id,
+        left: (rect.left - canvasRect.left) / zoom + canvas.scrollLeft,
+        top: (rect.top - canvasRect.top) / zoom + canvas.scrollTop,
+        width: rect.width / zoom,
+        height: rect.height / zoom,
+      });
+    }
+    setSelectionBoxes(boxes);
+    // selectionBoxes is intentionally not a dependency: it is the output here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds, expandedRoot, instanceIds, zoom, previewMode, preview]);
+
   const styleOverrides = useMemo(() => {
     if (!preview || !box || !selectedId) return undefined;
     const canvas = canvasRef.current;
-    const target =
-      canvas?.querySelector<HTMLElement>(`[data-node-id="${escapeSelectorValue(selectedId)}"]`) ??
-      (canvas
-        ? [...canvas.querySelectorAll<HTMLElement>('[data-node-id]')].find((el) =>
-            el.dataset.nodeId ? resolveExpandedSelectId(el.dataset.nodeId, instanceIds) === selectedId : false,
-          )
-        : undefined);
+    const target = canvas ? findRenderedNode(canvas, selectedId, instanceIds) : undefined;
     if (!target?.dataset.nodeId) return undefined;
     const override: Record<string, string> = {};
     if (preview.width) override.width = preview.width;
     if (preview.height) override.height = preview.height;
-    if (preview.basis) override['flex-basis'] = preview.basis.value;
+    if (preview.basis) {
+      override['flex-basis'] = preview.basis.value;
+      // Match the committed props: the previewed size must not shrink.
+      override['flex-shrink'] = '0';
+    }
     return new Map([[target.dataset.nodeId, override]]);
   }, [preview, box, selectedId, instanceIds]);
 
@@ -583,6 +626,19 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 onRequestFieldEdit={onRequestFieldEdit}
                 onNodeContextMenu={onNodeContextMenu}
               />
+              {selectionBoxes.map((selectionBox) => (
+                <div
+                  key={selectionBox.id}
+                  className="selection-outline"
+                  aria-hidden
+                  style={{
+                    left: selectionBox.left,
+                    top: selectionBox.top,
+                    width: selectionBox.width,
+                    height: selectionBox.height,
+                  }}
+                />
+              ))}
               {showHandles && box && resizeAxes && selectedId && (
                 <ResizeHandles
                   box={box}
