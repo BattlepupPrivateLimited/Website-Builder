@@ -42,6 +42,8 @@ the explicit workflow permissions elevate as expected. Note: release-bot PRs don
 role (actor 5, `pull_request` mode), because the API rejects the `github-actions`
 Integration actor ("must be part of the ruleset source or owner organization"). An admin
 can now merge release PRs directly; the empty-commit CI ritual is obsolete.
+The `main` ruleset's required status checks are `build`, `pr-title`, and
+`e2e` (Playwright golden flows made blocking post-M6, owner decision).
 
 ## Rollback
 
