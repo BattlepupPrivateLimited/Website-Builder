@@ -45,11 +45,14 @@ test('builds a page: palette drag adds a heading to the canvas', async ({ page }
   const to = (await canvas.boundingBox())!;
   // Drop on empty frame space (below any content): must land inside the
   // page root, not be rejected for missing a node target (post-M6 fix).
-  await dragMouse(
-    page,
-    { x: from.x + from.width / 2, y: from.y + from.height / 2 },
-    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120) },
-  );
+  const dropX = to.x + 80;
+  const dropY = Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120);
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dropX, dropY, { steps: 12 });
+  // The drag ghost tracks the cursor mid-drag (real-pointer feedback).
+  await expect(page.locator('.drag-ghost')).toHaveText('Heading');
+  await page.mouse.up();
   await expect(canvas.getByText('A clear heading')).toBeVisible();
 });
 

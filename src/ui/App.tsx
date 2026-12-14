@@ -152,6 +152,15 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+/** Structural subset of React's PointerEvent used by the drag starters. */
+interface ReactPointerEventLike {
+  clientX: number;
+  clientY: number;
+  button: number;
+  pointerId?: number;
+  currentTarget?: Element | null;
+}
+
 export function App() {
   const [initial] = useState(loadInitial);
   const [session, setSession] = useState<EditorSession>(initial.session);
@@ -211,6 +220,7 @@ export function App() {
   const [previewMode, setPreviewMode] = useState(false);
   const [snapOn, setSnapOn] = useState(true);
   const [dropTarget, setDropTarget] = useState<{ id: string; zone: DropZone } | null>(null);
+  const [dragGhost, setDragGhost] = useState<{ x: number; y: number; label: string } | null>(null);
   const suppressClickRef = useRef(false);
   const showMessage = useCallback((text: string) => setStatusMessage(text), []);
 
@@ -914,8 +924,29 @@ export function App() {
   // resolved target (empty frame space = inside the page root). Click-add
   // retained (plain click still adds/inserts).
   const beginInsertDrag = useCallback(
-    (create: () => SceneNode | null, event: { clientX: number; clientY: number; button: number }) => {
+    (
+      create: () => SceneNode | null,
+      label: string,
+      event: {
+        clientX: number;
+        clientY: number;
+        button: number;
+        pointerId?: number;
+        currentTarget?: Element | null;
+      },
+    ) => {
       if (event.button !== 0) return;
+      // Real-browser hardening (post-M6 owner report; synthetic CDP drags
+      // masked this): some browsers apply implicit pointer capture to the
+      // pressed button, which can swallow/retarget the drag sequence.
+      // Release it so moves/ups hit-test the canvas normally.
+      try {
+        if (event.currentTarget && typeof event.pointerId === 'number') {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // No capture held — nothing to release.
+      }
       const startX = event.clientX;
       const startY = event.clientY;
       let active = false;
@@ -923,13 +954,21 @@ export function App() {
       const onMove = (moveEvent: PointerEvent) => {
         if (!active && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 4) return;
         active = true;
+        moveEvent.preventDefault();
+        setDragGhost({ x: moveEvent.clientX, y: moveEvent.clientY, label });
         setDropTarget(canvasTargetAt(moveEvent.clientX, moveEvent.clientY));
       };
       const cleanup = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointermove', onMove, true);
+        window.removeEventListener('pointerup', onUp, true);
+        window.removeEventListener('pointercancel', onCancel, true);
         window.removeEventListener('keydown', onKey, true);
         setDropTarget(null);
+        setDragGhost(null);
+      };
+      const onCancel = () => {
+        cancelled = true;
+        cleanup();
       };
       const onUp = (upEvent: PointerEvent) => {
         const wasActive = active && !cancelled;
@@ -959,25 +998,47 @@ export function App() {
           cleanup();
         }
       };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      // Capture-phase window listeners: immune to stopPropagation by any
+      // intermediate handler between the pointer and the window.
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('pointercancel', onCancel, true);
       window.addEventListener('keydown', onKey, true);
     },
     [canvasTargetAt, commitEffectiveRoot, effectiveRootNow, showMessage],
   );
 
   const handlePaletteDragStart = useCallback(
-    (type: string, event: { clientX: number; clientY: number; button: number }) =>
-      beginInsertDrag(() => createNode(type), event),
-    [beginInsertDrag],
+    (type: string, event: ReactPointerEventLike) => {
+      // Context-bound elements (owner, post-M6): warn up front that they
+      // need a matching parent — dropping on the bare page root will be
+      // rejected by the nesting constraints.
+      const def = resolveNodeDef(type);
+      if (def.type === 'component-slot') {
+        showMessage('Slot placeholders only work inside component definitions — drop it in a subscene, not on the page.');
+      } else if ((def.allowedParentTypes?.length ?? 0) > 0) {
+        const parents = def.allowedParentTypes
+          ?.map((parentType) => resolveNodeDef(parentType).label)
+          .join(' or ');
+        showMessage(`⚠ ${def.label} needs a ${parents} parent — drop it on one, or select the parent first and click.`);
+      }
+      beginInsertDrag(() => createNode(type), def.label, event);
+    },
+    [beginInsertDrag, showMessage],
   );
 
   const handleComponentDragStart = useCallback(
-    (componentId: string, event: { clientX: number; clientY: number; button: number }) =>
-      beginInsertDrag(() => {
-        const def = findComponentDef(sessionRef.current.history.present.project, componentId);
-        return def ? createInstance(def) : null;
-      }, event),
+    (componentId: string, event: ReactPointerEventLike) => {
+      const def = findComponentDef(sessionRef.current.history.present.project, componentId);
+      beginInsertDrag(
+        () => {
+          const current = findComponentDef(sessionRef.current.history.present.project, componentId);
+          return current ? createInstance(current) : null;
+        },
+        def?.name ?? 'Component',
+        event,
+      );
+    },
     [beginInsertDrag],
   );
 
@@ -2199,6 +2260,11 @@ export function App() {
           )}
         </aside>
       </div>
+      {dragGhost && (
+        <div className="drag-ghost" style={{ left: dragGhost.x, top: dragGhost.y }} aria-hidden>
+          {dragGhost.label}
+        </div>
+      )}
     </div>
   );
 }

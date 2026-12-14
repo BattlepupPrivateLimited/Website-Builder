@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import type { DropZone } from '../core/document';
 import { resolveNodeDef } from '../core/registry';
 import type { SceneNode } from '../core/types';
-import { categoryGlyph } from './ElementPalette';
+import { categoryGlyph, elementTint } from './ElementPalette';
 import type { SelectModifiers } from './NodeView';
 
 type MoveOp = 'up' | 'down' | 'indent' | 'outdent';
@@ -185,7 +185,9 @@ function TreeRow({
         >
           {hasChildren ? (collapsed ? '▸' : '▾') : '·'}
         </button>
-        <span className="tree-glyph">{categoryGlyph(def.category)}</span>
+        <span className="tree-glyph" style={{ color: elementTint(node.type, 68) }}>
+          {categoryGlyph(def.category)}
+        </span>
         <span className="tree-label">{node.name}</span>
         {warning && (
           <span className="tree-warning" title={warning} aria-label={`Nesting warning: ${warning}`}>

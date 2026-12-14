@@ -176,9 +176,13 @@ and non-active canvas frames rendered inert/out of the tab order.
 - **Hierarchy**: topmost section of the left panel (above Pages); dashed
   indent guides per depth level, Expand/Collapse all in the header, selection
   auto-scrolls into view.
-- **Canvas margin**: frames sit in a large bounded margin (480px strip
-  padding, initial scroll offset into it) so panning feels free in every
-  direction without literally infinite scroll space.
+- **Canvas margin**: frames sit in a large bounded margin (720px top /
+  480px sides strip padding, initial scroll offset into it) so panning
+  feels free in every direction without literally infinite scroll space.
+- **Palette colours**: every element type carries a deterministic hue
+  (palette chip background, hierarchy glyph tint). Context-bound elements
+  (parent-ruled defs + component slot) are grouped under a dashed
+  "⚠ Needs a parent" section and warn on drag start.
 
 ## Accessibility
 

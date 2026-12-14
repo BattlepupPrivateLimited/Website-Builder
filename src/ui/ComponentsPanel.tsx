@@ -224,6 +224,8 @@ export function ComponentsPanel({
                   <button
                     type="button"
                     className="button ghost component-action"
+                    draggable={false}
+                    onDragStart={(event) => event.preventDefault()}
                     onClick={() => onInsert(def.id)}
                     onPointerDown={(event: ReactPointerEvent) => onDragStartComponent?.(def.id, event)}
                     title="Insert, or drag onto the canvas"
