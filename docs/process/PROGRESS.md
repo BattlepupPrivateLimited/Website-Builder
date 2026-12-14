@@ -77,8 +77,9 @@
 
 ## Next
 
-1. Merge release PR #48 (proposes 1.1.0 from the 1.0.0 manifest bump) to
-   cut the release; M6 itself merged as #47 and milestone #7 is closed.
+1. Done: release PR #48 merged (admin bypass, no empty-commit ritual);
+   `website-builder-v1.1.0` published with main CI/Deploy/Release green.
+   M6 merged as #47, milestone #7 closed.
 2. Follow-up (post-M6 candidates): functional carousel, raw-JS Advanced,
    export-to-folder (`dist-site/`).
 
