@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -10,6 +10,8 @@ const base = process.env.BASE_PATH ?? '/';
 export default defineConfig({
   base,
   test: {
+    // Playwright golden flows (e2e/) run under @playwright/test, not Vitest.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
     // The PWA virtual module exists only in the plugin pipeline; alias it
     // to an inert stub for tests (SPEC-0004). Production builds unaffected.
     alias: {
