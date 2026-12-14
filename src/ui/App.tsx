@@ -100,7 +100,7 @@ import { exportSite } from '../render/site';
 import { AssetsPanel } from './AssetsPanel';
 import { ComponentInspector } from './ComponentInspector';
 import { ComponentsPanel } from './ComponentsPanel';
-import { ElementPalette } from './ElementPalette';
+import { HierarchyMenus } from './HierarchyMenus';
 import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 import { PageMetaPanel } from './PageMetaPanel';
@@ -287,6 +287,7 @@ export function App() {
     y: number;
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [componentsOpen, setComponentsOpen] = useState(false);
 
   // M6 editor completeness state: transient status messages (constraint
   // blocks etc.), Preview mode, snap toggle (shared viewport/pixel-drag),
@@ -423,15 +424,17 @@ export function App() {
     return () => clearTimeout(timer);
   }, [booted, snapshot, assetBytes, savedKey, folderHandle, draftFailed, session.history.past.length]);
 
-  // Page & site settings behave like a dialog: Escape closes them.
+  // Settings/components behave like dialogs: Escape closes them.
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen && !componentsOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSettingsOpen(false);
+      if (event.key !== 'Escape') return;
+      setSettingsOpen(false);
+      setComponentsOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen]);
+  }, [settingsOpen, componentsOpen]);
 
   // Closing a subscene whose definition was deleted (or undone away) must
   // not leave the editor pointing at nothing.
@@ -1169,21 +1172,6 @@ export function App() {
       beginInsertDrag(() => createNode(type), def.label, event);
     },
     [beginInsertDrag, showMessage],
-  );
-
-  const handleComponentDragStart = useCallback(
-    (componentId: string, event: ReactPointerEventLike) => {
-      const def = findComponentDef(sessionRef.current.history.present.project, componentId);
-      beginInsertDrag(
-        () => {
-          const current = findComponentDef(sessionRef.current.history.present.project, componentId);
-          return current ? createInstance(current) : null;
-        },
-        def?.name ?? 'Component',
-        event,
-      );
-    },
-    [beginInsertDrag],
   );
 
   const parsePx = (value: unknown): number | null => {
@@ -2163,6 +2151,19 @@ export function App() {
       ? selectedNode
       : null;
 
+  const createComponentFromSelection = useCallback(() => {
+    if (!capturableNode) return;
+    const name = window.prompt('Component name', capturableNode.name);
+    if (!name?.trim()) return;
+    handleCreateFromNode(name.trim(), []);
+  }, [capturableNode, handleCreateFromNode]);
+
+  const createBlankComponent = useCallback(() => {
+    const name = window.prompt('Component name', 'Component');
+    if (!name?.trim()) return;
+    handleNewBlankComponent(name.trim());
+  }, [handleNewBlankComponent]);
+
   const selectedInstanceDef =
     selectedNode?.component !== undefined
       ? findComponentDef(project, selectedNode.component.componentId)
@@ -2274,10 +2275,24 @@ export function App() {
             }
             onMoveNodes={moveSelectionTo}
             onMoveOp={moveNodeOp}
-            onExpandAll={expandAll}
             violations={violations}
             externalDropTarget={dragGhost ? dropTarget : null}
             onNodeContextMenu={openNodeContextMenu}
+            headerMenus={
+              <HierarchyMenus
+                components={project.components}
+                instanceCounts={instanceCounts}
+                canCreateFromSelection={capturableNode !== null}
+                onAddElement={addElement}
+                onAddPreset={addPreset}
+                onDragStartElement={(type, event) => handlePaletteDragStart(type, event)}
+                onInsertComponent={handleInsertComponent}
+                onExpandAll={expandAll}
+                onCreateFromSelection={createComponentFromSelection}
+                onCreateBlankComponent={createBlankComponent}
+                onManageComponents={() => setComponentsOpen(true)}
+              />
+            }
           />
           <PageList
             project={snapshot.project}
@@ -2294,20 +2309,6 @@ export function App() {
             onRemove={handleRemoveToken}
             usageFor={tokenUsageFor}
           />
-          <ComponentsPanel
-            components={project.components}
-            instanceCounts={instanceCounts}
-            capturableNode={capturableNode}
-            editingComponentId={editingComponentId}
-            onCreateFromNode={handleCreateFromNode}
-            onNewBlank={handleNewBlankComponent}
-            onInsert={handleInsertComponent}
-            onDragStartComponent={(componentId, event) => handleComponentDragStart(componentId, event)}
-            onOpen={openSubscene}
-            onRename={handleRenameComponent}
-            onToggleExposed={handleToggleExposed}
-            onDelete={handleDeleteComponent}
-          />
           <AssetsPanel
             assets={project.assets ?? []}
             presentPaths={presentAssetPaths}
@@ -2316,11 +2317,6 @@ export function App() {
             onImport={(files) => void handleImportAssets(files)}
             onApply={handleApplyAsset}
             onDelete={handleDeleteAsset}
-          />
-          <ElementPalette
-            onAdd={addElement}
-            onAddPreset={addPreset}
-            onDragStart={(type, event) => handlePaletteDragStart(type, event)}
           />
         </aside>
 
@@ -2494,6 +2490,42 @@ export function App() {
           onCommand={(command) => arrangeNode(contextMenu.nodeId, command)}
           onClose={() => setContextMenu(null)}
         />
+      )}
+      {componentsOpen && (
+        <div className="dialog-backdrop" onPointerDown={() => setComponentsOpen(false)}>
+          <div
+            className="settings-dialog components-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Manage components"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <div className="settings-dialog-header">
+              <h2>Components</h2>
+              <button
+                type="button"
+                className="button ghost"
+                aria-label="Close components"
+                onClick={() => setComponentsOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <ComponentsPanel
+              components={project.components}
+              instanceCounts={instanceCounts}
+              capturableNode={capturableNode}
+              editingComponentId={editingComponentId}
+              onCreateFromNode={handleCreateFromNode}
+              onNewBlank={handleNewBlankComponent}
+              onInsert={handleInsertComponent}
+              onOpen={openSubscene}
+              onRename={handleRenameComponent}
+              onToggleExposed={handleToggleExposed}
+              onDelete={handleDeleteComponent}
+            />
+          </div>
+        </div>
       )}
       {settingsOpen && (
         <div className="dialog-backdrop" onPointerDown={() => setSettingsOpen(false)}>

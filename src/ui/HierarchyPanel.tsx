@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { DropZone } from '../core/document';
 import { resolveNodeDef } from '../core/registry';
 import type { SceneNode } from '../core/types';
@@ -32,6 +32,8 @@ interface HierarchyPanelProps {
   externalDropTarget?: { id: string; zone: DropZone } | null;
   /** Right-click quick actions (arrange menu). */
   onNodeContextMenu?: (id: string, x: number, y: number) => void;
+  /** Add/kebab menus rendered in the header (App owns their actions). */
+  headerMenus?: ReactNode;
 }
 
 /**
@@ -276,6 +278,7 @@ export function HierarchyPanel({
   onToggleHidden,
   externalDropTarget,
   onNodeContextMenu,
+  headerMenus,
 }: HierarchyPanelProps) {
   const [internalQuery, setInternalQuery] = useState('');
   const query = controlledQuery ?? internalQuery;
@@ -365,6 +368,7 @@ export function HierarchyPanel({
       <div className="hierarchy-header">
         <h2 className="panel-title">Hierarchy</h2>
         <div className="hierarchy-actions">
+          {headerMenus}
           {onExpandAll && (
             <>
               <button type="button" className="button ghost hierarchy-action" onClick={() => onExpandAll(false)}>

@@ -154,14 +154,26 @@ and non-active canvas frames rendered inert/out of the tab order.
 
 ## M6 editor patterns (SPEC-0005)
 
-- **Collapsible panels**: every left section (Pages, Design Tokens, Components,
-  Assets, Elements) shares `CollapsibleSection`: uppercase title button with
-  ▸/▾, `aria-expanded` + `aria-controls`, persisted in localStorage, default
+- **Collapsible panels**: every left section (Pages, Design Tokens, Assets)
+  shares `CollapsibleSection`: uppercase title button with ▸/▾,
+  `aria-expanded` + `aria-controls`, persisted in localStorage, default
   expanded. Header actions (+ Page, Import) stay outside the toggle. The Page
   and Project sections live in the settings dialog and use the same component.
   Every inspector group (property groups plus Arrange, Position & order,
   Pseudo elements and Interactions) uses the same toggle pattern; Advanced
   starts folded, the rest start expanded.
+- **Hierarchy menus**: the Elements and Components drawers are gone. The
+  hierarchy header has **+** (searchable element/preset list plus the live
+  component index for insertion) and **⋯** (Expand all, Collapse all, Create
+  component from selection, New blank component, Manage components…).
+  Component management opens in a dialog. Drag-to-reorder inside the hierarchy
+  and on the canvas is unchanged; drag-to-add is optional (the + menu is the
+  primary insertion path).
+- **Element library**: the palette covers the standard content HTML elements
+  (semantic landmarks, text/phrasing, lists and description lists, forms and
+  outputs, media and image maps, all table parts) plus the four editor-only
+  node types. Document-level elements are not scene nodes: the page root is
+  Body and export writes the surrounding html/head.
 - **Viewport**: Space+drag / middle-drag pan from anywhere (grab/grabbing
   cursors), Ctrl+wheel zooms to the cursor; frame heights follow the aspect
   switcher (Auto by width · 16:9 · 4:3 · 1:1 · 9:16 · custom) with taller

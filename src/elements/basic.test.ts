@@ -11,7 +11,7 @@ registerBuiltinNodes();
 describe('built-in element library', () => {
   it('registers unique types with labels, categories and tags', () => {
     const defs = allNodeDefs();
-    expect(defs.length).toBe(44); // 40 elements + component-slot + component (SPEC-0002) + pseudo-before/after (M6)
+    expect(defs.length).toBe(103); // 99 elements + component-slot + component (SPEC-0002) + pseudo-before/after (M6)
     expect(new Set(defs.map((def) => def.type)).size).toBe(defs.length);
     for (const def of defs) {
       expect(def.label, def.type).not.toBe('');
