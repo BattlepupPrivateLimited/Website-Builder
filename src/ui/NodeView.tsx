@@ -115,7 +115,13 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   const attributes = resolveAttributes(def, node, effectiveProps);
   const content = resolveContent(def, node, effectiveProps);
   const contentProperty = def.properties.find((property) => property.content);
-  const attrProperty = def.properties.find((property) => property.attr);
+  // Prefer the human-facing attribute when a node has several (input value
+  // before type, link href before target, image src before alt).
+  const attrProperty =
+    ['src', 'href', 'value', 'alt']
+      .map((name) => def.properties.find((property) => property.attr === name))
+      .find((property) => property !== undefined) ??
+    def.properties.find((property) => property.attr);
   // Inline editing is for real, single-content nodes (not instances whose
   // expanded ids point elsewhere, void tags or form controls).
   const canInlineEdit =
