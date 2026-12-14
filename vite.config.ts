@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -8,10 +9,21 @@ const base = process.env.BASE_PATH ?? '/';
 
 export default defineConfig({
   base,
+  test: {
+    // The PWA virtual module exists only in the plugin pipeline; alias it
+    // to an inert stub for tests (SPEC-0004). Production builds unaffected.
+    alias: {
+      'virtual:pwa-register/react': fileURLToPath(
+        new URL('./src/test/pwa-register-stub.ts', import.meta.url),
+      ),
+    },
+  },
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt' (SPEC-0004): a new build waits for the user's Reload
+      // click in the update toast instead of swapping in mid-edit.
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'Website Builder',

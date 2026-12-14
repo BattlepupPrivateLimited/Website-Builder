@@ -35,12 +35,36 @@ commit. GitHub Pages keeps the last successful deployment.
 
 ## PWA caching
 
-The service worker precaches the app shell. After deploying, an installed app updates on the
-next launch (`autoUpdate`). If a bad build is cached, bump the version and redeploy; do not
-advise manual cache clearing first.
+The service worker precaches the app shell (`registerType: 'prompt'`, SPEC-0004). A new
+deployment waits as a *waiting* worker: the editor shows a non-blocking "New version
+available" toast and only swaps builds when the user clicks **Reload** — never mid-edit.
+If a bad build is cached, bump the version and redeploy; do not advise manual cache
+clearing first.
+
+Offline guarantee: the precached shell reloads offline (NavigationRoute fallback to
+`index.html`, also under the `/<repo>/` subpath) and the IndexedDB draft restores the
+project. Project assets are read from the bound folder/ZIP/IndexedDB, not the network, so
+no runtime caching is needed.
 
 ## Verification
 
 - Open the Pages URL, check the console for errors.
 - Install the PWA, reload offline, confirm the shell loads.
 - Export a sample project and open its `index.html` locally.
+
+### Record (M5, 2026-12-14)
+
+- **Live Pages URL** (deployed build at time of run): HTTP 200; Lighthouse desktop —
+  Performance 99, Accessibility 100, Best Practices 100, SEO 100 (targets ≥90/≥95/≥95/≥95;
+  Lighthouse 13 has no PWA category, so installability is checked via manifest + SW +
+  the install flow below).
+- **Local preview build** (`BASE_PATH=/Website-Builder/`): `lhci collect` + `lhci assert`
+  — all categories 100 (desktop); `npm run budget` — JS 113.5 kB gzip (≤130), CSS
+  3.9 kB gzip (≤8). CI runs both warn-only.
+- **Offline** (headless Chrome, CDP network emulation, local preview): service worker
+  active with scope `…/Website-Builder/`; with the network emulated offline, a reload
+  renders the full editor (toolbar, panels, canvas) from the precache.
+- **Console**: no errors on load (in-app browser, preview build).
+- **Post-merge re-verification**: after the M5 PR merges, re-run the live checks above
+  against the new build (install button + update toast only exist live after deploy) —
+  tracked in ticket #30.

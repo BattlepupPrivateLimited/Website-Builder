@@ -109,6 +109,15 @@ and non-active canvas frames rendered inert/out of the tab order.
   expand); the canvas shows a "Missing component" placeholder.
 - Duplicate slot placeholders are an inline role=alert error on the component card.
 
+## PWA patterns
+
+- Toolbar **Install app** ghost button + × dismissal, rendered only when the browser offers
+  install and the user has not dismissed it (persisted) or already installed (SPEC-0004).
+- Update/offline toast: fixed bottom-right flat panel (solid `--panel`, 1px
+  `--border-strong`, `--radius-sm`, no shadow) with `role="status"`; **Reload** (primary)
+  applies a waiting build, **Dismiss** (ghost) hides it for the session. Never modal,
+  never auto-reloads.
+
 ## Subscene patterns
 
 - One component subscene open at a time. Workspace banner (accent-tinted):

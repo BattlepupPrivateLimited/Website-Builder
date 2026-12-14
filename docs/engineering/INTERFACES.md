@@ -265,3 +265,22 @@ ensureReadWritePermission(handle): Promise<boolean>
 
 Adapters are swappable so core logic is testable without a browser (fake-FSA
 and memory-backend tests cover the seams in Vitest).
+
+## PWA controls (`src/ui/pwa.ts`, `src/ui/PwaControls.tsx`, SPEC-0004)
+
+```ts
+// pwa.ts — pure visibility/storage rules (unit-tested without a browser)
+installButtonVisible({ canPrompt, dismissed, installed }): boolean
+readInstallDismissed(storage): boolean          // best-effort, never throws
+writeInstallDismissed(storage): void            // localStorage key website-builder:install-dismissed
+isStandaloneDisplay(mediaStandalone, navigatorStandalone): boolean
+
+// PwaControls.tsx — React/DOM wiring
+usePwaInstall(): { visible, promptInstall, dismissInstall }
+InstallButton                               // Toolbar; renders nothing when not installable
+UpdateToast                                 // useRegisterSW: needRefresh -> Reload/Dismiss,
+                                            // offlineReady -> Dismiss (session-only)
+```
+
+Registration is `registerType: 'prompt'` in `vite.config.ts`; tests alias
+`virtual:pwa-register/react` to `src/test/pwa-register-stub.ts`.

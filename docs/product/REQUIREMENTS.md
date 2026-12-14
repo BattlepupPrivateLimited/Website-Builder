@@ -66,7 +66,7 @@ Priority: **M** must (MVP), **S** should, **C** could.
 | --- | --- | --- |
 | 6.1 | Editor meets WCAG 2.2 AA. | M |
 | 6.2 | Exported output is semantic, with alt-text and heading-order guidance. | M |
-| 6.3 | PWA: installable, offline app shell, auto-updating. | M |
+| 6.3 | PWA: installable, offline app shell, user-prompted updates (never reload mid-edit). | M |
 | 6.4 | Desktop-first editor; the PWA remains usable on tablets. | M |
 | 6.5 | Unit + e2e + axe test coverage for core flows. | M |
 | 6.6 | Deployable to GitHub Pages with a configurable base path. | M |
