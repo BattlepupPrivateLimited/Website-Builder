@@ -146,7 +146,10 @@ and non-active canvas frames rendered inert/out of the tab order.
   right (width), bottom (height) and corner (both) grips; drag previews live and
   commits one history entry on release. Pointer-only by design (aria-hidden, not
   focusable) — Width/Height inspector fields are the equivalent keyboard path.
-  Instances show grips only for exposed width/height.
+  Instances show grips only for exposed width/height. On a flex item the grip
+  along the parent's main axis edits the flex amount (`flex-basis`) instead of
+  `width`/`height`, which flex layout would ignore; the cross axis keeps the
+  plain size property.
 - Component instances render expanded; clicking any part selects the instance
   (slot-supplied children remain selectable via hierarchy/inspector).
 - Canvas drag with Alt/Ctrl/Meta held = visual move only (translate dx/dy,

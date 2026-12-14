@@ -24,6 +24,7 @@ import {
 import { naturalDisplay } from '../render/site';
 import { pseudoStyleDeclarations, stateStyleDeclarations } from '../render/style';
 import { NodeView, type SelectModifiers } from './NodeView';
+import { flexMainAxis, type ResizeAxis } from './resize';
 import { resolveViewportStyles } from './viewport-units';
 import { resolveNodeDef } from '../core/registry';
 import type { DropZone } from '../core/document';
@@ -36,7 +37,7 @@ interface ViewportProps {
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivateBreakpoint: (breakpointId: string | null) => void;
   /** Canvas zoom is owned here; resize deltas need it (SPEC-0002 Q20). */
-  onResizeCommit?: (nodeId: string, size: { width?: string; height?: string }) => void;
+  onResizeCommit?: (nodeId: string, size: ResizeCommit) => void;
   /** Whether width/height resizing applies to the current selection (Q20). */
   resizeAxes?: { width: boolean; height: boolean };
   /** Resolve local asset paths to canvas object URLs (M4 Q25). */
@@ -89,6 +90,14 @@ interface FrameProps {
 
 function escapeSelectorValue(value: string): string {
   return value.replace(/["\\]/g, (ch) => `\\${ch}`);
+}
+
+/** One resize commit: plain sizes plus the flex amount for main-axis drags. */
+export interface ResizeCommit {
+  width?: string;
+  height?: string;
+  /** Main-axis drag on a flex item: edit flex-basis instead of width/height. */
+  basis?: { axis: ResizeAxis; value: string };
 }
 
 /** Default frame aspect by breakpoint width (Req 5): phone 9:16, tablet 4:3, desktop 16:9. */
@@ -188,6 +197,7 @@ function ResizeHandles({
   axes,
   zoom,
   snap,
+  basisAxis,
   onPreview,
   onCommit,
 }: {
@@ -195,8 +205,10 @@ function ResizeHandles({
   axes: { width: boolean; height: boolean };
   zoom: number;
   snap: boolean;
-  onPreview: (size: { width?: string; height?: string } | null) => void;
-  onCommit: (size: { width?: string; height?: string }) => void;
+  /** Axis that edits flex-basis (parent flex main axis), if any. */
+  basisAxis: ResizeAxis | null;
+  onPreview: (size: ResizeCommit | null) => void;
+  onCommit: (size: ResizeCommit) => void;
 }) {
   const drag = useRef<{
     startX: number;
@@ -223,12 +235,16 @@ function ResizeHandles({
   const sizeFrom = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (!current) return null;
-    const size: { width?: string; height?: string } = {};
-    if (current.active.width) {
-      size.width = `${snapSize(current.startWidth + (event.clientX - current.startX) / zoom, snap)}px`;
-    }
-    if (current.active.height) {
-      size.height = `${snapSize(current.startHeight + (event.clientY - current.startY) / zoom, snap)}px`;
+    const size: ResizeCommit = {};
+    for (const axis of ['width', 'height'] as const) {
+      if (!current.active[axis]) continue;
+      const value = `${snapSize(
+        (axis === 'width' ? current.startWidth : current.startHeight) +
+          (axis === 'width' ? event.clientX - current.startX : event.clientY - current.startY) / zoom,
+        snap,
+      )}px`;
+      if (basisAxis === axis) size.basis = { axis, value };
+      else size[axis] = value;
     }
     return size;
   };
@@ -363,7 +379,9 @@ const BreakpointFrame = memo(function BreakpointFrame({
   const frameStyle = { width: breakpoint.width, height: frameHeight, ...tokenVars } as CSSProperties;
   const canvasRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<ResizeBox | null>(null);
-  const [preview, setPreview] = useState<{ width?: string; height?: string } | null>(null);
+  const [preview, setPreview] = useState<ResizeCommit | null>(null);
+  /** Main-axis of a flex parent: the handle there edits flex-basis. */
+  const [basisAxis, setBasisAxis] = useState<ResizeAxis | null>(null);
 
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
   const showHandles =
@@ -416,8 +434,13 @@ const BreakpointFrame = memo(function BreakpointFrame({
       );
     if (!target) {
       setBox(null);
+      setBasisAxis(null);
       return;
     }
+    const parentStyle = target.parentElement ? window.getComputedStyle(target.parentElement) : null;
+    setBasisAxis(
+      parentStyle ? flexMainAxis(parentStyle.display, parentStyle.flexDirection) : null,
+    );
     const targetRect = target.getBoundingClientRect();
     const canvasRect = canvas.getBoundingClientRect();
     setBox({
@@ -439,7 +462,11 @@ const BreakpointFrame = memo(function BreakpointFrame({
           )
         : undefined);
     if (!target?.dataset.nodeId) return undefined;
-    return new Map([[target.dataset.nodeId, { ...preview }]]);
+    const override: Record<string, string> = {};
+    if (preview.width) override.width = preview.width;
+    if (preview.height) override.height = preview.height;
+    if (preview.basis) override['flex-basis'] = preview.basis.value;
+    return new Map([[target.dataset.nodeId, override]]);
   }, [preview, box, selectedId, instanceIds]);
 
   const performAction = (action: NodeAction) => {
@@ -562,6 +589,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
                   axes={resizeAxes}
                   zoom={zoom}
                   snap={snap}
+                  basisAxis={basisAxis}
                   onPreview={setPreview}
                   onCommit={(size) => onResizeCommit?.(selectedId, size)}
                 />

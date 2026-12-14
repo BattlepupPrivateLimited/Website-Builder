@@ -112,7 +112,7 @@ import { clampPanelWidth } from './panel-resize';
 import { UpdateToast } from './PwaControls';
 import { TokenPanel } from './TokenPanel';
 import { Toolbar } from './Toolbar';
-import { Viewport } from './Viewport';
+import { Viewport, type ResizeCommit } from './Viewport';
 
 /** One draft store for the app lifetime (IndexedDB, memory fallback). */
 const draftStore = createDefaultDraftStore();
@@ -1756,7 +1756,7 @@ export function App() {
   }, [selectedNode, effectiveSelection.length, project]);
 
   const handleResizeCommit = useCallback(
-    (nodeId: string, size: { width?: string; height?: string }) => {
+    (nodeId: string, size: ResizeCommit) => {
       editNode(
         nodeId,
         (node) => {
@@ -1764,11 +1764,15 @@ export function App() {
             let next = node;
             if (size.width !== undefined) next = setInstanceOverride(next, 'width', size.width);
             if (size.height !== undefined) next = setInstanceOverride(next, 'height', size.height);
+            // Instances expose width/height, not flex-basis: map the flex
+            // amount back onto the axis the handle was dragged along.
+            if (size.basis) next = setInstanceOverride(next, size.basis.axis, size.basis.value);
             return next;
           }
           const props = { ...node.props };
           if (size.width !== undefined) props.width = size.width;
           if (size.height !== undefined) props.height = size.height;
+          if (size.basis) props['flex-basis'] = size.basis.value;
           return { ...node, props };
         },
         `${nodeId}:resize:${Date.now()}`,
