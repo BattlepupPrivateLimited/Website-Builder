@@ -870,13 +870,29 @@ export function App() {
   const canvasTargetAt = useCallback(
     (clientX: number, clientY: number): { id: string; zone: DropZone } | null => {
       const root = effectiveRootNow();
-      const at = document.elementFromPoint(clientX, clientY);
-      const el = at?.closest?.('[data-node-id]') as HTMLElement | null;
+      // Walk the element stack: drops must land even when editor chrome
+      // (viewport controls, toasts) floats over the canvas at the point.
+      const stack: Element[] =
+        typeof document.elementsFromPoint === 'function'
+          ? document.elementsFromPoint(clientX, clientY)
+          : ([document.elementFromPoint(clientX, clientY)].filter(Boolean) as Element[]);
+      let el: HTMLElement | null = null;
+      let canvasEl: HTMLElement | null = null;
+      for (const candidate of stack) {
+        const nodeEl = candidate.closest?.('[data-node-id]') as HTMLElement | null;
+        if (nodeEl?.dataset.nodeId) {
+          el = nodeEl;
+          break;
+        }
+        if (!canvasEl) {
+          canvasEl = candidate.closest?.('[data-canvas-root-id]') as HTMLElement | null;
+          if (canvasEl) break;
+        }
+      }
       if (!el?.dataset.nodeId) {
         // Empty frame space (below/short of the rendered root content):
         // dropping there means "inside the page root" — the natural
         // palette/component drop target (post-M6 fix).
-        const canvasEl = at?.closest?.('[data-canvas-root-id]') as HTMLElement | null;
         const rootId = canvasEl?.dataset.canvasRootId;
         if (rootId && findNode(root, rootId)) return { id: rootId, zone: 'inside' };
         return null;

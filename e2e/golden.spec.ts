@@ -48,7 +48,7 @@ test('builds a page: palette drag adds a heading to the canvas', async ({ page }
   await dragMouse(
     page,
     { x: from.x + from.width / 2, y: from.y + from.height / 2 },
-    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 30) },
+    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120) },
   );
   await expect(canvas.getByText('A clear heading')).toBeVisible();
 });
@@ -76,7 +76,7 @@ test('component drag inserts an instance onto the canvas', async ({ page }) => {
   await dragMouse(
     page,
     { x: from.x + from.width / 2, y: from.y + from.height / 2 },
-    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 30) },
+    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120) },
   );
   await expect(canvas.getByText('Component hero')).toBeVisible();
 });
