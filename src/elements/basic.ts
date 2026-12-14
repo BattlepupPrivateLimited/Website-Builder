@@ -1,5 +1,5 @@
 import { exportedProp } from '../core/properties';
-import { PropertyHint, type NodeDef } from '../core/types';
+import { PropertyHint, type NodeDef, type PropertyDef } from '../core/types';
 import {
   appearanceProps,
   booleanAttrProp,
@@ -16,7 +16,7 @@ import {
  * of an HTML element: it owns the tag, sensible base styles and the property
  * list the inspector knows how to edit.
  */
-export const basicNodeDefs: NodeDef[] = [
+const coreNodeDefs: NodeDef[] = [
   {
     type: 'page',
     label: 'Body',
@@ -986,3 +986,292 @@ export const basicNodeDefs: NodeDef[] = [
     properties: [],
   },
 ];
+
+// --- Extended HTML element set ---------------------------------------------
+// The rest of the standard content/flow/phrasing/forms/media/table elements,
+// generated from compact tables so the library stays readable. Document-level
+// elements (html/head/base/link/meta/script/style/title) are not scene nodes;
+// the page root is Body.
+
+function inlineTextDef(type: string, label: string, tag: string, description: string): NodeDef {
+  return {
+    type,
+    label,
+    category: 'Text',
+    tag,
+    description,
+    allowChildren: true,
+    properties: [textContentProp('Text', label), ...textProps],
+  };
+}
+
+function containerDef(
+  type: string,
+  label: string,
+  tag: string,
+  description: string,
+  category = 'Layout',
+  extraProperties: PropertyDef[] = [],
+): NodeDef {
+  return {
+    type,
+    label,
+    category,
+    tag,
+    description,
+    allowChildren: true,
+    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps, ...extraProperties],
+  };
+}
+
+const INLINE_TEXT_ELEMENTS: [string, string, string, string][] = [
+  ['abbr', 'Abbreviation', 'abbr', 'An abbreviation or acronym, optionally with a title.'],
+  ['b', 'Bold', 'b', 'Text drawn to the reader’s attention without extra importance.'],
+  ['bdi', 'Text Isolate', 'bdi', 'Text isolated from the surrounding direction.'],
+  ['bdo', 'Direction Override', 'bdo', 'Text whose direction is explicitly overridden.'],
+  ['cite', 'Citation', 'cite', 'The title of a work being referenced.'],
+  ['data', 'Data', 'data', 'Machine-readable content paired with a human value.'],
+  ['del', 'Deleted', 'del', 'Text removed from a document.'],
+  ['dfn', 'Definition', 'dfn', 'The term being defined.'],
+  ['em', 'Emphasis', 'em', 'Stress emphasis.'],
+  ['i', 'Idiomatic', 'i', 'Alternate voice or mood, such as a technical term.'],
+  ['ins', 'Inserted', 'ins', 'Text added to a document.'],
+  ['kbd', 'Keyboard', 'kbd', 'User keyboard input.'],
+  ['mark', 'Highlight', 'mark', 'Text marked for reference, like a search hit.'],
+  ['q', 'Inline Quote', 'q', 'A short quotation.'],
+  ['s', 'Strikethrough', 's', 'Text that is no longer accurate.'],
+  ['samp', 'Sample Output', 'samp', 'Sample output from a program.'],
+  ['small', 'Small', 'small', 'Side comments and fine print.'],
+  ['strong', 'Strong', 'strong', 'Text with strong importance.'],
+  ['sub', 'Subscript', 'sub', 'Lowered text such as a chemical formula.'],
+  ['sup', 'Superscript', 'sup', 'Raised text such as an exponent.'],
+  ['time', 'Time', 'time', 'A date or time with an optional machine-readable value.'],
+  ['u', 'Underline', 'u', 'Text rendered with an unarticulated annotation.'],
+  ['var', 'Variable', 'var', 'A variable in math or programming.'],
+];
+
+const CONTAINER_ELEMENTS: [string, string, string, string, string?][] = [
+  ['address', 'Address', 'address', 'Contact information for its nearest article or body.', 'Structure'],
+  ['hgroup', 'Heading Group', 'hgroup', 'A heading paired with subheadings.', 'Structure'],
+  ['search', 'Search Landmark', 'search', 'A landmark containing search or filter controls.', 'Structure'],
+  ['details', 'Details', 'details', 'A disclosure widget that expands to show content.', 'Structure'],
+  ['dialog', 'Dialog', 'dialog', 'A modal or non-modal dialog box.', 'Structure'],
+  ['fieldset', 'Fieldset', 'fieldset', 'A group of related form controls.', 'Forms'],
+  ['datalist', 'Data List', 'datalist', 'Suggested options for an input.', 'Forms'],
+  ['menu', 'Menu List', 'menu', 'A list of commands or links.', 'Text'],
+  ['dl', 'Description List', 'dl', 'A list of terms and descriptions.', 'Text'],
+  ['pre', 'Preformatted', 'pre', 'Text whose whitespace and line breaks are preserved.', 'Text'],
+  ['ruby', 'Ruby', 'ruby', 'Base text with pronunciation annotations.', 'Text'],
+  ['picture', 'Picture', 'picture', 'Responsive image sources for an img.', 'Media'],
+  ['canvas', 'Canvas', 'canvas', 'A drawable bitmap surface with fallback children.', 'Media'],
+  ['map', 'Image Map', 'map', 'Named clickable regions over an image.', 'Media'],
+  ['object', 'Embedded Object', 'object', 'An external resource such as a PDF or SVG.', 'Media'],
+  ['template', 'Template', 'template', 'Reusable inert markup.', 'Advanced'],
+  ['slot', 'Slot', 'slot', 'Web-component content slot.', 'Components'],
+];
+
+const SIMPLE_VOID_ELEMENTS: [string, string, string, string][] = [
+  ['br', 'Line Break', 'br', 'A line break.'],
+  ['wbr', 'Break Opportunity', 'wbr', 'A suggested line-break point.'],
+];
+
+function simpleVoidDef(type: string, label: string, tag: string, description: string): NodeDef {
+  return {
+    type,
+    label,
+    category: 'Text',
+    tag,
+    description,
+    allowChildren: false,
+    properties: [],
+  };
+}
+
+const extendedNodeDefs: NodeDef[] = [
+  containerDef('box', 'Box', 'div', 'A plain block container with no layout assumptions.'),
+  ...[1, 3, 4, 5, 6].map(
+    (level): NodeDef => ({
+      type: `heading-${level}`,
+      label: `Heading ${level}`,
+      category: 'Text',
+      tag: `h${level}`,
+      description: `A level-${level} document heading.`,
+      allowChildren: true,
+      properties: [textContentProp('Text', `Heading ${level}`), ...textProps],
+    }),
+  ),
+  ...INLINE_TEXT_ELEMENTS.map(([type, label, tag, description]) =>
+    inlineTextDef(type, label, tag, description),
+  ),
+  ...CONTAINER_ELEMENTS.map(([type, label, tag, description, category]) =>
+    containerDef(type, label, tag, description, category),
+  ),
+  ...SIMPLE_VOID_ELEMENTS.map(([type, label, tag, description]) =>
+    simpleVoidDef(type, label, tag, description),
+  ),
+  {
+    ...inlineTextDef('rt', 'Ruby Text', 'rt', 'Pronunciation text for ruby annotations.'),
+    allowedParentTypes: ['ruby'],
+  },
+  {
+    ...inlineTextDef('rp', 'Ruby Parenthesis', 'rp', 'Parentheses shown when ruby is unsupported.'),
+    allowedParentTypes: ['ruby'],
+  },
+  {
+    ...containerDef('legend', 'Legend', 'legend', 'The caption for a fieldset.', 'Forms'),
+    properties: [textContentProp('Text', 'Legend'), ...textProps],
+  },
+  {
+    ...containerDef('summary', 'Summary', 'summary', 'The always-visible heading of a details widget.', 'Structure'),
+    allowedParentTypes: ['details'],
+  },
+  {
+    ...containerDef('dt', 'Term', 'dt', 'One term in a description list.', 'Text'),
+    allowedParentTypes: ['dl'],
+  },
+  {
+    ...containerDef('dd', 'Description', 'dd', 'The description of a term.', 'Text'),
+    allowedParentTypes: ['dl'],
+  },
+  {
+    type: 'source',
+    label: 'Source',
+    category: 'Media',
+    tag: 'source',
+    description: 'An alternate media source for picture, video or audio.',
+    allowChildren: false,
+    allowedParentTypes: ['picture', 'video', 'audio'],
+    properties: [
+      stringAttrProp('src', 'Source URL', { hint: PropertyHint.Url }),
+      stringAttrProp('srcset', 'Source Set'),
+      stringAttrProp('type', 'Media Type'),
+      stringAttrProp('media', 'Media Query'),
+      stringAttrProp('sizes', 'Sizes'),
+    ],
+  },
+  {
+    type: 'track',
+    label: 'Track',
+    category: 'Media',
+    tag: 'track',
+    description: 'Timed captions or subtitles for video/audio.',
+    allowChildren: false,
+    allowedParentTypes: ['video', 'audio'],
+    properties: [
+      stringAttrProp('src', 'Track URL', { hint: PropertyHint.Url }),
+      stringAttrProp('kind', 'Kind'),
+      stringAttrProp('srclang', 'Language'),
+      stringAttrProp('label', 'Label'),
+      booleanAttrProp('default', 'Default'),
+    ],
+  },
+  {
+    type: 'area',
+    label: 'Image Map Area',
+    category: 'Media',
+    tag: 'area',
+    description: 'One clickable region in an image map.',
+    allowChildren: false,
+    allowedParentTypes: ['map'],
+    properties: [
+      stringAttrProp('alt', 'Description'),
+      stringAttrProp('coords', 'Coordinates'),
+      stringAttrProp('shape', 'Shape'),
+      stringAttrProp('href', 'Destination', { hint: PropertyHint.Url }),
+    ],
+  },
+  {
+    type: 'embed',
+    label: 'Embed',
+    category: 'Media',
+    tag: 'embed',
+    description: 'Embedded external content.',
+    allowChildren: false,
+    properties: [
+      stringAttrProp('src', 'Embed URL', { hint: PropertyHint.Url }),
+      stringAttrProp('type', 'MIME Type'),
+      ...sizeProps,
+      ...appearanceProps,
+    ],
+  },
+  {
+    type: 'output',
+    label: 'Output',
+    category: 'Forms',
+    tag: 'output',
+    description: 'The result of a calculation or user action.',
+    allowChildren: true,
+    properties: [
+      textContentProp('Text', 'Result'),
+      stringAttrProp('for', 'Linked Control IDs'),
+      stringAttrProp('name', 'Field Name'),
+    ],
+  },
+  {
+    type: 'progress',
+    label: 'Progress',
+    category: 'Forms',
+    tag: 'progress',
+    description: 'A progress indicator.',
+    allowChildren: true,
+    properties: [stringAttrProp('value', 'Value'), stringAttrProp('max', 'Maximum')],
+  },
+  {
+    type: 'meter',
+    label: 'Meter',
+    category: 'Forms',
+    tag: 'meter',
+    description: 'A gauge for a value within a known range.',
+    allowChildren: true,
+    properties: [
+      stringAttrProp('value', 'Value'),
+      stringAttrProp('min', 'Minimum'),
+      stringAttrProp('max', 'Maximum'),
+      stringAttrProp('low', 'Low'),
+      stringAttrProp('high', 'High'),
+      stringAttrProp('optimum', 'Optimum'),
+    ],
+  },
+  {
+    type: 'table-foot',
+    label: 'Table Foot',
+    category: 'Tables',
+    tag: 'tfoot',
+    description: 'Footer rows of a table.',
+    allowChildren: true,
+    allowedParentTypes: ['table'],
+    properties: [...appearanceProps],
+  },
+  {
+    type: 'table-caption',
+    label: 'Table Caption',
+    category: 'Tables',
+    tag: 'caption',
+    description: 'The title of a table.',
+    allowChildren: true,
+    allowedParentTypes: ['table'],
+    properties: [textContentProp('Text', 'Caption'), ...textProps],
+  },
+  {
+    type: 'table-colgroup',
+    label: 'Column Group',
+    category: 'Tables',
+    tag: 'colgroup',
+    description: 'Groups table columns for shared styling.',
+    allowChildren: true,
+    allowedParentTypes: ['table'],
+    properties: [...appearanceProps],
+  },
+  {
+    type: 'table-col',
+    label: 'Column',
+    category: 'Tables',
+    tag: 'col',
+    description: 'One table column (inside a column group).',
+    allowChildren: false,
+    allowedParentTypes: ['colgroup', 'table'],
+    properties: [stringAttrProp('span', 'Span')],
+  },
+];
+
+export const basicNodeDefs: NodeDef[] = [...coreNodeDefs, ...extendedNodeDefs];

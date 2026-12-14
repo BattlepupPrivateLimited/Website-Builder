@@ -9,14 +9,17 @@ registerBuiltinNodes();
 afterEach(() => cleanup());
 
 describe('App shell (M3 smoke)', () => {
-  it('renders the editor with starter tokens and the components panel', async () => {
+  it('renders the editor with starter tokens and hierarchy menus', async () => {
     render(<App />);
     expect(await screen.findByText('Design tokens')).toBeTruthy();
-    expect(screen.getAllByText('Components').length).toBeGreaterThan(0);
     // Starter palette from SPEC-0002 Q6 is present for a fresh project.
     expect(screen.getByText('color/primary')).toBeTruthy();
-    expect(screen.getByText('Elements')).toBeTruthy();
+    // Elements/Components drawers are gone; the hierarchy header owns them.
+    expect(screen.queryByText('Elements')).toBeNull();
+    expect(screen.queryByText('Components')).toBeNull();
     expect(screen.getByText('Hierarchy')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add element or component' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hierarchy options' })).toBeTruthy();
   });
 });
 

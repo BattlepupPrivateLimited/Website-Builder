@@ -126,7 +126,7 @@ export function ElementPalette({ onAdd, onAddPreset, onDragStart }: ElementPalet
                 onClick={() => onAddPreset(kind)}
                 title={`Insert the ${PRESET_LABELS[kind]} preset (plain editable nodes)`}
               >
-                <span className="palette-glyph" style={{ backgroundColor: elementColor(`preset:${kind}`) }}>
+                <span className="palette-glyph" aria-hidden style={{ backgroundColor: elementColor(`preset:${kind}`) }}>
                   ▣
                 </span>
                 <span className="palette-label">{PRESET_LABELS[kind]}</span>
@@ -149,7 +149,7 @@ export function ElementPalette({ onAdd, onAddPreset, onDragStart }: ElementPalet
                 onPointerDown={(event) => onDragStart?.(def.type, event)}
                 title={def.description}
               >
-                <span className="palette-glyph" style={{ backgroundColor: elementColor(def.type) }}>
+                <span className="palette-glyph" aria-hidden style={{ backgroundColor: elementColor(def.type) }}>
                   {categoryGlyph(def.category)}
                 </span>
                 <span className="palette-label">{def.label}</span>
@@ -187,7 +187,7 @@ export function ElementPalette({ onAdd, onAddPreset, onDragStart }: ElementPalet
                       : `Only inside ${parents}. ${def.description ?? ''}`
                   }
                 >
-                  <span className="palette-glyph" style={{ backgroundColor: elementColor(def.type) }}>
+                  <span className="palette-glyph" aria-hidden style={{ backgroundColor: elementColor(def.type) }}>
                     {categoryGlyph(def.category)}
                   </span>
                   <span className="palette-label">{def.label}</span>
