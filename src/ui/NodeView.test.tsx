@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SceneNode } from '../core/types';
 import { registerBuiltinNodes } from '../elements';
@@ -21,6 +21,47 @@ describe('NodeView form and media rendering', () => {
     const label = container.querySelector('label');
     expect(label?.htmlFor).toBe('email-field');
     expect(label?.textContent).toBe('Email');
+  });
+
+  it('edits text content inline on double click', () => {
+    const onContentChange = vi.fn();
+    const heading = node('heading', { text: 'Hello' });
+    const { container } = render(
+      <NodeView node={heading} selectedIds={[]} onSelect={vi.fn()} onContentChange={onContentChange} />,
+    );
+    const element = container.querySelector('h2') as HTMLElement;
+    fireEvent.doubleClick(element);
+    expect(element.getAttribute('contenteditable')).toBe('true');
+    element.textContent = 'Changed';
+    fireEvent.blur(element);
+    expect(onContentChange).toHaveBeenCalledWith(heading.id, 'text', 'Changed');
+  });
+
+  it('requests the first attribute field when double-clicking an image', () => {
+    const onRequestFieldEdit = vi.fn();
+    const image = node('image', { src: '', alt: 'Photo' });
+    const { container } = render(
+      <NodeView node={image} selectedIds={[]} onSelect={vi.fn()} onRequestFieldEdit={onRequestFieldEdit} />,
+    );
+    fireEvent.doubleClick(container.querySelector('img') as HTMLElement);
+    expect(onRequestFieldEdit).toHaveBeenCalledWith(image.id, 'src');
+  });
+
+  it('opens overflow containers while editing and clips them in preview', () => {
+    const scroll = node('stack', { overflow: 'auto', height: '200px' }, [
+      node('heading', { text: 'Tall content' }),
+    ]);
+    const { container, rerender } = render(
+      <NodeView node={scroll} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    const editRoot = container.firstElementChild as HTMLElement;
+    expect(editRoot.className).toContain('is-overflow-container');
+    expect(editRoot.style.overflow).toBe('visible');
+
+    rerender(<NodeView node={scroll} selectedIds={[]} onSelect={vi.fn()} previewMode />);
+    const previewRoot = container.firstElementChild as HTMLElement;
+    expect(previewRoot.className).not.toContain('is-overflow-container');
+    expect(previewRoot.style.overflow).toBe('auto');
   });
 
   it('hides editor-hidden nodes on the canvas but still shows them in preview', () => {

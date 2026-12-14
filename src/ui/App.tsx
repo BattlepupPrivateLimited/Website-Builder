@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { collectAssetReferenceCounts, planAssetImport, removeAssetEntry } from '../core/assets';
-import { clearOverride, setOverride } from '../core/breakpoints';
+import { clearOverride, resolveEffectiveProps, setOverride } from '../core/breakpoints';
 import {
   createComponentDef,
   createComponentDefFromNode,
@@ -97,6 +105,7 @@ import { Inspector } from './Inspector';
 import { PageMetaPanel } from './PageMetaPanel';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
+import { clampPanelWidth } from './panel-resize';
 import { UpdateToast } from './PwaControls';
 import { TokenPanel } from './TokenPanel';
 import { Toolbar } from './Toolbar';
@@ -161,6 +170,57 @@ interface ReactPointerEventLike {
   currentTarget?: Element | null;
 }
 
+/**
+ * Draggable divider between a side panel and the workspace. Pointer drag
+ * resizes continuously; the separator is focusable and Arrow keys resize
+ * from the keyboard (WCAG 2.2 target size not required for a 4px seam that
+ * also responds to keys).
+ */
+function PanelResizer({
+  side,
+  width,
+  onResize,
+}: {
+  side: 'left' | 'right';
+  width: number;
+  onResize: (width: number) => void;
+}) {
+  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const deltaFor = (dx: number) => (side === 'left' ? dx : -dx);
+  const begin = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    dragRef.current = { startX: event.clientX, startWidth: width };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    onResize(clampPanelWidth(drag.startWidth + deltaFor(event.clientX - drag.startX)));
+  };
+  const end = () => {
+    dragRef.current = null;
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize ${side} panel`}
+      tabIndex={0}
+      className={`panel-resizer is-${side}`}
+      onPointerDown={begin}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        onResize(clampPanelWidth(width + deltaFor(event.key === 'ArrowRight' ? 16 : -16)));
+      }}
+    />
+  );
+}
+
 export function App() {
   const [initial] = useState(loadInitial);
   const [session, setSession] = useState<EditorSession>(initial.session);
@@ -211,6 +271,13 @@ export function App() {
   clipboardRef.current = clipboard;
   const anchorRef = useRef<string | null>(null);
   const [hierarchyQuery, setHierarchyQuery] = useState('');
+  const [leftPanelWidth, setLeftPanelWidth] = useState(280);
+  const [rightPanelWidth, setRightPanelWidth] = useState(330);
+  const [focusProperty, setFocusProperty] = useState<{
+    nodeId: string;
+    property: string;
+    signal: number;
+  } | null>(null);
 
   // M6 editor completeness state: transient status messages (constraint
   // blocks etc.), Preview mode, snap toggle (shared viewport/pixel-drag),
@@ -857,6 +924,28 @@ export function App() {
     [editNode],
   );
 
+  const setNodeContent = useCallback(
+    (nodeId: string, property: string, value: string) => {
+      editNode(
+        nodeId,
+        (n) =>
+          n.props[property] === value
+            ? n
+            : { ...n, props: { ...n.props, [property]: value as PropertyValue } },
+        `${nodeId}:${property}`,
+      );
+    },
+    [editNode],
+  );
+
+  const requestFieldEdit = useCallback(
+    (nodeId: string, property: string) => {
+      selectEffective([nodeId]);
+      setFocusProperty({ nodeId, property, signal: Date.now() });
+    },
+    [selectEffective],
+  );
+
   const setNodeActions = useCallback(
     (nodeId: string, actions: NodeAction[]) => {
       editNode(
@@ -919,10 +1008,27 @@ export function App() {
     [effectiveRootNow],
   );
 
+  /** Hierarchy row under a point (palette/component drops into the tree). */
+  const hierarchyTargetAt = useCallback(
+    (clientX: number, clientY: number): { id: string; zone: DropZone } | null => {
+      const row = document
+        .elementFromPoint(clientX, clientY)
+        ?.closest?.('[data-tree-id]') as HTMLElement | null;
+      if (!row?.dataset.treeId) return null;
+      return { id: row.dataset.treeId, zone: zoneForPointer(clientY, row.getBoundingClientRect()) };
+    },
+    [],
+  );
+
+  const insertTargetAt = useCallback(
+    (clientX: number, clientY: number) => hierarchyTargetAt(clientX, clientY) ?? canvasTargetAt(clientX, clientY),
+    [hierarchyTargetAt, canvasTargetAt],
+  );
+
   // Palette/component drag-out (Req 11): pointerdown records, crossing 4px
-  // drags an insertion indicator over the canvas; drop inserts at the
-  // resolved target (empty frame space = inside the page root). Click-add
-  // retained (plain click still adds/inserts).
+  // drags an insertion indicator over the canvas or hierarchy; drop inserts
+  // at the resolved target (empty frame space = inside the page root).
+  // Click-add retained (plain click still adds/inserts).
   const beginInsertDrag = useCallback(
     (
       create: () => SceneNode | null,
@@ -956,7 +1062,7 @@ export function App() {
         active = true;
         moveEvent.preventDefault();
         setDragGhost({ x: moveEvent.clientX, y: moveEvent.clientY, label });
-        setDropTarget(canvasTargetAt(moveEvent.clientX, moveEvent.clientY));
+        setDropTarget(insertTargetAt(moveEvent.clientX, moveEvent.clientY));
       };
       const cleanup = () => {
         window.removeEventListener('pointermove', onMove, true);
@@ -976,9 +1082,9 @@ export function App() {
         if (!wasActive) return;
         suppressClickRef.current = true;
         const root = effectiveRootNow();
-        const target = canvasTargetAt(upEvent.clientX, upEvent.clientY);
+        const target = insertTargetAt(upEvent.clientX, upEvent.clientY);
         if (!target) {
-          showMessage('Drop the element onto a frame to insert it.');
+          showMessage('Drop the element onto a frame or hierarchy row to insert it.');
           return;
         }
         const resolved = resolveDropTarget(root, target.id, target.zone);
@@ -1005,7 +1111,7 @@ export function App() {
       window.addEventListener('pointercancel', onCancel, true);
       window.addEventListener('keydown', onKey, true);
     },
-    [canvasTargetAt, commitEffectiveRoot, effectiveRootNow, showMessage],
+    [insertTargetAt, commitEffectiveRoot, effectiveRootNow, showMessage],
   );
 
   const handlePaletteDragStart = useCallback(
@@ -2018,11 +2124,15 @@ export function App() {
   const selectedParent = selectedNode ? findParent(effectiveRoot, selectedNode.id) : undefined;
   const parentDisplay = selectedParent
     ? String(
-        selectedParent.props.display ??
+        resolveEffectiveProps(
+          selectedParent,
+          snapshot.project.breakpoints,
+          session.activeBreakpointId,
+        ).display ??
           resolveNodeDef(selectedParent.type).baseStyle?.display ??
           '',
       )
-    : undefined;
+    : '';
   const pageNodeOptions = useMemo(() => {
     const options: { id: string; name: string; label: string }[] = [];
     const walk = (node: SceneNode): void => {
@@ -2073,7 +2183,15 @@ export function App() {
         </div>
       )}
 
-      <div className="app-body">
+      <div
+        className="app-body"
+        style={
+          {
+            '--left-panel-width': `${leftPanelWidth}px`,
+            '--right-panel-width': `${rightPanelWidth}px`,
+          } as CSSProperties
+        }
+      >
         <aside className="panel panel-left">
           <HierarchyPanel
             root={effectiveRoot}
@@ -2102,6 +2220,7 @@ export function App() {
             onMoveOp={moveNodeOp}
             onExpandAll={expandAll}
             violations={violations}
+            externalDropTarget={dragGhost ? dropTarget : null}
           />
           <PageList
             project={snapshot.project}
@@ -2147,6 +2266,8 @@ export function App() {
           />
         </aside>
 
+        <PanelResizer side="left" width={leftPanelWidth} onResize={setLeftPanelWidth} />
+
         <main className="workspace">
           {editingDef && (
             <div className="subscene-banner" role="region" aria-label="Component subscene editing">
@@ -2175,8 +2296,12 @@ export function App() {
             dropTarget={dropTarget}
             snap={snapOn}
             onSnapChange={setSnapOn}
+            onContentChange={setNodeContent}
+            onRequestFieldEdit={requestFieldEdit}
           />
         </main>
+
+        <PanelResizer side="right" width={rightPanelWidth} onResize={setRightPanelWidth} />
 
         <aside className="panel panel-right">
           {!inSubscene && (
@@ -2290,6 +2415,11 @@ export function App() {
                   (n) => ({ ...n, editor: { ...n.editor, hidden: !n.editor?.hidden } }),
                   null,
                 )
+              }
+              focusProperty={
+                focusProperty?.nodeId === selectedNode.id
+                  ? { property: focusProperty.property, signal: focusProperty.signal }
+                  : undefined
               }
             />
           ) : (

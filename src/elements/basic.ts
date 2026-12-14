@@ -144,6 +144,20 @@ export const basicNodeDefs: NodeDef[] = [
     ],
   },
   {
+    type: 'scroll-area',
+    label: 'Scroll Area',
+    category: 'Layout',
+    tag: 'div',
+    description: 'A fixed-height container that scrolls its content. In Preview it clips and scrolls; while editing it stays open so you can design downwards.',
+    allowChildren: true,
+    baseStyle: { display: 'flex', flexDirection: 'column' },
+    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    defaults: {
+      name: 'Scroll Area',
+      props: { height: '320px', overflow: 'auto', gap: '12px', padding: '0px' },
+    },
+  },
+  {
     type: 'heading',
     label: 'Heading',
     category: 'Text',

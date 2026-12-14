@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BREAKPOINTS } from '../core/breakpoints';
 import { exportedProp } from '../core/properties';
 import { registerNode } from '../core/registry';
-import { PropertyUsage, type Breakpoint, type SceneNode } from '../core/types';
-import { Inspector } from './Inspector';
+import { PropertyUsage, type Breakpoint, type PropertyDef, type SceneNode } from '../core/types';
+import { Inspector, isContextuallyVisible } from './Inspector';
 
 registerNode({
   type: 'test/heading',
@@ -62,6 +62,30 @@ function setup(
   return handlers;
 }
 
+describe('contextual inspector controls', () => {
+  const prop = (name: string): PropertyDef => ({ name, label: name, type: 'string', default: '' });
+
+  it('shows flex-only and grid-only container props only in their context', () => {
+    expect(isContextuallyVisible(prop('direction'), 'flex')).toBe(true);
+    expect(isContextuallyVisible(prop('direction'), 'grid')).toBe(false);
+    expect(isContextuallyVisible(prop('grid-template-columns'), 'grid')).toBe(true);
+    expect(isContextuallyVisible(prop('grid-template-columns'), 'flex')).toBe(false);
+    expect(isContextuallyVisible(prop('gap'), 'flex')).toBe(true);
+    expect(isContextuallyVisible(prop('gap'), 'grid')).toBe(true);
+    expect(isContextuallyVisible(prop('gap'), 'block')).toBe(false);
+  });
+
+  it('shows item props from the parent display, hiding them at the root', () => {
+    expect(isContextuallyVisible(prop('flex-grow'), 'block', 'flex')).toBe(true);
+    expect(isContextuallyVisible(prop('flex-grow'), 'block', 'grid')).toBe(false);
+    expect(isContextuallyVisible(prop('grid-column'), 'block', 'grid')).toBe(true);
+    expect(isContextuallyVisible(prop('grid-column'), 'block', 'flex')).toBe(false);
+    expect(isContextuallyVisible(prop('align-self'), 'block', 'grid')).toBe(true);
+    expect(isContextuallyVisible(prop('order'), 'block', 'flex')).toBe(true);
+    expect(isContextuallyVisible(prop('flex-grow'), 'block', '')).toBe(false);
+  });
+});
+
 describe('Inspector breakpoint editing', () => {
   afterEach(() => cleanup());
   it('shows effective values at the active breakpoint with source badges', () => {
@@ -111,6 +135,15 @@ describe('Inspector breakpoint editing', () => {
   it('disables the overrides-only filter in base mode', () => {
     setup(null);
     expect((screen.getByLabelText('Overrides only') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('filters properties by the search field', () => {
+    setup(null);
+    fireEvent.change(screen.getByLabelText('Search properties'), { target: { value: 'Font' } });
+    expect(screen.getByLabelText('Font Size')).toBeTruthy();
+    expect(screen.queryByLabelText('Padding')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Clear property search'));
+    expect(screen.getByLabelText('Padding')).toBeTruthy();
   });
 
   it('keeps Advanced-flagged properties folded until expanded', () => {

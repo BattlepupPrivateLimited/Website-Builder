@@ -77,8 +77,30 @@ textarea {
 
 .app-body {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 330px;
+  grid-template-columns:
+    var(--left-panel-width, 280px) 4px minmax(0, 1fr) 4px
+    var(--right-panel-width, 330px);
   min-height: 0;
+}
+
+.panel-resizer {
+  position: relative;
+  z-index: 2;
+  background: var(--border);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.panel-resizer::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.panel-resizer:hover,
+.panel-resizer:focus-visible {
+  background: var(--accent);
+  outline: none;
 }
 
 .panel {
@@ -395,6 +417,10 @@ a:focus-visible,
   margin-top: 10px;
 }
 
+.inspector-search {
+  margin: 10px 14px;
+}
+
 .hierarchy-search input {
   width: 100%;
   height: 28px;
@@ -628,6 +654,26 @@ a:focus-visible,
   overflow: auto;
 }
 
+/* Edit mode keeps the frame open so content can be designed downwards; the
+   dashed outline marks the real viewport. Preview restores clipping/scroll. */
+.viewport-canvas.is-edit {
+  overflow: visible;
+}
+
+.viewport-canvas.is-preview {
+  overflow: auto;
+}
+
+.viewport-outline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  border: 1px dashed var(--accent-strong);
+  pointer-events: none;
+}
+
 .viewport-empty {
   color: var(--muted);
   font-size: 13px;
@@ -701,6 +747,13 @@ a:focus-visible,
 .scene-node.is-selected {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+/* Authored scroll/clip container shown open while editing: the dashed edge
+   marks where the real site would clip or scroll. */
+.scene-node.is-overflow-container {
+  outline: 1px dashed var(--accent-strong);
+  outline-offset: -1px;
 }
 
 /* ------------------------------------------------------------- inspector */
@@ -1611,6 +1664,10 @@ a:focus-visible,
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(360px, 1fr) auto;
     overflow-y: auto;
+  }
+
+  .panel-resizer {
+    display: none;
   }
 
   .panel {

@@ -187,6 +187,25 @@ and non-active canvas frames rendered inert/out of the tab order.
   scene also resets user-agent spacing, so authored values are the only
   spacing). Every node has an **Expand** field (stored as `flex-grow`) that
   fills free space along the parent flex direction.
+- **Overflow editing**: while editing, clip/scroll containers render open with
+  a dashed edge marking where the real site clips; the breakpoint frame keeps
+  its dashed viewport outline at the top and content extends downwards. Only
+  Preview restores authored overflow, scrollbars and clipping. The Scroll Area
+  element is a ready-made fixed-height `overflow: auto` container.
+- **Inline content editing**: double-click a text-bearing node on the canvas
+  (heading, paragraph, button label, …) to edit its text in place; Enter
+  commits single-line fields, Escape cancels. Double-clicking a non-text node
+  (image, link, media) selects it and focuses its first attribute field
+  (Image URL, Destination, …); the Assets panel applies imported images.
+- **Contextual inspector controls**: flex-only controls (direction, wrap,
+  grow/shrink/basis) appear only for flex containers/children; grid-only
+  controls (template tracks, auto-flow, line placement, justify-self) only for
+  grid; shared controls (gap, justify, align, align-content, align-self,
+  order) appear for both and disappear for block/table contexts.
+- **Resizable panels and search**: drag the 4px seams beside the left and right
+  panels (or focus a seam and use Arrow keys) to resize them; widths are
+  clamped to a usable range. The hierarchy and Elements palette have filter
+  searches on the left, and the inspector filters properties on the right.
 - **Canvas margin**: frames sit in a large bounded margin (720px top /
   480px sides strip padding, initial scroll offset into it) so panning
   feels free in every direction without literally infinite scroll space.

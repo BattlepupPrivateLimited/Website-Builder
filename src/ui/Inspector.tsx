@@ -80,6 +80,8 @@ interface InspectorProps {
   onAlign?: (op: AlignOp) => void;
   /** Toggle editor visibility for this node (hierarchy eye equivalent). */
   onToggleHidden?: () => void;
+  /** Field to focus after a canvas double-click (signal forces repeats). */
+  focusProperty?: { property: string; signal: number };
 }
 
 const GROUP_ORDER = [
@@ -98,16 +100,25 @@ const GROUP_ORDER = [
   'Advanced',
 ];
 
-const FLEX_CONTAINER_PROPS = new Set(['direction', 'justify', 'align', 'flex-wrap', 'align-content']);
-const GRID_CONTAINER_PROPS = new Set([
+const FLEX_ONLY_CONTAINER_PROPS = new Set(['direction', 'flex-wrap']);
+const GRID_ONLY_CONTAINER_PROPS = new Set([
   'columns',
   'grid-template-columns',
   'grid-template-rows',
   'grid-auto-flow',
   'justify-items',
 ]);
-const FLEX_ITEM_PROPS = new Set(['flex-grow', 'flex-shrink', 'flex-basis', 'order']);
-const GRID_ITEM_PROPS = new Set([
+/** Container props shared by flexbox and grid. */
+const FLEX_OR_GRID_CONTAINER_PROPS = new Set([
+  'justify',
+  'align',
+  'align-content',
+  'gap',
+  'row-gap',
+  'column-gap',
+]);
+const FLEX_ONLY_ITEM_PROPS = new Set(['flex-grow', 'flex-shrink', 'flex-basis']);
+const GRID_ONLY_ITEM_PROPS = new Set([
   'grid-column',
   'grid-row',
   'grid-column-start',
@@ -117,6 +128,16 @@ const GRID_ITEM_PROPS = new Set([
   'grid-area',
   'justify-self',
 ]);
+/** Item props shared by flexbox and grid. */
+const FLEX_OR_GRID_ITEM_PROPS = new Set(['align-self', 'order']);
+
+function isFlexDisplay(display: string): boolean {
+  return display === 'flex' || display === 'inline-flex';
+}
+
+function isGridDisplay(display: string): boolean {
+  return display === 'grid' || display === 'inline-grid';
+}
 
 function groupOf(property: PropertyDef): string {
   // Advanced-flagged properties always fold into the Advanced group.
@@ -139,20 +160,30 @@ function groupProperties(properties: PropertyDef[]): [string, PropertyDef[]][] {
   return [...groups.entries()].sort(([a], [b]) => orderOf(a) - orderOf(b));
 }
 
-/** Contextual visibility (Req 20): flex/grid groups follow display values. */
-function isContextuallyVisible(
+/**
+ * Contextual visibility (Req 20): flex-only and grid-only controls follow the
+ * node's display (container props) or its parent's display (item props).
+ * Shared props (gap/justify/align/align-content, align-self/order) show for
+ * both. An unknown parent (`undefined`) keeps item props visible; an explicit
+ * empty parent display (the page root) hides them.
+ */
+export function isContextuallyVisible(
   property: PropertyDef,
   display: string,
   parentDisplay?: string,
 ): boolean {
   const name = property.name;
-  if (FLEX_CONTAINER_PROPS.has(name)) return display === 'flex' || display === 'inline-flex';
-  if (GRID_CONTAINER_PROPS.has(name)) return display === 'grid' || display === 'inline-grid';
-  if (name === 'align-self') {
-    return parentDisplay === undefined || parentDisplay === 'flex' || parentDisplay === 'inline-flex' || parentDisplay === 'grid' || parentDisplay === 'inline-grid';
-  }
-  if (FLEX_ITEM_PROPS.has(name)) return parentDisplay === undefined || parentDisplay === 'flex' || parentDisplay === 'inline-flex';
-  if (GRID_ITEM_PROPS.has(name)) return parentDisplay === undefined || parentDisplay === 'grid' || parentDisplay === 'inline-grid';
+  const ownFlex = isFlexDisplay(display);
+  const ownGrid = isGridDisplay(display);
+  if (FLEX_ONLY_CONTAINER_PROPS.has(name)) return ownFlex;
+  if (GRID_ONLY_CONTAINER_PROPS.has(name)) return ownGrid;
+  if (FLEX_OR_GRID_CONTAINER_PROPS.has(name)) return ownFlex || ownGrid;
+
+  const parentFlex = parentDisplay === undefined || isFlexDisplay(parentDisplay);
+  const parentGrid = parentDisplay === undefined || isGridDisplay(parentDisplay);
+  if (FLEX_ONLY_ITEM_PROPS.has(name)) return parentFlex;
+  if (GRID_ONLY_ITEM_PROPS.has(name)) return parentGrid;
+  if (FLEX_OR_GRID_ITEM_PROPS.has(name)) return parentFlex || parentGrid;
   return true;
 }
 
@@ -238,9 +269,11 @@ export function Inspector({
   pages,
   onAlign,
   onToggleHidden,
+  focusProperty,
 }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const [overridesOnly, setOverridesOnly] = useState(false);
+  const [propertyQuery, setPropertyQuery] = useState('');
   const [stateTab, setStateTab] = useState<'default' | InteractiveState>('default');
   useEffect(() => {
     setOverridesOnly(false);
@@ -280,8 +313,15 @@ export function Inspector({
   const ownDisplay = String(effectiveProps.display ?? def.baseStyle?.display ?? '');
 
   // Overrides-only = overridden at the active breakpoint; disabled at Base.
+  const needle = propertyQuery.trim().toLowerCase();
   const visibleProperties = def.properties.filter(isInspectorProperty).filter((property) => {
     if (!isContextuallyVisible(property, ownDisplay, parentDisplay)) return false;
+    if (
+      needle &&
+      !`${property.label} ${property.name}`.toLowerCase().includes(needle)
+    ) {
+      return false;
+    }
     if (!overridesOnly || !active) return true;
     return isOverriddenHere(property.name);
   });
@@ -332,6 +372,9 @@ export function Inspector({
         badgeText={badge?.text}
         badgeTone={badge?.tone}
         tokenGroups={tokenGroups}
+        focusSignal={
+          focusProperty?.property === property.name ? focusProperty.signal : undefined
+        }
         onReset={
           overriddenHere && active
             ? () => onClearOverride(active.id, property.name)
@@ -431,6 +474,26 @@ export function Inspector({
           />
           Overrides only
         </label>
+      </div>
+
+      <div className="hierarchy-search inspector-search">
+        <input
+          type="search"
+          value={propertyQuery}
+          onChange={(event) => setPropertyQuery(event.target.value)}
+          placeholder="Search properties…"
+          aria-label="Search properties"
+        />
+        {propertyQuery && (
+          <button
+            type="button"
+            className="hierarchy-search-clear"
+            aria-label="Clear property search"
+            onClick={() => setPropertyQuery('')}
+          >
+            ×
+          </button>
+        )}
       </div>
 
       <div className="inspector-counts" role="group" aria-label="Override counts per breakpoint">

@@ -1,4 +1,14 @@
-import { createElement, type ChangeEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  createElement,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { normalizeAssetRef } from '../core/assets';
 import type { DropZone } from '../core/document';
 import { isPseudoType } from '../core/types';
@@ -38,6 +48,10 @@ interface NodeViewProps {
   onNodePointerDown?: (nodeId: string, event: ReactPointerEvent) => void;
   /** Live drop indicator (M6 #39): model node id + zone. */
   dropTarget?: { id: string; zone: DropZone } | null;
+  /** Commit inline text edits made by double-clicking a content node. */
+  onContentChange?: (nodeId: string, property: string, value: string) => void;
+  /** Focus an inspector field after double-clicking a node without text content (e.g. image src). */
+  onRequestFieldEdit?: (nodeId: string, property: string) => void;
 }
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -56,7 +70,24 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit }: NodeViewProps) {
+  const [editingContent, setEditingContent] = useState(false);
+  const contentEditRef = useRef<HTMLElement | null>(null);
+  const cancelContentEditRef = useRef(false);
+  useEffect(() => {
+    if (!editingContent) return;
+    const element = contentEditRef.current;
+    if (!element) return;
+    element.focus();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection();
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  }, [editingContent]);
+
   // Pseudo nodes exist only as generated CSS (canvas <style> / exported
   // rules); they are edited via hierarchy/inspector, never rendered here.
   if (isPseudoType(node.type)) return null;
@@ -66,12 +97,44 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   const def = resolveNodeDef(node.type);
   const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
   const selectId = resolveSelectId ? resolveSelectId(node.id) : node.id;
+  const resolvedStyle = resolveStyle(def, node, effectiveProps);
+  // In the editor, scroll/clip containers stay open so their content can be
+  // selected and designed downwards. Preview keeps the authored overflow.
+  const authoredOverflow = ['overflow', 'overflow-x', 'overflow-y'].some(
+    (name) => resolvedStyle[name] !== undefined && resolvedStyle[name] !== 'visible',
+  );
+  const editOverflow: Record<string, string> =
+    !previewMode && authoredOverflow
+      ? { overflow: 'visible', 'overflow-x': 'visible', 'overflow-y': 'visible' }
+      : {};
   const style = toReactStyle({
-    ...resolveStyle(def, node, effectiveProps),
+    ...resolvedStyle,
+    ...editOverflow,
     ...(styleOverrides?.get(node.id) ?? {}),
   });
   const attributes = resolveAttributes(def, node, effectiveProps);
   const content = resolveContent(def, node, effectiveProps);
+  const contentProperty = def.properties.find((property) => property.content);
+  // Prefer the human-facing attribute when a node has several (input value
+  // before type, link href before target, image src before alt).
+  const attrProperty =
+    ['src', 'href', 'value', 'alt']
+      .map((name) => def.properties.find((property) => property.attr === name))
+      .find((property) => property !== undefined) ??
+    def.properties.find((property) => property.attr);
+  // Inline editing is for real, single-content nodes (not instances whose
+  // expanded ids point elsewhere, void tags or form controls).
+  const canInlineEdit =
+    !previewMode &&
+    contentProperty !== undefined &&
+    selectId === node.id &&
+    node.children.length === 0 &&
+    !VOID_TAGS.has(def.tag) &&
+    !['input', 'textarea', 'select', 'option'].includes(def.tag);
+  // Nodes without text (image, link, media) jump to their first attribute
+  // field in the inspector instead.
+  const canRequestField =
+    !previewMode && contentProperty === undefined && attrProperty !== undefined && selectId === node.id;
 
   // Translate HTML attribute names/values to what React DOM expects.
   // Which attributes are boolean comes from the PropertyDef contract, not a name list.
@@ -104,6 +167,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   const className = [
     'scene-node',
     !previewMode && (selectedIds.includes(node.id) || selectedIds.includes(selectId)) ? 'is-selected' : '',
+    !previewMode && authoredOverflow ? 'is-overflow-container' : '',
     dropMatches ? `is-drop-${dropTarget.zone}` : '',
   ]
     .filter(Boolean)
@@ -136,9 +200,19 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
       onSelect(selectId, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     },
     onPointerDown: (event: ReactPointerEvent) => {
-      if (previewMode) return;
+      if (previewMode || editingContent) return;
       onNodePointerDown?.(selectId, event);
     },
+    ...(canInlineEdit || canRequestField
+      ? {
+          onDoubleClick: (event: MouseEvent) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (canInlineEdit) setEditingContent(true);
+            else if (attrProperty) onRequestFieldEdit?.(node.id, attrProperty.name);
+          },
+        }
+      : {}),
   };
 
   if (!previewMode) {
@@ -191,6 +265,37 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
     };
   }
 
+  if (editingContent && canInlineEdit && contentProperty) {
+    const original = String(content ?? '');
+    props.contentEditable = true;
+    props.suppressContentEditableWarning = true;
+    props.ref = contentEditRef;
+    props.onBlur = (event: ReactFocusEvent<HTMLElement>) => {
+      const text = event.currentTarget.textContent ?? '';
+      const cancelled = cancelContentEditRef.current;
+      cancelContentEditRef.current = false;
+      setEditingContent(false);
+      if (cancelled) {
+        // React compares against the old virtual children and would keep
+        // the mutated DOM text; restore it explicitly.
+        event.currentTarget.textContent = original;
+        return;
+      }
+      if (text !== original) onContentChange?.(node.id, contentProperty.name, text);
+    };
+    props.onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+      // Keep global shortcuts (Delete, Ctrl+Z, ...) out of the edit session.
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        cancelContentEditRef.current = true;
+        event.currentTarget.blur();
+      } else if (event.key === 'Enter' && contentProperty.type !== 'text') {
+        event.preventDefault();
+        event.currentTarget.blur();
+      }
+    };
+  }
+
   const children = [
     ...(content && def.tag !== 'textarea' ? [content] : []),
     ...node.children.map((child) => (
@@ -207,6 +312,8 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
         onPreviewEvent={onPreviewEvent}
         onNodePointerDown={onNodePointerDown}
         dropTarget={dropTarget}
+        onContentChange={onContentChange}
+        onRequestFieldEdit={onRequestFieldEdit}
       />
     )),
   ];
