@@ -13,8 +13,8 @@
 - **State**: M4 merged (#26, squash `a353e65`); GitHub milestone #5 closed by
   that merge. M5 evidence: 215 Vitest tests (26 files), bundle JS 113.5 kB
   gzip / CSS 3.9 kB gzip, LHCI desktop 100s locally and live, CDP offline
-  reload verified locally and against the live URL. Only open item: the
-  release-please admin toggle (#30, user action).
+  reload verified locally and against the live URL. Release workflow fixed
+  2026-12-14 (org+repo permissions via API); `website-builder-v0.2.0` published.
 
 ## Done
 
@@ -60,19 +60,17 @@
   ≥95), proprietary LICENSE (© 2026 Battlepup Private Limited, package
   `UNLICENSED`), product-facing README with live demo link and editor
   screenshots. Offline reload verified via CDP network emulation;
-  verification record in `DEPLOYMENT.md`.
+  verification record in `DEPLOYMENT.md`. Release workflow fixed same day
+  (org+repo workflow permissions via API after `gh auth refresh -s admin:org`);
+  first release `website-builder-v0.2.0` published via release PR #33.
 - CI (build + Conventional PR title), release-please, issue forms, PR template.
 - Labels, `M0 - Foundation` milestone, and a `main` ruleset requiring PR + green checks.
 
 ## Next
 
-1. User action (#30): enable "Allow GitHub Actions to create and approve pull
-   requests" + workflow Read/write permissions so release-please goes green.
-2. Follow-up: canvas drag-to-move/reparent (core `moveNode` exists, no UI yet).
-3. Follow-up: export-to-folder (`dist-site/`), Playwright e2e (KI-006).
+1. Follow-up: canvas drag-to-move/reparent (core `moveNode` exists, no UI yet).
+2. Follow-up: export-to-folder (`dist-site/`), Playwright e2e (KI-006).
 
 ## Blocked / open
 
 - Component/state-store choice (ADR needed).
-- Release workflow red on `main` pushes until a repo admin enables "Allow GitHub
-  Actions to create and approve pull requests" (user action, #30).

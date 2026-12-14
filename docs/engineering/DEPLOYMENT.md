@@ -28,6 +28,13 @@ GitHub Pages, deployed from `main` by GitHub Actions
 `release-please` opens a release PR from Conventional Commits; merging tags a version and
 updates `docs/process/CHANGELOG.md`. The app keeps `0.x` until MVP.
 
+Workflow permissions are set to **write + allow PR creation** at both org and repo level
+(org policy blocked repo-level changes until the org setting was widened — done via API
+2026-12-14; first release `website-builder-v0.2.0` published the same day). Note:
+release-bot PRs don't trigger CI (GITHUB_TOKEN limitation), so the `main` ruleset's required
+checks don't run on them — push an empty commit to the release branch as a user to trigger
+checks, then merge normally.
+
 ## Rollback
 
 Revert the offending PR on `main` (new PR), or re-run the deploy workflow from a known-good
@@ -71,7 +78,6 @@ no runtime caching is needed.
   button present (beforeinstallprompt fired), and an offline-emulated reload renders the
   full editor from precache. Update-toast reload path is unit-tested (a fresh profile has
   no waiting worker to show it live).
-- **Still pending (user action, #30)**: release-please workflow — repo admin must enable
-  "Allow GitHub Actions to create and approve pull requests" (Settings → Actions →
-  General → Workflow permissions: Read and write). Until then the Release workflow is red
-  on `main` pushes; deploys are unaffected.
+- **Release workflow**: fixed 2026-12-14 — org + repo workflow permissions set to write +
+  allow PR creation via API (after `gh auth refresh -s admin:org`); Release workflow green
+  and `website-builder-v0.2.0` published via release PR #33.
