@@ -216,6 +216,27 @@ export function addPage(session: EditorSession, page: PageFile): EditorSession {
   };
 }
 
+/** Delete a page (project entry + page file). The last page cannot be removed. */
+export function removePage(session: EditorSession, pageId: string): EditorSession {
+  const { project, pages } = session.history.present;
+  if (!pages[pageId] || !project.pages.some((entry) => entry.id === pageId)) {
+    throw new Error(`unknown page: ${pageId}`);
+  }
+  if (project.pages.length <= 1) {
+    throw new Error('A project needs at least one page.');
+  }
+  const nextPages = { ...pages };
+  delete nextPages[pageId];
+  const nextProject: ProjectFile = {
+    ...project,
+    pages: project.pages.filter((entry) => entry.id !== pageId),
+  };
+  return withSnapshot(
+    { ...session, selection: session.activePageId === pageId ? [] : session.selection },
+    { project: nextProject, pages: nextPages },
+  );
+}
+
 export function undoSession(session: EditorSession): EditorSession {
   const history = undoHistory(session.history);
   if (history === session.history) return session;

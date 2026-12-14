@@ -11,6 +11,7 @@ import {
   getActivePage,
   getSnapshot,
   redoSession,
+  removePage,
   replaceActivePage,
   replaceProject,
   selectNodes,
@@ -186,6 +187,23 @@ describe('editor session', () => {
     expect(s1.history.present.pages.contact.title).toBe('Contact');
     expect(s0.history.present.project.pages).toHaveLength(2);
     expect(() => addPage(s1, contact)).toThrow(/already exists/);
+  });
+
+  it('removes a page and switches away when it was active, undoably', () => {
+    const { project, pages } = fixture();
+    const s0 = createSession(project, pages);
+    const s1 = removePage(s0, 'home');
+    expect(s1.activePageId).toBe('about');
+    expect(s1.history.present.pages.home).toBeUndefined();
+    expect(s1.history.present.project.pages.map((entry) => entry.id)).toEqual(['about']);
+
+    const undone = undoSession(s1);
+    expect(undone.activePageId).toBe('about');
+    expect(undone.history.present.pages.home).toBeDefined();
+    expect(undone.history.present.project.pages).toHaveLength(2);
+
+    expect(() => removePage(s1, 'about')).toThrow(/at least one page/);
+    expect(() => removePage(s1, 'missing')).toThrow(/unknown page/);
   });
 });
 

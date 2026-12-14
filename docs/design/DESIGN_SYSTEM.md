@@ -226,6 +226,9 @@ and non-active canvas frames rendered inert/out of the tab order.
 - **Body root**: the page root is labelled Body. Export renders it as the real
   `<body>` element (one body per page); the canvas renders it as a div because
   a nested body is invalid inside the editor.
+- **Pages**: each row has a × delete action (confirm, undoable). The last
+  remaining page cannot be deleted; deleting the active page switches to the
+  first remaining page.
 - **Canvas margin**: frames sit in a large bounded margin (720px top /
   480px sides strip padding, initial scroll offset into it) so panning
   feels free in every direction without literally infinite scroll space.
