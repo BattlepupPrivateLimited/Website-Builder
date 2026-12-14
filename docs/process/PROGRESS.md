@@ -68,8 +68,11 @@
 
 ## Next
 
-1. Follow-up: canvas drag-to-move/reparent (core `moveNode` exists, no UI yet).
-2. Follow-up: export-to-folder (`dist-site/`), Playwright e2e (KI-006).
+1. M6 editor completeness — specced (SPEC-0005, grilled R1–R6), milestone #7,
+   tickets #35–#45 phased. Implementation starts in a fresh session via `/goal`
+   (ticket #35 infra + 1.0 first).
+2. Follow-up (post-M6 candidates): functional carousel, raw-JS Advanced,
+   export-to-folder (`dist-site/`).
 
 ## Blocked / open
 

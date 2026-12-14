@@ -53,3 +53,14 @@ decision. Implemented per SPEC-0004: prompt-mode SW updates with a reload toast,
 install flow, bundle budget + warn-only LHCI, proprietary license (UNLICENSED).
 
 **Exit:** installable PWA deployed from `main`, Lighthouse targets met.
+
+## M6 - Editor completeness
+
+Viewport (pan/aspect heights/rulers), collapsible panels, drag suite with hard
+nesting constraints (hybrid), universal CSS layout surface, positioning system,
+::before/::after + interactive states, preset components, node actions with
+export runtime, Playwright e2e, 1.0 declaration. Specced per SPEC-0005
+(grilled R1–R6), tickets #35–#45 under milestone #7.
+
+**Exit:** designer builds, drags, previews interactions and exports a working
+interactive page without code; e2e golden flows green.
