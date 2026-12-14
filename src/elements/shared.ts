@@ -55,7 +55,7 @@ export const layoutProps: PropertyDef[] = [
     type: 'string',
     default: '0px',
     hint: PropertyHint.CssLength,
-    group: 'Layout',
+    group: 'Spacing',
     css: 'gap',
   }),
   // Godot-style container extras (SPEC-0002): HFlowContainer is a row Stack
@@ -88,7 +88,7 @@ export const layoutProps: PropertyDef[] = [
     type: 'string',
     default: '',
     hint: PropertyHint.CssLength,
-    group: 'Layout',
+    group: 'Spacing',
     css: 'row-gap',
   }),
   exportedProp({
@@ -97,7 +97,7 @@ export const layoutProps: PropertyDef[] = [
     type: 'string',
     default: '',
     hint: PropertyHint.CssLength,
-    group: 'Layout',
+    group: 'Spacing',
     css: 'column-gap',
   }),
   exportedProp({
@@ -372,8 +372,9 @@ function perSideProps(kind: 'margin' | 'padding'): PropertyDef[] {
       type: 'string',
       default: '',
       hint: PropertyHint.CssLength,
-      group: 'Spacing',
+      group: 'Per-side spacing',
       css: `${kind}-${side}`,
+      tooltip: `Overrides the ${kind} shorthand for this side only.`,
     }),
   );
 }
@@ -561,6 +562,7 @@ export const transformProps: PropertyDef[] = [
 export const universalProps: PropertyDef[] = [
   ...layoutProps,
   ...flexItemProps,
+  ...sizeProps,
   ...gridContainerProps,
   ...gridItemProps,
   ...boxPerSideProps,

@@ -103,6 +103,8 @@ import { ElementPalette } from './ElementPalette';
 import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 import { PageMetaPanel } from './PageMetaPanel';
+import { NodeContextMenu } from './NodeContextMenu';
+import { applyArrange, type ArrangeCommand } from './arrange';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
@@ -278,6 +280,12 @@ export function App() {
     property: string;
     signal: number;
   } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    nodeId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // M6 editor completeness state: transient status messages (constraint
   // blocks etc.), Preview mode, snap toggle (shared viewport/pixel-drag),
@@ -413,6 +421,16 @@ export function App() {
     }, 400);
     return () => clearTimeout(timer);
   }, [booted, snapshot, assetBytes, savedKey, folderHandle, draftFailed, session.history.past.length]);
+
+  // Page & site settings behave like a dialog: Escape closes them.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSettingsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsOpen]);
 
   // Closing a subscene whose definition was deleted (or undone away) must
   // not leave the editor pointing at nothing.
@@ -942,6 +960,25 @@ export function App() {
     (nodeId: string, property: string) => {
       selectEffective([nodeId]);
       setFocusProperty({ nodeId, property, signal: Date.now() });
+    },
+    [selectEffective],
+  );
+
+  const arrangeNode = useCallback(
+    (nodeId: string, command: ArrangeCommand) => {
+      editNode(
+        nodeId,
+        (n) => applyArrange(n, command),
+        `${nodeId}:arrange:${command}:${Date.now()}`,
+      );
+    },
+    [editNode],
+  );
+
+  const openNodeContextMenu = useCallback(
+    (nodeId: string, x: number, y: number) => {
+      selectEffective([nodeId]);
+      setContextMenu({ nodeId, x, y });
     },
     [selectEffective],
   );
@@ -1759,6 +1796,7 @@ export function App() {
     assetBytesRef.current = {};
     setSavedKeyBoth(null);
     setSession(freshSession());
+    setSettingsOpen(true);
   };
 
   /** Save: bound folder when present, else a project ZIP download (Q5). */
@@ -2168,6 +2206,7 @@ export function App() {
         onLoad={(file) => void handleLoad(file)}
         onOpenFolder={() => void handleOpenFolder()}
         onExport={handleExport}
+        onSettings={() => setSettingsOpen(true)}
         folderName={folderName}
         fsaSupported={supportsFileSystemAccess()}
         dirty={dirty}
@@ -2221,6 +2260,7 @@ export function App() {
             onExpandAll={expandAll}
             violations={violations}
             externalDropTarget={dragGhost ? dropTarget : null}
+            onNodeContextMenu={openNodeContextMenu}
           />
           <PageList
             project={snapshot.project}
@@ -2298,22 +2338,13 @@ export function App() {
             onSnapChange={setSnapOn}
             onContentChange={setNodeContent}
             onRequestFieldEdit={requestFieldEdit}
+            onNodeContextMenu={openNodeContextMenu}
           />
         </main>
 
         <PanelResizer side="right" width={rightPanelWidth} onResize={setRightPanelWidth} />
 
         <aside className="panel panel-right">
-          {!inSubscene && (
-            <PageMetaPanel
-              key={`${page.id}:${project.id}:${page.slug}:${project.settings.baseUrl ?? ''}`}
-              page={page}
-              project={project}
-              onPageField={handlePageField}
-              onSlugChange={handleSlugChange}
-              onSettingsField={handleSettingsField}
-            />
-          )}
           {effectiveSelection.length > 1 ? (
             <div className="inspector-empty-state">
               <div className="empty-glyph">◇</div>
@@ -2421,6 +2452,7 @@ export function App() {
                   ? { property: focusProperty.property, signal: focusProperty.signal }
                   : undefined
               }
+              onArrange={(command) => arrangeNode(selectedNode.id, command)}
             />
           ) : (
             <div className="inspector-empty-state">
@@ -2434,6 +2466,46 @@ export function App() {
       {dragGhost && (
         <div className="drag-ghost" style={{ left: dragGhost.x, top: dragGhost.y }} aria-hidden>
           {dragGhost.label}
+        </div>
+      )}
+      {contextMenu && (
+        <NodeContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          nodeName={findNode(effectiveRoot, contextMenu.nodeId)?.name ?? 'Element'}
+          onCommand={(command) => arrangeNode(contextMenu.nodeId, command)}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
+      {settingsOpen && (
+        <div className="dialog-backdrop" onPointerDown={() => setSettingsOpen(false)}>
+          <div
+            className="settings-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Page and project settings"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <div className="settings-dialog-header">
+              <h2>Page &amp; site settings</h2>
+              <button
+                type="button"
+                className="button ghost"
+                aria-label="Close settings"
+                onClick={() => setSettingsOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <PageMetaPanel
+              key={`${page.id}:${project.id}:${page.slug}:${project.settings.baseUrl ?? ''}`}
+              page={page}
+              project={project}
+              onPageField={handlePageField}
+              onSlugChange={handleSlugChange}
+              onSettingsField={handleSettingsField}
+            />
+          </div>
         </div>
       )}
     </div>

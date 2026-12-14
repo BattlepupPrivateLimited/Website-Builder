@@ -19,10 +19,10 @@ import {
 export const basicNodeDefs: NodeDef[] = [
   {
     type: 'page',
-    label: 'Page',
+    label: 'Body',
     category: 'Structure',
-    tag: 'div',
-    description: 'The root of the document. Its background and typography cascade to everything.',
+    tag: 'body',
+    description: 'The document body (the page root). Its background and typography cascade to everything.',
     allowChildren: true,
     baseStyle: { display: 'flex', flexDirection: 'column', minHeight: '100%' },
     properties: [

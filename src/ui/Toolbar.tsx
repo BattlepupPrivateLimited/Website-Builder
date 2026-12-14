@@ -18,6 +18,8 @@ interface ToolbarProps {
   dirty: boolean;
   /** True when the IndexedDB draft write is failing (localStorage mirror still runs). */
   draftFailed?: boolean;
+  /** Open the page & site settings dialog (moved out of the right panel). */
+  onSettings: () => void;
 }
 
 export function Toolbar({
@@ -34,6 +36,7 @@ export function Toolbar({
   fsaSupported,
   dirty,
   draftFailed = false,
+  onSettings,
 }: ToolbarProps) {
   return (
     <header className="toolbar">
@@ -57,8 +60,12 @@ export function Toolbar({
           <span className="toolbar-folder" title={folderName ? `Saving to folder “${folderName}”` : 'No folder bound — Save downloads a project ZIP'}>
             {folderName ?? 'No folder'}
           </span>
-          <span className={`toolbar-dirty${dirty ? ' is-dirty' : ''}`} title={dirty ? 'Unsaved to folder/ZIP (draft autosave still runs)' : 'Saved'}>
-            {dirty ? 'Unsaved changes' : 'Saved'}
+          <span
+            className={`toolbar-dirty${dirty ? ' is-dirty' : ''}`}
+            title={dirty ? 'Unsaved to folder/ZIP (draft autosave still runs)' : 'Saved'}
+          >
+            <span aria-hidden>{dirty ? '●' : '✓'}</span>
+            <span className="sr-only">{dirty ? 'Unsaved changes' : 'Saved'}</span>
           </span>
           {draftFailed && (
             <span className="toolbar-draft-failed" role="alert" title="Browser draft storage (IndexedDB) is failing; the localStorage mirror still saves project/pages. Free space or use Save.">
@@ -107,6 +114,14 @@ export function Toolbar({
           />
         </label>
         <InstallButton />
+        <button
+          className="button ghost toolbar-icon-button"
+          onClick={onSettings}
+          aria-label="Page and project settings"
+          title="Page and project settings (metadata used by export)"
+        >
+          <span aria-hidden>⚙</span>
+        </button>
         <button className="button primary" onClick={onExport} title="Download the exported static site as a ZIP">
           Export site
         </button>

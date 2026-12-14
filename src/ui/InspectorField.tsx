@@ -283,7 +283,7 @@ export function InspectorField({ property, value, onChange, badgeText, badgeTone
                   document.getElementById(id)?.focus();
                 }}
               >
-                Reset
+                <span aria-hidden>↺</span>
               </button>
             )}
           </div>

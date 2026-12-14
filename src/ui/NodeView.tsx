@@ -52,6 +52,8 @@ interface NodeViewProps {
   onContentChange?: (nodeId: string, property: string, value: string) => void;
   /** Focus an inspector field after double-clicking a node without text content (e.g. image src). */
   onRequestFieldEdit?: (nodeId: string, property: string) => void;
+  /** Right-click quick actions (align/expand/arrange). */
+  onNodeContextMenu?: (nodeId: string, x: number, y: number) => void;
 }
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -70,7 +72,7 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
   const [editingContent, setEditingContent] = useState(false);
   const contentEditRef = useRef<HTMLElement | null>(null);
   const cancelContentEditRef = useRef(false);
@@ -203,6 +205,12 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
       if (previewMode || editingContent) return;
       onNodePointerDown?.(selectId, event);
     },
+    onContextMenu: (event: MouseEvent) => {
+      if (previewMode) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onNodeContextMenu?.(selectId, event.clientX, event.clientY);
+    },
     ...(canInlineEdit || canRequestField
       ? {
           onDoubleClick: (event: MouseEvent) => {
@@ -314,11 +322,15 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
         dropTarget={dropTarget}
         onContentChange={onContentChange}
         onRequestFieldEdit={onRequestFieldEdit}
+        onNodeContextMenu={onNodeContextMenu}
       />
     )),
   ];
 
-  if (VOID_TAGS.has(def.tag)) return createElement(def.tag, props);
+  // The page root is the document body in export, but a nested <body> is
+  // invalid inside the canvas, so the editor renders it as a plain div.
+  const renderTag = def.tag === 'body' ? 'div' : def.tag;
+  if (VOID_TAGS.has(renderTag)) return createElement(renderTag, props);
 
-  return createElement(def.tag, props, children.length > 0 ? children : undefined);
+  return createElement(renderTag, props, children.length > 0 ? children : undefined);
 }

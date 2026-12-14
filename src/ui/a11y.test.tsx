@@ -63,6 +63,7 @@ describe('editor accessibility (axe)', () => {
           canUndo canRedo
           onUndo={() => {}} onRedo={() => {}} onNew={() => {}} onSave={() => {}}
           onLoad={() => {}} onExport={() => {}} onOpenFolder={() => {}}
+          onSettings={() => {}}
           folderName={null} fsaSupported dirty={false}
         />
         <PageList

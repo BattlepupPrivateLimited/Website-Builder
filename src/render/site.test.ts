@@ -51,6 +51,15 @@ describe('static site export (M4)', () => {
     expect(files['404.html']).toContain('<title>404 — Site</title>');
   });
 
+  it('renders the page root as the single body element', () => {
+    const { project, pages, assets } = sampleProject();
+    const { files } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+    expect(home).toMatch(/<body class="n-home-[^"]*">/);
+    expect(home.match(/<body/g)).toHaveLength(1);
+    expect(home).toContain('</body>');
+  });
+
   it('links the shared stylesheet and assets relative to each page depth', () => {
     const { project, pages, assets } = sampleProject();
     const { files } = exportSite(project, pages, assets);

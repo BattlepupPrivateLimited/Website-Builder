@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerBuiltinNodes } from '../elements';
 import { App } from './App';
@@ -24,8 +24,11 @@ describe('App shell (M4 project IO)', () => {
   it('shows the assets panel, page metadata, and the dirty indicator after boot', async () => {
     render(<App />);
     expect(await screen.findByText('Assets')).toBeTruthy();
+    // Page/project metadata lives in the settings dialog now, not the panel.
+    expect(screen.queryByText('Title (browser tab)')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Page and project settings' }));
+    expect(await screen.findByText('Title (browser tab)')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Page' })).toBeTruthy();
-    expect(screen.getByText('Title (browser tab)')).toBeTruthy();
     // Fresh projects have no explicit save yet, so the toolbar reports dirty (Q6).
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     expect(screen.getByText('No folder')).toBeTruthy();
