@@ -149,6 +149,8 @@ and non-active canvas frames rendered inert/out of the tab order.
   Instances show grips only for exposed width/height.
 - Component instances render expanded; clicking any part selects the instance
   (slot-supplied children remain selectable via hierarchy/inspector).
+- Canvas drag with Alt/Ctrl/Meta held = visual move only (translate dx/dy,
+  hierarchy untouched); plain drag = tree move. See USER_FLOWS §9.
 
 ## M6 editor patterns (SPEC-0005)
 

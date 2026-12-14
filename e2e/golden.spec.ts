@@ -190,3 +190,29 @@ test('offline reload still renders the editor (PWA shell)', async ({ page, conte
   await expect(page.getByText('Website Builder', { exact: true })).toBeVisible();
   await expect(page.locator('.viewport-canvas').first()).toBeVisible();
 });
+
+test('Alt+drag moves a node visually without touching the hierarchy', async ({ page }) => {
+  const heading = createNode('heading');
+  const paragraph = createNode('paragraph');
+  await gotoSeeded(page, [heading, paragraph]);
+  const canvas = page.locator('.viewport-canvas').first();
+  const target = canvas.getByText('A clear heading');
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.keyboard.down('Alt');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 24, { steps: 10 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await page.waitForTimeout(800);
+  const stored = await page.evaluate(() => localStorage.getItem('website-builder:project-v2'));
+  const parsed = JSON.parse(stored as string) as { pages: Record<string, { root: SceneNode }> };
+  const root = Object.values(parsed.pages)[0].root;
+  // Tree order unchanged (heading still first)…
+  expect(root.children.map((child) => child.id)).toEqual([heading.id, paragraph.id]);
+  // …but the heading gained a visual translate offset from the modifier drag.
+  const moved = root.children.find((child) => child.id === heading.id);
+  expect(moved?.props['translate-x']).toBe('40px');
+  expect(moved?.props['translate-y']).toBe('24px');
+});

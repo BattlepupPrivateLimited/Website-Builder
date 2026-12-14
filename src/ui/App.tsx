@@ -1053,8 +1053,23 @@ export function App() {
   // Esc cancels, constraints enforced); absolute/anchored nodes pixel-drag
   // their anchor offsets (8px snap when on); relative nodes update their
   // translate dx/dy. 4px threshold so clicks still select.
+  // Modifier move (owner, post-M6): holding Alt/Ctrl/Meta while dragging a
+  // flow node moves it visually (translate dx/dy) WITHOUT touching the
+  // hierarchy — the Photoshop-style nudge; releasing the modifier drags
+  // the tree as usual.
   const handleCanvasNodePointerDown = useCallback(
-    (nodeId: string, event: { clientX: number; clientY: number; button: number; target: EventTarget }) => {
+    (
+      nodeId: string,
+      event: {
+        clientX: number;
+        clientY: number;
+        button: number;
+        target: EventTarget;
+        altKey?: boolean;
+        ctrlKey?: boolean;
+        metaKey?: boolean;
+      },
+    ) => {
       if (event.button !== 0 || previewMode) return;
       const targetEl = event.target as HTMLElement | null;
       if (targetEl?.closest?.('.resize-handle')) return;
@@ -1063,8 +1078,13 @@ export function App() {
       if (!node || node.id === root.id) return;
       const position = typeof node.props.position === 'string' ? node.props.position : 'static';
       const anchor = typeof node.props.anchor === 'string' ? node.props.anchor : '';
+      const modifierMove = Boolean(event.altKey || event.ctrlKey || event.metaKey);
       const mode: 'pixel' | 'relative' | 'tree' =
-        anchor !== '' || position === 'absolute' ? 'pixel' : position === 'relative' ? 'relative' : 'tree';
+        anchor !== '' || position === 'absolute'
+          ? 'pixel'
+          : position === 'relative' || modifierMove
+            ? 'relative'
+            : 'tree';
       const startX = event.clientX;
       const startY = event.clientY;
       // Canvas scale (screen px per content px) from the frame geometry.
