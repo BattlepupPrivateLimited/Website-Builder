@@ -512,6 +512,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
           <div
             ref={canvasRef}
             className="viewport-canvas"
+            data-canvas-root-id={page.root.id}
             style={frameStyle}
             inert={!isActive}
             aria-hidden={!isActive || undefined}
@@ -614,6 +615,19 @@ export function Viewport({
     zoomRef.current = clamped;
     setZoom(clamped);
   };
+
+  // Large-margin canvas (post-M6): start scrolled into the strip padding so
+  // the first frame sits inset in view with pan room on every side (bounded
+  // margin, not infinite canvas). Runs once when frames first appear.
+  const initialScrollDone = useRef(false);
+  useEffect(() => {
+    if (initialScrollDone.current || enabled.length === 0) return;
+    const el = viewportRef.current;
+    if (!el) return;
+    el.scrollLeft = 320;
+    el.scrollTop = 320;
+    initialScrollDone.current = true;
+  }, [enabled.length]);
 
   const ratioFor = (width: number): number => {
     switch (aspect) {

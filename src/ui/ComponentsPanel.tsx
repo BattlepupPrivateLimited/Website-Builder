@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { collectSlotNames } from '../core/components';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
@@ -15,6 +15,8 @@ interface ComponentsPanelProps {
   onCreateFromNode: (name: string, exposedProps: string[]) => void;
   onNewBlank: (name: string) => void;
   onInsert: (componentId: string) => void;
+  /** Drag an instance onto the canvas (post-M6); plain click still inserts. */
+  onDragStartComponent?: (componentId: string, event: ReactPointerEvent) => void;
   onOpen: (componentId: string) => void;
   onRename: (componentId: string, name: string) => void;
   onToggleExposed: (componentId: string, property: string, exposed: boolean) => void;
@@ -72,6 +74,7 @@ export function ComponentsPanel({
   onCreateFromNode,
   onNewBlank,
   onInsert,
+  onDragStartComponent,
   onOpen,
   onRename,
   onToggleExposed,
@@ -218,7 +221,13 @@ export function ComponentsPanel({
                   </p>
                 )}
                 <div className="component-item-actions">
-                  <button type="button" className="button ghost component-action" onClick={() => onInsert(def.id)}>
+                  <button
+                    type="button"
+                    className="button ghost component-action"
+                    onClick={() => onInsert(def.id)}
+                    onPointerDown={(event: ReactPointerEvent) => onDragStartComponent?.(def.id, event)}
+                    title="Insert, or drag onto the canvas"
+                  >
                     Insert
                   </button>
                   <button type="button" className="button ghost component-action" onClick={() => onOpen(def.id)}>
