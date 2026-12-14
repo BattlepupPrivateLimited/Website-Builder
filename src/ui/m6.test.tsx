@@ -107,6 +107,17 @@ describe('Inspector M6 sections', () => {
     expect(added[0]).toMatchObject({ trigger: 'click', kind: 'toggle' });
   });
 
+  it('collapses every inspector group and toggles node visibility', () => {
+    const onToggleHidden = vi.fn();
+    render(<Inspector {...baseProps} node={createNode('heading')} onToggleHidden={onToggleHidden} />);
+    const layoutToggle = screen.getByRole('button', { name: 'Layout' });
+    expect(layoutToggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(layoutToggle);
+    expect(layoutToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide node' }));
+    expect(onToggleHidden).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the grandfathered constraint warning', () => {
     render(
       <Inspector {...baseProps} node={createNode('list-item')} constraintWarning="List Item must be placed inside a list" />,
@@ -141,6 +152,25 @@ describe('HierarchyPanel M6 affordances', () => {
     expect(document.querySelectorAll('.tree-drag-handle').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('.tree-row-action').length).toBe(0);
     expect(screen.queryByRole('button', { name: `Move ${item.name} down` })).toBeNull();
+  });
+
+  it('toggles editor visibility from the row eye control', () => {
+    const onToggleHidden = vi.fn();
+    const child: SceneNode = { ...createNode('heading'), editor: { hidden: true } };
+    const root: SceneNode = { ...createNode('page'), children: [child] };
+    render(
+      <HierarchyPanel
+        root={root}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        onToggleCollapsed={vi.fn()}
+        onToggleHidden={onToggleHidden}
+      />,
+    );
+    const row = document.querySelector(`[data-tree-id="${child.id}"] .tree-row`);
+    expect(row?.className).toContain('is-hidden');
+    fireEvent.click(screen.getByRole('button', { name: `Show ${child.name}` }));
+    expect(onToggleHidden).toHaveBeenCalledWith(child.id);
   });
 
   it('Alt+Arrow keys move the row', () => {

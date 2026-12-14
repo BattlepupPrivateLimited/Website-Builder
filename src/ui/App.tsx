@@ -2091,6 +2091,13 @@ export function App() {
                 null,
               )
             }
+            onToggleHidden={(id) =>
+              editNode(
+                id,
+                (n) => ({ ...n, editor: { ...n.editor, hidden: !n.editor?.hidden } }),
+                null,
+              )
+            }
             onMoveNodes={moveSelectionTo}
             onMoveOp={moveNodeOp}
             onExpandAll={expandAll}
@@ -2214,6 +2221,13 @@ export function App() {
               onSlotRemove={(slot, childId) => handleSlotRemove(selectedNode.id, slot, childId)}
               onSlotClear={(slot) => handleSlotClear(selectedNode.id, slot)}
               onSelectNode={(id) => selectEffective([id])}
+              onToggleHidden={() =>
+                editNode(
+                  selectedNode.id,
+                  (n) => ({ ...n, editor: { ...n.editor, hidden: !n.editor?.hidden } }),
+                  null,
+                )
+              }
             />
           ) : selectedNode ? (
             <Inspector
@@ -2270,6 +2284,13 @@ export function App() {
                 name: snapshot.pages[entry.id]?.name ?? entry.slug ?? entry.id,
               }))}
               onAlign={(op) => alignOp(op)}
+              onToggleHidden={() =>
+                editNode(
+                  selectedNode.id,
+                  (n) => ({ ...n, editor: { ...n.editor, hidden: !n.editor?.hidden } }),
+                  null,
+                )
+              }
             />
           ) : (
             <div className="inspector-empty-state">

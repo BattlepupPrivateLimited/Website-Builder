@@ -516,6 +516,37 @@ a:focus-visible,
   flex: 0 0 auto;
 }
 
+.tree-visibility {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.tree-visibility:hover {
+  color: var(--text);
+  background: var(--panel-3);
+}
+
+.tree-visibility.is-hidden {
+  color: #e8b93e;
+}
+
+.tree-row.is-hidden .tree-label,
+.tree-row.is-hidden .tree-type,
+.tree-row.is-hidden .tree-glyph {
+  opacity: 0.45;
+}
+
 /* -------------------------------------------------------------- viewport */
 
 .viewport-wrap {
@@ -658,6 +689,15 @@ a:focus-visible,
   cursor: pointer;
 }
 
+/* Scene content starts from zero spacing: user-agent margins/padding on
+   headings, paragraphs, lists and controls are reset. Authored values still
+   win because they are inline styles (or higher-specificity class rules). */
+.scene-node,
+.scene-node * {
+  margin: 0;
+  padding: 0;
+}
+
 .scene-node.is-selected {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -793,6 +833,13 @@ a:focus-visible,
 .inspector-group-toggle:hover {
   color: var(--text);
   background: var(--panel-2);
+}
+
+.node-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .field-reset:hover {

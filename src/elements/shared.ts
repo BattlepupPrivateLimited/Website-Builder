@@ -160,16 +160,6 @@ export const sizeProps: PropertyDef[] = [
     group: 'Size',
     css: 'min-height',
   }),
-  exportedProp({
-    name: 'flex-grow',
-    label: 'Grow',
-    type: 'number',
-    default: 0,
-    hint: PropertyHint.Range,
-    hintString: '0,10,0.5',
-    group: 'Size',
-    css: 'flex-grow',
-  }),
 ];
 
 export const spacingProps: PropertyDef[] = [
@@ -177,7 +167,7 @@ export const spacingProps: PropertyDef[] = [
     name: 'padding',
     label: 'Padding',
     type: 'string',
-    default: '16px',
+    default: '0px',
     hint: PropertyHint.CssLength,
     group: 'Spacing',
     css: 'padding',
@@ -199,6 +189,20 @@ export const spacingProps: PropertyDef[] = [
  * Inspector groups appear contextually by the node's/parent's display.
  */
 export const flexItemProps: PropertyDef[] = [
+  exportedProp({
+    // Named "Expand" because that is the artist-facing intent: an element
+    // that fills the free space along its parent's flex direction. The
+    // stored name stays `flex-grow` for existing projects.
+    name: 'flex-grow',
+    label: 'Expand',
+    type: 'number',
+    default: 0,
+    hint: PropertyHint.Range,
+    hintString: '0,10,0.5',
+    group: 'Flex Item',
+    css: 'flex-grow',
+    tooltip: 'Grow to fill available space along the parent flex direction (0 = stay at content size).',
+  }),
   exportedProp({
     name: 'flex-shrink',
     label: 'Shrink',

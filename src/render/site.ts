@@ -196,6 +196,10 @@ function buildStylesheet(project: ProjectFile, expanded: ExpandedPage[]): string
   const blocks: string[] = [];
   const tokenCss = tokensToCss(project.tokens);
   if (tokenCss) blocks.push(tokenCss);
+  // Zero browser-default spacing so the exported page matches the canvas.
+  // Generated node classes are more specific than this reset, so authored
+  // margins/padding still win.
+  blocks.push('*,\n*::before,\n*::after {\n  box-sizing: border-box;\n  margin: 0;\n  padding: 0;\n}');
   blocks.push('body {\n  margin: 0;\n}');
 
   const selectorFor = (page: ExpandedPage, key: string): string => {
