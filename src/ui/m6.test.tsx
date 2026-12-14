@@ -128,15 +128,58 @@ describe('Inspector M6 sections', () => {
     expect(onArrange).toHaveBeenCalledWith('layout-grid');
   });
 
-  it('runs position & order ops from the icon controls', () => {
+  it('shows position controls only for a positioned node, order always', () => {
     const onAlign = vi.fn();
-    render(<Inspector {...baseProps} node={createNode('heading')} onAlign={onAlign} />);
+    const { unmount } = render(
+      <Inspector {...baseProps} node={createNode('heading')} onAlign={onAlign} />,
+    );
+    // Stack order is always available…
+    fireEvent.click(screen.getByRole('button', { name: 'Bring forward' }));
+    expect(onAlign).toHaveBeenCalledWith('bring-forward');
+    // …but align/distribute only appear once the node is placed.
+    expect(screen.queryByRole('button', { name: 'Align top left' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Distribute horizontally' })).toBeNull();
+    unmount();
+
+    render(
+      <Inspector
+        {...baseProps}
+        node={createNode('heading', { props: { anchor: 'center' } })}
+        onAlign={onAlign}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Align top left' }));
     expect(onAlign).toHaveBeenCalledWith('align-top-left');
     fireEvent.click(screen.getByRole('button', { name: 'Distribute horizontally' }));
     expect(onAlign).toHaveBeenCalledWith('distribute-h');
-    fireEvent.click(screen.getByRole('button', { name: 'Bring forward' }));
-    expect(onAlign).toHaveBeenCalledWith('bring-forward');
+    fireEvent.click(screen.getByRole('button', { name: 'Send backward' }));
+    expect(onAlign).toHaveBeenCalledWith('send-backward');
+  });
+
+  it('reveals position controls from a breakpoint override', () => {
+    const onAlign = vi.fn();
+    const breakpoints = [{ id: 'bp-1', name: 'Tablet', width: 768, enabled: true }];
+    const node = createNode('heading', { overrides: { 'bp-1': { anchor: 'center' } } });
+    const { rerender } = render(
+      <Inspector
+        {...baseProps}
+        breakpoints={breakpoints}
+        activeBreakpointId={null}
+        node={node}
+        onAlign={onAlign}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Align top left' })).toBeNull();
+    rerender(
+      <Inspector
+        {...baseProps}
+        breakpoints={breakpoints}
+        activeBreakpointId="bp-1"
+        node={node}
+        onAlign={onAlign}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Align top left' })).toBeTruthy();
   });
 
   it('shows the grandfathered constraint warning', () => {

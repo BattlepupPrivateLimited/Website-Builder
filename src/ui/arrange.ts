@@ -192,3 +192,31 @@ export function applyArrange(
 export function arrangeActionsFor(group: ArrangeGroup): ArrangeAction[] {
   return ARRANGE_ACTIONS.filter((action) => action.group === group);
 }
+
+/**
+ * True when a node is placed by the anchored/absolute positioning system
+ * (an anchor is set, or position is absolute). Pass effective props so a
+ * breakpoint override counts too, not just the base props.
+ */
+export function isPositionedNode(
+  node: SceneNode,
+  props: Record<string, unknown> = node.props,
+): boolean {
+  const position = typeof props.position === 'string' ? props.position : 'static';
+  const anchor = typeof props.anchor === 'string' ? props.anchor : '';
+  return anchor !== '' || position === 'absolute';
+}
+
+/**
+ * New z-index pair for a stack-order swap. Equal values would otherwise
+ * produce a history entry that changes nothing (no dirty state, an undo
+ * step that looks like a no-op), so ties get distinct neighbours instead.
+ */
+export function stackOrderSwap(
+  a: number,
+  b: number,
+  direction: 'forward' | 'backward',
+): [number, number] {
+  if (a !== b) return [b, a];
+  return [b + (direction === 'forward' ? 1 : -1), b];
+}

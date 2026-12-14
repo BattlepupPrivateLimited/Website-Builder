@@ -105,7 +105,7 @@ import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 import { PageMetaPanel } from './PageMetaPanel';
 import { NodeContextMenu } from './NodeContextMenu';
-import { applyArrange, type ArrangeCommand } from './arrange';
+import { applyArrange, isPositionedNode, stackOrderSwap, type ArrangeCommand } from './arrange';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
@@ -1337,9 +1337,12 @@ export function App() {
       const isPositioned = (id: string): boolean => {
         const node = findNode(root, id);
         if (!node) return false;
-        const position = typeof node.props.position === 'string' ? node.props.position : 'static';
-        const anchor = typeof node.props.anchor === 'string' ? node.props.anchor : '';
-        return position === 'absolute' || anchor !== '';
+        // Effective props: a position/anchor set at the active breakpoint
+        // still makes the node a valid align target.
+        return isPositionedNode(
+          node,
+          resolveEffectiveProps(node, project.breakpoints, sessionRef.current.activeBreakpointId),
+        );
       };
 
       if (op === 'bring-forward' || op === 'send-backward') {
@@ -1356,8 +1359,13 @@ export function App() {
         };
         const a = siblings[index];
         const b = siblings[swapIndex];
-        let nextRoot = updateNode(root, a.id, (n) => ({ ...n, props: { ...n.props, 'z-index': zOf(b.id) } }));
-        nextRoot = updateNode(nextRoot, b.id, (n) => ({ ...n, props: { ...n.props, 'z-index': zOf(a.id) } }));
+        const [nextA, nextB] = stackOrderSwap(
+          zOf(a.id),
+          zOf(b.id),
+          op === 'bring-forward' ? 'forward' : 'backward',
+        );
+        let nextRoot = updateNode(root, a.id, (n) => ({ ...n, props: { ...n.props, 'z-index': nextA } }));
+        nextRoot = updateNode(nextRoot, b.id, (n) => ({ ...n, props: { ...n.props, 'z-index': nextB } }));
         commitEffectiveRoot(nextRoot, ids);
         return;
       }

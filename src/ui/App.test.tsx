@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { registerBuiltinNodes } from '../elements';
 import { App } from './App';
 
 registerBuiltinNodes();
 
 afterEach(() => cleanup());
+beforeEach(() => localStorage.clear());
 
 describe('App shell (M3 smoke)', () => {
   it('renders the editor with starter tokens and hierarchy menus', async () => {
@@ -39,5 +40,25 @@ describe('App shell (M4 project IO)', () => {
     const openFolder = screen.getByRole('button', { name: 'Open folder' }) as HTMLButtonElement;
     expect(openFolder.disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Export site' })).toBeTruthy();
+  });
+});
+
+describe('App shell (arrange)', () => {
+  it('makes arrange commands undoable history entries', async () => {
+    render(<App />);
+    await screen.findByText('Design tokens');
+    // Select the Body root row in the hierarchy.
+    const row = document.querySelector('[data-tree-id]');
+    if (!row) throw new Error('hierarchy row not found');
+    fireEvent.click(row.querySelector('.tree-row') ?? row);
+
+    // Body defaults to flex column, so arranging as grid is a visible change.
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrange as grid' }));
+    expect((screen.getByLabelText('Display') as HTMLSelectElement).value).toBe('grid');
+
+    const undo = screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement;
+    expect(undo.disabled).toBe(false);
+    fireEvent.click(undo);
+    expect((screen.getByLabelText('Display') as HTMLSelectElement).value).toBe('flex');
   });
 });
