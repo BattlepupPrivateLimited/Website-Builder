@@ -541,8 +541,9 @@ a:focus-visible,
   gap: 24px;
   /* Bounded "infinite canvas" feel (post-M6 owner request): a large margin
      around the frames so panning has room to breathe in every direction,
-     without being literally infinite. Initial scroll is offset into it. */
-  padding: 480px;
+     without being literally infinite. Extra padding up top (720px) per
+     owner follow-up. Initial scroll is offset into it. */
+  padding: 720px 480px 480px;
   width: max-content;
   min-width: 100%;
   min-height: 100%;
@@ -1576,7 +1577,7 @@ a:focus-visible,
   }
 
   .viewport-strip {
-    padding: 240px;
+    padding: 480px 240px 240px;
   }
 }
 
@@ -1640,6 +1641,42 @@ a:focus-visible,
   color: #e8b93e;
   font-size: 11px;
   flex: 0 0 auto;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  transform: translate(14px, 14px);
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.palette-glyph {
+  color: #fff;
+}
+
+.palette-item.is-context-bound {
+  border-style: dashed;
+}
+
+.palette-hint {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.palette-warn {
+  margin-left: auto;
+  color: #e8b93e;
+  font-size: 11px;
 }
 
 .tree-drag-handle {

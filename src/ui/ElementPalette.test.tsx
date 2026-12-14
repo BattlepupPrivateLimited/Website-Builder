@@ -2,7 +2,8 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerBuiltinNodes } from '../elements';
-import { ElementPalette } from './ElementPalette';
+import { ElementPalette, elementColor, elementHue, isContextBound } from './ElementPalette';
+import { resolveNodeDef } from '../core/registry';
 
 registerBuiltinNodes();
 
@@ -15,5 +16,24 @@ describe('ElementPalette', () => {
     expect(screen.getByText('Main')).toBeTruthy();
     expect(screen.getByText('Table')).toBeTruthy();
     expect(screen.queryByText('Page')).toBeNull();
+  });
+
+  it('groups context-bound elements under a warned Needs-a-parent section', () => {
+    const { container } = render(<ElementPalette onAdd={vi.fn()} />);
+    expect(screen.getByText(/Needs a parent/)).toBeTruthy();
+    const boundSection = container.querySelector('.palette-context-bound');
+    expect(boundSection).toBeTruthy();
+    // List items/table cells live in the warned group, landmarks do not.
+    expect(boundSection?.textContent).toContain('List Item');
+    expect(boundSection?.textContent).toContain('Header Cell');
+    expect(screen.getAllByText('Header')).toHaveLength(1);
+    expect(isContextBound(resolveNodeDef('list-item'))).toBe(true);
+    expect(isContextBound(resolveNodeDef('heading'))).toBe(false);
+  });
+
+  it('gives every element a deterministic distinct colour', () => {
+    expect(elementColor('heading')).toBe(elementColor('heading'));
+    expect(elementHue('heading')).not.toBe(elementHue('paragraph'));
+    expect(elementColor('heading')).toContain('hsl(');
   });
 });

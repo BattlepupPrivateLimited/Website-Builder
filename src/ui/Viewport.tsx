@@ -625,7 +625,7 @@ export function Viewport({
     const el = viewportRef.current;
     if (!el) return;
     el.scrollLeft = 320;
-    el.scrollTop = 320;
+    el.scrollTop = 480;
     initialScrollDone.current = true;
   }, [enabled.length]);
 

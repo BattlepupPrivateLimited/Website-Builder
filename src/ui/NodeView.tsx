@@ -115,6 +115,9 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   const props: Record<string, unknown> = {
     ...reactAttributes,
     style,
+    // Never let the browser's native drag (images/links) hijack canvas
+    // body-drag or palette drop hit-testing (post-M6 owner report).
+    draggable: false,
     'data-node-id': node.id,
     'data-node-type': node.type,
     'data-drop-zone': dropMatches ? dropTarget.zone : undefined,
