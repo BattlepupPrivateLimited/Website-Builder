@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.1.0...website-builder-v1.2.0) (2026-12-14)
+
+
+### Features
+
+* Alt/Ctrl-drag visual move on canvas (hierarchy untouched) + scroll/responsive docs ([#55](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/55)) ([04975db](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/04975db932111bc611b4046b7c139da063fcb4e1))
+* hierarchy-first panel, drag-only tree rows, drop-anywhere canvas drags, large-margin pan ([#52](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/52)) ([4078a7c](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/4078a7c5e949750be73862576b06ef03bd20748d))
+* per-element palette colours, context-bound group with drag warnings, hardened insert drags, more top pan padding ([#54](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/54)) ([53d3cf5](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/53d3cf58737c4c236f55a53984cd8f29cd98551b))
+
 ## [1.1.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.0.0...website-builder-v1.1.0) (2026-12-14)
 
 
