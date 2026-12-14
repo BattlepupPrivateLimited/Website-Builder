@@ -36,6 +36,42 @@ within 100ms.
 4. Inspector marks `inherited from ...` vs `overridden here`, shows per-breakpoint counts and an
    overrides-only filter.
 5. Canvas aspect ratios (16:9, 4:3, 1:1, custom) preview composition independently of width.
+6. The tree itself is shared across breakpoints — only property values
+   override. For different structure per width (e.g. a mobile nav vs a
+   desktop nav), duplicate the subtree and hide each copy outside its width
+   range with a breakpoint `display: none` override (see §9).
+
+## 9. Move, scroll, and responsive structure
+
+**Moving elements on the canvas**
+
+- Drag a node body: tree-move (reorder/reparent, drop indicator, Esc cancels).
+- Hold **Alt** (or Ctrl/Meta) while dragging: Photoshop-style visual move —
+  the node shifts by translate offsets and the hierarchy is untouched.
+  Absolutely-positioned nodes always pixel-drag their anchor offsets;
+  relative nodes move by translate either way. 8px snap applies when Snap is on.
+
+**Scrolling content**
+
+- The exported site is a normal scrolling web page: stack sections in the
+  page root and the browser scrolls. In the editor each breakpoint frame is a
+  fixed-height preview — taller content scrolls inside the frame (mouse wheel
+  over the frame, or pan the canvas with Space/middle-drag).
+- For a scrollable *region* inside the page: give a container a Height
+  (Size group, e.g. `320px`) and set Overflow to `auto`/`scroll` (Positioning
+  group); its children scroll within it in editor and export alike.
+- Sticky bars: Position `sticky` with a Top offset (Positioning group);
+  sticks within the nearest scrolling ancestor (page or scroll region).
+
+**Per-breakpoint structure**
+
+Not modelled: one tree serves all breakpoints, values cascade. The
+supported pattern for structural differences is duplicate-and-hide
+(§3.6). If true per-breakpoint trees are ever needed, the design is:
+alternate child lists keyed by breakpoint id on the parent node, resolved
+per CSS level during export/canvas expansion (both already render per
+breakpoint), with the hierarchy showing the base tree — a format change
+requiring its own spec.
 
 Edge cases: conflicting overrides resolve to the nearest smaller breakpoint; removing a
 breakpoint asks what to do with its overrides.
