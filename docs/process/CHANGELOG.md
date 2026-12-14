@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.2.0...website-builder-v1.3.0) (2026-12-14)
+
+
+### Features
+
+* **editor:** 3x3 align pickers, context-aware expand helpers and floating hierarchy menus ([#67](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/67)) ([2ff6f54](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/2ff6f54effa91fb5a43b4d58697145795eedcc0f))
+* **editor:** arrange meta-operators, icon controls, settings dialog and Body root ([#62](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/62)) ([1af9a84](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/1af9a8472e24ee7f3d4933ae61c2b4dbabcfb926))
+* **editor:** delete pages from the page list ([#64](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/64)) ([64a6ce5](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/64a6ce5c209eeb91d77befd3b55ad1005be23db5))
+* **editor:** hierarchy add/kebab menus and exhaustive HTML element library ([#66](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/66)) ([af60b8e](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/af60b8ebff7956d1b1804a30a4ebe59894ec6b76))
+* **editor:** overflow-safe canvas, resizable panels and exhaustive context controls ([#60](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/60)) ([62233ef](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/62233ef03b283f186517a048e57c70462edf2491))
+* **editor:** zero spacing defaults, visibility toggles, Expand property and collapsible inspector groups ([#57](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/57)) ([6aac056](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/6aac056a7b9f1d9a33e9aca1d52f10d47670bf79))
+
 ## [1.2.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.1.0...website-builder-v1.2.0) (2026-12-14)
 
 
