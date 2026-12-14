@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerBuiltinNodes } from '../elements';
 import { ElementPalette, elementColor, elementHue, isContextBound } from './ElementPalette';
@@ -29,6 +29,15 @@ describe('ElementPalette', () => {
     expect(screen.getAllByText('Header')).toHaveLength(1);
     expect(isContextBound(resolveNodeDef('list-item'))).toBe(true);
     expect(isContextBound(resolveNodeDef('heading'))).toBe(false);
+  });
+
+  it('filters elements by the search field and clears it', () => {
+    render(<ElementPalette onAdd={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Search elements'), { target: { value: 'heading' } });
+    expect(screen.getByText('Heading')).toBeTruthy();
+    expect(screen.queryByText('Header')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Clear element search'));
+    expect(screen.getByText('Header')).toBeTruthy();
   });
 
   it('gives every element a deterministic distinct colour', () => {

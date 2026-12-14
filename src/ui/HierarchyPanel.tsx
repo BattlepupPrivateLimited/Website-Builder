@@ -28,6 +28,8 @@ interface HierarchyPanelProps {
   violations?: ReadonlyMap<string, string>;
   /** Toggle editor visibility for a node (eye control on each row). */
   onToggleHidden?: (id: string) => void;
+  /** Drop indicator owned by an external drag (palette/component insertion). */
+  externalDropTarget?: { id: string; zone: DropZone } | null;
 }
 
 /**
@@ -261,6 +263,7 @@ export function HierarchyPanel({
   onExpandAll,
   violations,
   onToggleHidden,
+  externalDropTarget,
 }: HierarchyPanelProps) {
   const [internalQuery, setInternalQuery] = useState('');
   const query = controlledQuery ?? internalQuery;
@@ -403,7 +406,7 @@ export function HierarchyPanel({
             onMoveOp={onMoveOp}
             violations={violations}
             onToggleHidden={onToggleHidden}
-            dropTarget={dropTarget}
+            dropTarget={externalDropTarget ?? dropTarget}
             onRowPointerDown={handleRowPointerDown}
           />
         )}

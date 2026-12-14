@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { nodeDefsByCategory, resolveNodeDef } from '../core/registry';
 import { isPseudoType, type NodeDef } from '../core/types';
 import { PRESET_KINDS, PRESET_LABELS, type PresetKind } from '../elements/presets';
@@ -60,32 +60,64 @@ export function isContextBound(def: NodeDef): boolean {
 }
 
 export function ElementPalette({ onAdd, onAddPreset, onDragStart }: ElementPaletteProps) {
+  const [query, setQuery] = useState('');
   // The page root is the canvas itself, so it is never offered as a new element;
   // other Structure landmarks (header, nav, main, …) are. Component instances
   // are inserted from the Components panel, not the palette (SPEC-0002).
   // Pseudo nodes are enabled from the inspector, never dragged in (M6 #42).
+  const needle = query.trim().toLowerCase();
+  const matches = (label: string, ...extra: string[]) =>
+    !needle || [label, ...extra].join(' ').toLowerCase().includes(needle);
   const allDefs = nodeDefsByCategory().flatMap((group) => group.defs);
   const contextBoundDefs = allDefs.filter(
     (def) =>
-      def.type !== 'page' && def.type !== 'component' && !isPseudoType(def.type) && isContextBound(def),
+      def.type !== 'page' &&
+      def.type !== 'component' &&
+      !isPseudoType(def.type) &&
+      isContextBound(def) &&
+      matches(def.label, def.type, def.category, def.description ?? ''),
   );
   const groups = nodeDefsByCategory()
     .map((group) => ({
       category: group.category,
       defs: group.defs.filter(
         (def) =>
-          def.type !== 'page' && def.type !== 'component' && !isPseudoType(def.type) && !isContextBound(def),
+          def.type !== 'page' &&
+          def.type !== 'component' &&
+          !isPseudoType(def.type) &&
+          !isContextBound(def) &&
+          matches(def.label, def.type, def.category, def.description ?? ''),
       ),
     }))
     .filter((group) => group.defs.length > 0);
+  const presetKinds = PRESET_KINDS.filter((kind) => matches(PRESET_LABELS[kind], kind));
 
   return (
     <CollapsibleSection id="elements" title="Elements" className="palette">
-      {onAddPreset && (
+      <div className="hierarchy-search palette-search">
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search elements…"
+          aria-label="Search elements"
+        />
+        {query && (
+          <button
+            type="button"
+            className="hierarchy-search-clear"
+            aria-label="Clear element search"
+            onClick={() => setQuery('')}
+          >
+            ×
+          </button>
+        )}
+      </div>
+      {onAddPreset && presetKinds.length > 0 && (
         <div className="palette-group">
           <h3 className="palette-category">Presets</h3>
           <div className="palette-grid">
-            {PRESET_KINDS.map((kind) => (
+            {presetKinds.map((kind) => (
               <button
                 key={kind}
                 className="palette-item"
@@ -126,6 +158,9 @@ export function ElementPalette({ onAdd, onAddPreset, onDragStart }: ElementPalet
           </div>
         </div>
       ))}
+      {needle && groups.length === 0 && contextBoundDefs.length === 0 && presetKinds.length === 0 && (
+        <p className="panel-hint">No matching elements.</p>
+      )}
       {contextBoundDefs.length > 0 && (
         <div className="palette-group palette-context-bound">
           <h3 className="palette-category">⚠ Needs a parent</h3>

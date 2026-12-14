@@ -154,6 +154,22 @@ describe('HierarchyPanel M6 affordances', () => {
     expect(screen.queryByRole('button', { name: `Move ${item.name} down` })).toBeNull();
   });
 
+  it('shows an external (palette) drop indicator on the target row', () => {
+    const child = createNode('heading');
+    const root: SceneNode = { ...createNode('page'), children: [child] };
+    render(
+      <HierarchyPanel
+        root={root}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        onToggleCollapsed={vi.fn()}
+        externalDropTarget={{ id: child.id, zone: 'before' }}
+      />,
+    );
+    const row = document.querySelector(`[data-tree-id="${child.id}"] .tree-row`);
+    expect(row?.className).toContain('is-drop-before');
+  });
+
   it('toggles editor visibility from the row eye control', () => {
     const onToggleHidden = vi.fn();
     const child: SceneNode = { ...createNode('heading'), editor: { hidden: true } };

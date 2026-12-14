@@ -52,6 +52,10 @@ interface ViewportProps {
   /** Controlled snap state (M6 #36): App shares it with pixel drag. */
   snap?: boolean;
   onSnapChange?: (snap: boolean) => void;
+  /** Commit inline content edits (double-click a text node). */
+  onContentChange?: (nodeId: string, property: string, value: string) => void;
+  /** Focus an inspector field after double-clicking a non-text node. */
+  onRequestFieldEdit?: (nodeId: string, property: string) => void;
 }
 
 interface FrameProps {
@@ -75,6 +79,8 @@ interface FrameProps {
   showGrid: boolean;
   snap: boolean;
   aspectRatio: number;
+  onContentChange?: ViewportProps['onContentChange'];
+  onRequestFieldEdit?: ViewportProps['onRequestFieldEdit'];
 }
 
 function escapeSelectorValue(value: string): string {
@@ -321,6 +327,8 @@ const BreakpointFrame = memo(function BreakpointFrame({
   showGrid,
   snap,
   aspectRatio,
+  onContentChange,
+  onRequestFieldEdit,
 }: FrameProps) {
   const instanceIds = useMemo(() => collectInstanceIds(page.root), [page.root]);
 
@@ -511,7 +519,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
           )}
           <div
             ref={canvasRef}
-            className="viewport-canvas"
+            className={`viewport-canvas ${previewMode ? 'is-preview' : 'is-edit'}`}
             data-canvas-root-id={page.root.id}
             style={frameStyle}
             inert={!isActive}
@@ -536,6 +544,8 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 onPreviewEvent={(id, trigger) => fireActions(id, trigger)}
                 onNodePointerDown={onCanvasNodePointerDown}
                 dropTarget={dropTarget}
+                onContentChange={onContentChange}
+                onRequestFieldEdit={onRequestFieldEdit}
               />
               {showHandles && box && resizeAxes && selectedId && (
                 <ResizeHandles
@@ -548,6 +558,9 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 />
               )}
             </div>
+            {!previewMode && (
+              <div className="viewport-outline" aria-hidden style={{ height: frameHeight }} />
+            )}
           </div>
         </div>
       </div>
@@ -586,6 +599,8 @@ export function Viewport({
   dropTarget,
   snap: snapProp,
   onSnapChange,
+  onContentChange,
+  onRequestFieldEdit,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
@@ -759,6 +774,8 @@ export function Viewport({
               showGrid={showGrid}
               snap={snap}
               aspectRatio={ratioFor(bp.width)}
+              onContentChange={onContentChange}
+              onRequestFieldEdit={onRequestFieldEdit}
             />
           ))}
           {enabled.length === 0 && (

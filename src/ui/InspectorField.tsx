@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
   cssLengthUnits,
   enumOptions,
@@ -21,6 +21,8 @@ interface InspectorFieldProps {
   onReset?: () => void;
   /** Project token groups; eligible fields get a Raw/Token picker (SPEC-0002 Q3). */
   tokenGroups?: readonly TokenGroup[];
+  /** Bump to focus (and select) this control, e.g. from a canvas double-click. */
+  focusSignal?: number;
 }
 
 /**
@@ -36,8 +38,15 @@ export function isTokenEligible(property: PropertyDef): boolean {
 }
 
 /** One Godot-style property row: label + widget chosen from type/hint. */
-export function InspectorField({ property, value, onChange, badgeText, badgeTone, onReset, tokenGroups }: InspectorFieldProps) {
+export function InspectorField({ property, value, onChange, badgeText, badgeTone, onReset, tokenGroups, focusSignal }: InspectorFieldProps) {
   const id = `prop-${property.name}`;
+  useEffect(() => {
+    if (focusSignal === undefined) return;
+    const element = document.getElementById(id);
+    if (!(element instanceof HTMLElement)) return;
+    element.focus();
+    if (element instanceof HTMLInputElement) element.select();
+  }, [focusSignal, id]);
   const disabled =
     property.usage !== undefined && (property.usage & PropertyUsage.ReadOnly) !== 0;
   const tokenBound = isTokenRef(value);
