@@ -63,6 +63,7 @@ import {
   getActivePage,
   getSnapshot,
   redoSession,
+  removePage,
   replaceActivePage,
   replaceProject,
   selectNodes,
@@ -2126,6 +2127,22 @@ export function App() {
     }
   };
 
+  const handleDeletePage = (pageId: string) => {
+    const current = sessionRef.current;
+    const snapshotNow = getSnapshot(current);
+    const name = snapshotNow.pages[pageId]?.name ?? pageId;
+    if (snapshotNow.project.pages.length <= 1) {
+      showMessage('A project needs at least one page.');
+      return;
+    }
+    if (!window.confirm(`Delete page “${name}”? You can undo this.`)) return;
+    try {
+      setSession(removePage(current, pageId));
+    } catch (error) {
+      showMessage(errorMessage(error, 'Could not delete that page.'));
+    }
+  };
+
   const viewportPage: PageFile = editingDef
     ? {
         version: 1,
@@ -2269,6 +2286,7 @@ export function App() {
             disabled={inSubscene}
             onSwitch={(id) => setSession(setActivePage(sessionRef.current, id))}
             onAdd={handleAddPage}
+            onDelete={handleDeletePage}
           />
           <TokenPanel
             groups={project.tokens}

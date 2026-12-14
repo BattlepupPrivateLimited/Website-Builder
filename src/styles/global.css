@@ -391,6 +391,43 @@ a:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
+.page-row-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.page-row-item .page-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.page-row-delete {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.page-row-delete:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--danger);
+}
+
+.page-row-delete:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .hierarchy-header {
   display: flex;
   align-items: center;
