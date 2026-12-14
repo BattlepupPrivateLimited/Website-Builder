@@ -2,7 +2,7 @@
   "name": "website-builder",
   "private": true,
   "license": "UNLICENSED",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "A visual website builder with a node tree, Godot-style property flags and artist-friendly HTML/CSS controls.",
   "scripts": {
