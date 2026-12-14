@@ -56,6 +56,8 @@ interface ViewportProps {
   onContentChange?: (nodeId: string, property: string, value: string) => void;
   /** Focus an inspector field after double-clicking a non-text node. */
   onRequestFieldEdit?: (nodeId: string, property: string) => void;
+  /** Right-click on a canvas element (arrange menu). */
+  onNodeContextMenu?: (nodeId: string, x: number, y: number) => void;
 }
 
 interface FrameProps {
@@ -81,6 +83,7 @@ interface FrameProps {
   aspectRatio: number;
   onContentChange?: ViewportProps['onContentChange'];
   onRequestFieldEdit?: ViewportProps['onRequestFieldEdit'];
+  onNodeContextMenu?: ViewportProps['onNodeContextMenu'];
 }
 
 function escapeSelectorValue(value: string): string {
@@ -329,6 +332,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
   aspectRatio,
   onContentChange,
   onRequestFieldEdit,
+  onNodeContextMenu,
 }: FrameProps) {
   const instanceIds = useMemo(() => collectInstanceIds(page.root), [page.root]);
 
@@ -546,6 +550,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 dropTarget={dropTarget}
                 onContentChange={onContentChange}
                 onRequestFieldEdit={onRequestFieldEdit}
+                onNodeContextMenu={onNodeContextMenu}
               />
               {showHandles && box && resizeAxes && selectedId && (
                 <ResizeHandles
@@ -601,6 +606,7 @@ export function Viewport({
   onSnapChange,
   onContentChange,
   onRequestFieldEdit,
+  onNodeContextMenu,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
@@ -776,6 +782,7 @@ export function Viewport({
               aspectRatio={ratioFor(bp.width)}
               onContentChange={onContentChange}
               onRequestFieldEdit={onRequestFieldEdit}
+              onNodeContextMenu={onNodeContextMenu}
             />
           ))}
           {enabled.length === 0 && (

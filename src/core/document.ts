@@ -33,7 +33,7 @@ export function createDocument(): BuilderDocument {
   return {
     version: 1,
     name: 'Untitled site',
-    root: createNode('page', { name: 'Page' }),
+    root: createNode('page', { name: 'Body' }),
     updatedAt: new Date().toISOString(),
   };
 }

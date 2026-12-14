@@ -1653,6 +1653,137 @@ a:focus-visible,
   font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
 
+/* ------------------------------------------------- arrange / menus / dialog */
+
+.toolbar-icon-button {
+  min-width: 32px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.toolbar-dirty {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+}
+
+.toolbar-dirty.is-dirty {
+  color: #e8b93e;
+}
+
+.arrange-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.arrange-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.arrange-group-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.arrange-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.arrange-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.arrange-button:hover,
+.arrange-button:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.arrange-controls.is-compact .arrange-button {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+
+.node-context-menu {
+  position: fixed;
+  z-index: 60;
+  width: 232px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+.node-context-title {
+  margin: 0 0 8px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 55%);
+}
+
+.settings-dialog {
+  width: min(520px, 100%);
+  max-height: min(80vh, 720px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.settings-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.settings-dialog-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.field-reset {
+  font-size: 13px;
+  line-height: 1;
+}
+
 /* ------------------------------------------------------------ responsive */
 
 @media (max-width: 900px) {

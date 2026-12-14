@@ -30,6 +30,8 @@ interface HierarchyPanelProps {
   onToggleHidden?: (id: string) => void;
   /** Drop indicator owned by an external drag (palette/component insertion). */
   externalDropTarget?: { id: string; zone: DropZone } | null;
+  /** Right-click quick actions (arrange menu). */
+  onNodeContextMenu?: (id: string, x: number, y: number) => void;
 }
 
 /**
@@ -110,6 +112,7 @@ interface TreeRowProps {
   onMoveOp?: HierarchyPanelProps['onMoveOp'];
   violations?: ReadonlyMap<string, string>;
   onToggleHidden?: (id: string) => void;
+  onNodeContextMenu?: (id: string, x: number, y: number) => void;
   dropTarget?: { id: string; zone: DropZone } | null;
   onRowPointerDown?: (node: SceneNode, event: ReactPointerEvent) => void;
 }
@@ -125,6 +128,7 @@ function TreeRow({
   onMoveOp,
   violations,
   onToggleHidden,
+  onNodeContextMenu,
   dropTarget,
   onRowPointerDown,
 }: TreeRowProps) {
@@ -179,6 +183,12 @@ function TreeRow({
         style={{ paddingLeft: 8 + depth * 14 }}
         onClick={handleClick}
         onPointerDown={(event) => onRowPointerDown?.(node, event)}
+        onContextMenu={(event) => {
+          if (!onNodeContextMenu) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onNodeContextMenu(node.id, event.clientX, event.clientY);
+        }}
       >
         <button
           type="button"
@@ -238,6 +248,7 @@ function TreeRow({
               onMoveOp={onMoveOp}
               violations={violations}
               onToggleHidden={onToggleHidden}
+              onNodeContextMenu={onNodeContextMenu}
               dropTarget={dropTarget}
               onRowPointerDown={onRowPointerDown}
             />
@@ -264,6 +275,7 @@ export function HierarchyPanel({
   violations,
   onToggleHidden,
   externalDropTarget,
+  onNodeContextMenu,
 }: HierarchyPanelProps) {
   const [internalQuery, setInternalQuery] = useState('');
   const query = controlledQuery ?? internalQuery;
@@ -406,6 +418,7 @@ export function HierarchyPanel({
             onMoveOp={onMoveOp}
             violations={violations}
             onToggleHidden={onToggleHidden}
+            onNodeContextMenu={onNodeContextMenu}
             dropTarget={externalDropTarget ?? dropTarget}
             onRowPointerDown={handleRowPointerDown}
           />

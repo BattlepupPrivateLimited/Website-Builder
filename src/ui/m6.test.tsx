@@ -8,6 +8,7 @@ import { CollapsibleSection } from './CollapsibleSection';
 import { HierarchyPanel } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 import { InspectorField } from './InspectorField';
+import { NodeContextMenu } from './NodeContextMenu';
 
 registerBuiltinNodes();
 
@@ -118,11 +119,41 @@ describe('Inspector M6 sections', () => {
     expect(onToggleHidden).toHaveBeenCalledTimes(1);
   });
 
+  it('runs arrange commands from the inspector icon grid', () => {
+    const onArrange = vi.fn();
+    render(<Inspector {...baseProps} node={createNode('heading')} onArrange={onArrange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Align left' }));
+    expect(onArrange).toHaveBeenCalledWith('align-left');
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange as grid' }));
+    expect(onArrange).toHaveBeenCalledWith('layout-grid');
+  });
+
   it('shows the grandfathered constraint warning', () => {
     render(
       <Inspector {...baseProps} node={createNode('list-item')} constraintWarning="List Item must be placed inside a list" />,
     );
     expect(screen.getByRole('alert').textContent).toContain('List Item must be placed inside');
+  });
+});
+
+describe('NodeContextMenu', () => {
+  it('runs a command and closes, and closes on Escape', () => {
+    const onCommand = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <NodeContextMenu
+        x={10}
+        y={20}
+        nodeName="Heading"
+        onCommand={onCommand}
+        onClose={onClose}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange as flex row' }));
+    expect(onCommand).toHaveBeenCalledWith('layout-flex-row');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -152,6 +183,24 @@ describe('HierarchyPanel M6 affordances', () => {
     expect(document.querySelectorAll('.tree-drag-handle').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('.tree-row-action').length).toBe(0);
     expect(screen.queryByRole('button', { name: `Move ${item.name} down` })).toBeNull();
+  });
+
+  it('forwards right-click on a hierarchy row to the context menu', () => {
+    const onNodeContextMenu = vi.fn();
+    const child = createNode('heading');
+    const root: SceneNode = { ...createNode('page'), children: [child] };
+    render(
+      <HierarchyPanel
+        root={root}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        onToggleCollapsed={vi.fn()}
+        onNodeContextMenu={onNodeContextMenu}
+      />,
+    );
+    const row = document.querySelector(`[data-tree-id="${child.id}"] .tree-row`) as Element;
+    fireEvent.contextMenu(row, { clientX: 12, clientY: 34 });
+    expect(onNodeContextMenu).toHaveBeenCalledWith(child.id, 12, 34);
   });
 
   it('shows an external (palette) drop indicator on the target row', () => {

@@ -67,7 +67,7 @@ describe('editor session', () => {
     const s0 = createSession(project, pages);
     const s1 = applyToActiveRoot(s0, (root) => ({ ...root, name: 'Renamed root' }));
     expect(getActivePage(s1).root.name).toBe('Renamed root');
-    expect(getActivePage(s0).root.name).toBe('Page');
+    expect(getActivePage(s0).root.name).toBe('Body');
   });
 
   it('switches pages and breakpoints, clearing selection, and validates ids', () => {

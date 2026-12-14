@@ -456,12 +456,19 @@ function renderPageHtml(
   if (page.socialImage) {
     lines.push(`  <meta property="og:image" content="${escapeAttr(socialImageUrl(project, page.socialImage, depth))}" />`);
   }
-  lines.push('</head>', '<body>', renderNode(expanded.baseRoot, ctx, 1));
-  if (options.runtimeKey !== undefined) {
-    const src = depth > 0 ? `${'../'.repeat(depth)}runtime.js` : 'runtime.js';
-    lines.push(`  <script src="${escapeAttr(src)}" data-page="${escapeAttr(options.runtimeKey)}"></script>`);
-  }
-  lines.push('</body>', '</html>', '');
+  lines.push('</head>');
+  // The page root is the real <body> (its class/style live on it), so render
+  // it directly instead of wrapping it in a second body element.
+  const rootHtml = renderNode(expanded.baseRoot, ctx, 0);
+  const scriptLine =
+    options.runtimeKey !== undefined
+      ? `  <script src="${escapeAttr(depth > 0 ? `${'../'.repeat(depth)}runtime.js` : 'runtime.js')}" data-page="${escapeAttr(options.runtimeKey)}"></script>`
+      : '';
+  lines.push(
+    scriptLine ? rootHtml.replace(/<\/body>$/, `${scriptLine}\n</body>`) : rootHtml,
+    '</html>',
+    '',
+  );
   return lines.join('\n');
 }
 

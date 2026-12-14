@@ -96,6 +96,6 @@ export function createPage(
     slug: options.slug ?? '',
     title: options.title ?? name,
     description: options.description ?? '',
-    root: createNode('page', { name: 'Page' }),
+    root: createNode('page', { name: 'Body' }),
   };
 }

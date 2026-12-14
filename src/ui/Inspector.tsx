@@ -19,6 +19,8 @@ import {
   type TokenGroup,
 } from '../core/types';
 import { InspectorField } from './InspectorField';
+import { ArrangeControls } from './ArrangeControls';
+import type { ArrangeCommand } from './arrange';
 
 interface InspectorPageOption {
   id: string;
@@ -82,6 +84,8 @@ interface InspectorProps {
   onToggleHidden?: () => void;
   /** Field to focus after a canvas double-click (signal forces repeats). */
   focusProperty?: { property: string; signal: number };
+  /** Quick align/expand/layout commands (Arrange section). */
+  onArrange?: (command: ArrangeCommand) => void;
 }
 
 const GROUP_ORDER = [
@@ -92,6 +96,7 @@ const GROUP_ORDER = [
   'Grid Item',
   'Size',
   'Spacing',
+  'Per-side spacing',
   'Appearance',
   'Typography',
   'Positioning',
@@ -270,6 +275,7 @@ export function Inspector({
   onAlign,
   onToggleHidden,
   focusProperty,
+  onArrange,
 }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const [overridesOnly, setOverridesOnly] = useState(false);
@@ -448,6 +454,12 @@ export function Inspector({
         </div>
       </div>
 
+      {onArrange && (
+        <InspectorGroup id="arrange" title="Arrange" ariaLabel="Arrange">
+          <ArrangeControls onCommand={onArrange} />
+        </InspectorGroup>
+      )}
+
       <div className="inspector-breakpoint-bar">
         <label className="inspector-scope-label" htmlFor="inspector-scope">
           Editing
@@ -545,14 +557,14 @@ export function Inspector({
       ))}
 
       {onAlign && (
-        <InspectorGroup id="align-order" title="Align & order" ariaLabel="Align and order">
+        <InspectorGroup id="align-order" title="Position & order" ariaLabel="Align and order">
           <div className="node-move-actions">
-            <button type="button" className="button ghost" onClick={() => onAlign('align-left')}>Align left</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-center')}>Align center</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-right')}>Align right</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-top')}>Align top</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-middle')}>Align middle</button>
-            <button type="button" className="button ghost" onClick={() => onAlign('align-bottom')}>Align bottom</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-left')}>Snap left</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-center')}>Snap center</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-right')}>Snap right</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-top')}>Snap top</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-middle')}>Snap middle</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-bottom')}>Snap bottom</button>
             <button type="button" className="button ghost" onClick={() => onAlign('distribute-h')}>Distribute ↔</button>
             <button type="button" className="button ghost" onClick={() => onAlign('distribute-v')}>Distribute ↕</button>
             <button type="button" className="button ghost" onClick={() => onAlign('bring-forward')}>Bring forward</button>
