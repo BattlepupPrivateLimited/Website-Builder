@@ -150,6 +150,29 @@ and non-active canvas frames rendered inert/out of the tab order.
 - Component instances render expanded; clicking any part selects the instance
   (slot-supplied children remain selectable via hierarchy/inspector).
 
+## M6 editor patterns (SPEC-0005)
+
+- **Collapsible panels**: every left section (Pages, Design Tokens, Components,
+  Assets, Elements) and right section (Page, Project) shares
+  `CollapsibleSection`: uppercase title button with ▸/▾, `aria-expanded` +
+  `aria-controls`, persisted in localStorage, default expanded. Header actions
+  (+ Page, Import) stay outside the toggle.
+- **Viewport**: Space+drag / middle-drag pan from anywhere (grab/grabbing
+  cursors), Ctrl+wheel zooms to the cursor; frame heights follow the aspect
+  switcher (Auto by width · 16:9 · 4:3 · 1:1 · 9:16 · custom) with taller
+  content scrolling inside the frame. Rulers (origin at the active frame's
+  top-left, px ticks following zoom/pan) and grid overlay toggle from the
+  viewport controls; 8px snap affects resize handles and pixel drags.
+- **Preview mode**: Edit/Preview toggle in the viewport controls; Preview
+  fires node actions and turns selection off (badge reads "Preview").
+- **Drag affordances**: insertion indicator = accent inset bar (before/after)
+  or outline (inside) on canvas nodes and hierarchy rows alike; Esc cancels.
+  Hierarchy rows reveal ↑ ↓ ⇤ ⇥ + ⧉ × actions on hover/focus-within;
+  Alt+Arrow is the keyboard equivalent. Grandfathered nesting violations
+  show a ⚠ badge (title = message) in hierarchy and an alert in the inspector.
+- **Hierarchy**: dashed indent guides per depth level, Expand/Collapse all in
+  the header, selection auto-scrolls into view.
+
 ## Accessibility
 
 WCAG 2.2 AA: contrast, keyboard reachability, visible focus, 24px targets, reduced motion.

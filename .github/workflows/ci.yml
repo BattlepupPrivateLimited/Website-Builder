@@ -41,6 +41,19 @@ jobs:
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
 
+  e2e:
+    # Playwright golden flows (SPEC-0005 Req 35): production preview build.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
   pr-title:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

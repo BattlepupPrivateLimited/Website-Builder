@@ -40,16 +40,36 @@ createNode(type, overrides?): SceneNode
 findNode(root, id): SceneNode | undefined
 findParent(root, id): SceneNode | undefined
 updateNode(root, id, update): SceneNode
-insertNode(root, parentId, node, index?): SceneNode
+insertNode(root, parentId, node, index?): SceneNode   // throws on new nesting violations
 removeNode(root, id): SceneNode
-moveNode(root, id, parentId, index): SceneNode
+moveNode(root, id, parentId, index): SceneNode        // throws on destination violations
+moveNodes(root, ids, parentId, index, list?): SceneNode  // M6 multi-move (document order)
+resolveDropTarget(root, targetId, zone): DropTarget | null  // before/after/inside (M6)
+swapWithSibling(root, id, dir) / indentNode / outdentNode  // reorder ops (M6)
+groupSelection(root, ids): { root, wrapperId }        // Ctrl+G into a Stack (M6)
+ungroupNode(root, id): SceneNode                      // Ctrl+Shift+G (M6)
+setCollapsedSubtree(root, collapsed): SceneNode       // expand/collapse all (M6)
+pasteSubtrees(root, sources): { root, pastedIds, skipped }  // skipped = blocked clones + messages
 updateProperty(doc, nodeId, property, value): BuilderDocument
 renameNode(doc, nodeId, name): BuilderDocument
 addChildNode(doc, parentId, node): BuilderDocument
 deleteNode(doc, nodeId): BuilderDocument
-cloneWithNewIds(node): SceneNode          // copy/paste subtree clone, fresh ids
+cloneWithNewIds(node): SceneNode          // copy/paste subtree clone, fresh ids (action targets remapped inside)
 flattenNodeIds(root): string[]            // document-order ids (children + slots)
 ```
+
+## Nesting constraints (`src/core/constraints.ts`, M6 #38)
+
+```ts
+parentViolation(parent, childType): string | null   // block message or null
+canBeChildOf(parent, childType): boolean
+subtreeViolation(parent, subtree): string | null    // root edge + internal edges
+findConstraintViolations(root): ConstraintViolation[]  // grandfather warnings (Req 9)
+```
+
+Rules live on defs as `allowedParentTypes` (li/table parts/option/figcaption);
+everything else nests freely. Insert/move/group throw the message; paste
+skips violating clones (`skipped`); loaders never rewrite violations.
 
 All operations are immutable and share untouched branches. Tree walks include component-slot
 children. No DOM, storage or React.
@@ -123,7 +143,10 @@ removeInstanceOverrides(root, componentId, property): SceneNode
 Expansion clones the definition root, applies exposed overrides (plus instance-node
 breakpoint overrides restricted to exposed props) and fills `component-slot` placeholders
 from the instance, falling back to placeholder children. Unknown components and expansion
-cycles throw.
+cycles throw. M6 scoped exposing (Req 31): keys `state:<hover|focus|active>:<prop>` and
+`pseudo:<before|after>:<prop>` apply to the expanded root's state layer / pseudo child;
+exposed `actions` + `setInstanceActions` replace the root action list per instance, with
+action targets remapped to expanded ids. `decodeScopedOverrideKey` parses the keys.
 
 ## Project files (`src/core/project.ts`, `src/core/serialize.ts`)
 
@@ -148,12 +171,20 @@ resolveStyle(def, node, props?): Record<string, string>     // CSS declarations
 resolveAttributes(def, node, props?): Record<string, string>
 resolveContent(def, node, props?): string | null
 renderNodeToHtml(node): string
-exportDocumentToHtml(doc, options?): string   // options: { tokens, components } (M3 minimal)
+resolveAnchorStyle(props): { declarations, translate? }     // M6 anchor -> inset
+resolveTransform(props): string                             // M6 component composition
+stateStyleDeclarations(def, node, state): Record<string,string>  // M6 state layers
+pseudoStyleDeclarations(pseudoNode, props?): Record<string,string> // M6 ::before/::after
+buildRuntimeScript(entriesByPage): string                   // M6 runtime.js ('' when no actions)
+naturalDisplay(node): string                                // display show/toggle restores
 ```
 
-With M3 options the export expands component instances and inlines
-`tokensToCss` as a `:root` `<style>` block; without options the legacy
-single-document output is unchanged.
+The legacy single-file export (`exportDocumentToHtml`, KI-010) was retired
+in M6 #38 — it ignored breakpoint overrides. `exportSite` is the only
+publishable export; legacy single-document JSON *loading* stays.
+`resolveStyle` additionally consumes anchor/offset and transform-component
+props (no direct `css` slot; see `STYLE_CONSUMED_PROPS` in
+`src/elements/shared.ts`).
 
 M4 adds the multi-page site export (`src/render/site.ts`):
 
@@ -165,7 +196,11 @@ Shared `styles.css` (tokens, per-page-prefixed classes, base rules +
 `min-width` diffs per enabled breakpoint; components expanded per CSS level
 so instance breakpoint overrides land in the right media query), one HTML
 file per page plus `404.html`, `robots.txt`, conditional `sitemap.xml`, and
-asset files. Asset references rewrite relative to page depth.
+asset files. Asset references rewrite relative to page depth. M6 adds
+pseudo/state rules (`.class::before`, `.class:hover`, …) with the same
+per-level diffing (pseudo nodes never become elements) and an optional
+`runtime.js` emitted only when some page carries node actions (per-page
+`<script data-page="<slug>">`; the root alias uses key `__root__`).
 
 Pass breakpoint-effective props (from `effectivePropsByNodeId`) as `props` to render a
 node at a given breakpoint; the canvas frame strip does this per enabled breakpoint.
@@ -284,3 +319,27 @@ UpdateToast                                 // useRegisterSW: needRefresh -> Rel
 
 Registration is `registerType: 'prompt'` in `vite.config.ts`; tests alias
 `virtual:pwa-register/react` to `src/test/pwa-register-stub.ts`.
+
+## M6 editor UI (`src/ui`, SPEC-0005)
+
+```ts
+// CollapsibleSection.tsx — shared section header toggle (aria-expanded),
+// persisted collapsed map in localStorage `website-builder:collapsed-sections`.
+zoneFromPointer(clientY, rect): DropZone          // HierarchyPanel drag zones
+defaultAspectForWidth(width): number              // Viewport frame aspect defaults
+clampZoom(value): number                          // 25–200%
+createPreset(kind): SceneNode                     // elements/presets.ts (Card/Hero/Modal/Carousel)
+```
+
+Viewport owns session state: pan (Space/middle anywhere, Ctrl+wheel
+zoom-to-cursor), aspect switcher (auto per width / presets / custom, frame
+height = width ÷ ratio, content scrolls inside), rulers/grid/snap toggles,
+Preview mode (selection off; click/hover/load/submit actions fire on the
+canvas DOM, navigate via App). App owns drag state machines (palette-out,
+hierarchy rows, canvas body-drag) using pointer events + `elementFromPoint`
+with 4px threshold, Esc cancel, and click suppression; all mutations go
+through core ops (`moveNodes`, `insertNode`, `groupSelection`, …) so
+constraint messages surface once in the status banner. Canvas pseudo/state
+rules render from a per-frame `<style>` keyed by `data-node-id`.
+Playwright golden flows live in `e2e/golden.spec.ts` (`npm run test:e2e`,
+CI `e2e` job installs chromium).

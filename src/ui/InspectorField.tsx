@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import { enumOptions, placeholderFor, rangeOptions } from '../core/properties';
+import {
+  cssLengthUnits,
+  enumOptions,
+  formatCssLength,
+  parseCssLength,
+  placeholderFor,
+  rangeOptions,
+} from '../core/properties';
 import { findToken, formatPropertyValue, isTokenRef, tokenRef } from '../core/tokens';
 import { PropertyHint, PropertyUsage, type PropertyDef, type TokenGroup } from '../core/types';
 
@@ -151,7 +158,52 @@ export function InspectorField({ property, value, onChange, badgeText, badgeTone
       );
       break;
 
-    default:
+    default: {
+      // CssLength unit dropdown (SPEC-0005 Req 21): simple "<number><unit>"
+      // values edit as numeric + unit select; keywords and freeform
+      // multi-value strings keep the plain text editor.
+      if (property.hint === PropertyHint.CssLength) {
+        const parsed = parseCssLength(String(displayValue ?? ''));
+        if (parsed.simple) {
+          const { units, keywords } = cssLengthUnits(property);
+          const currentUnit = parsed.keyword ? parsed.unit : parsed.unit;
+          const unitOptions = [
+            ...keywords,
+            ...units,
+            ...(keywords.includes(currentUnit) || units.includes(currentUnit) ? [] : [currentUnit]),
+          ];
+          control = (
+            <div className="css-length-field">
+              <input
+                id={id}
+                type="text"
+                inputMode="decimal"
+                value={parsed.amount}
+                placeholder={parsed.keyword ? parsed.unit : '0'}
+                disabled={disabled || parsed.keyword}
+                aria-label={property.label}
+                onChange={(event) => onChange(formatCssLength(event.target.value, currentUnit))}
+              />
+              <select
+                aria-label={`${property.label} unit`}
+                value={currentUnit}
+                disabled={disabled}
+                onChange={(event) => {
+                  const unit = event.target.value;
+                  onChange(formatCssLength(parsed.amount || '0', unit));
+                }}
+              >
+                {unitOptions.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </div>
+          );
+          break;
+        }
+      }
       control = (
         <input
           id={id}
@@ -162,6 +214,7 @@ export function InspectorField({ property, value, onChange, badgeText, badgeTone
           onChange={(event) => onChange(event.target.value)}
         />
       );
+    }
   }
   }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { PageFile, ProjectFile } from '../core/types';
+import { CollapsibleSection } from './CollapsibleSection';
 
 interface PageMetaPanelProps {
   page: PageFile;
@@ -60,8 +61,8 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
   const isHome = page.slug === '';
 
   return (
-    <section className="panel-section page-meta-panel" aria-label="Page and project metadata">
-      <h2 className="panel-title">Page</h2>
+    <>
+      <CollapsibleSection id="page-meta-page" title="Page" className="page-meta-panel" ariaLabel="Page metadata">
       <div className="field">
         <label className="field-label" htmlFor="page-meta-name">
           Page name
@@ -146,7 +147,8 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
         </div>
       </div>
 
-      <h2 className="panel-title page-meta-settings-title">Project</h2>
+      </CollapsibleSection>
+      <CollapsibleSection id="page-meta-project" title="Project" className="page-meta-panel" ariaLabel="Project settings">
       <div className="field">
         <label className="field-label" htmlFor="project-meta-name">
           Site name
@@ -212,6 +214,7 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
           />
         </div>
       </div>
-    </section>
+      </CollapsibleSection>
+    </>
   );
 }

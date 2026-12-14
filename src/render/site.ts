@@ -4,8 +4,15 @@ import { collectAssetReferenceCounts, normalizeAssetRef, relativizeAssetRef } fr
 import { resolveNodeDef } from '../core/registry';
 import { tokensToCss } from '../core/tokens';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
-import type { PageFile, ProjectFile, SceneNode } from '../core/types';
-import { resolveAttributes, resolveContent, resolveStyle } from './style';
+import { INTERACTIVE_STATES, isPseudoType, type PageFile, type ProjectFile, type SceneNode } from '../core/types';
+import { buildRuntimeScript, type RuntimeActionEntry } from './runtime';
+import {
+  pseudoStyleDeclarations,
+  resolveAttributes,
+  resolveContent,
+  resolveStyle,
+  stateStyleDeclarations,
+} from './style';
 
 /**
  * Multi-page static site export (M4, SPEC-0003): shared `styles.css` with
@@ -62,6 +69,11 @@ interface ExpandedPage {
   /** Style declarations per node id per level (0 = base, then enabled bps ascending). */
   stylesByLevel: Map<string, Record<string, string>>[];
   classByNodeId: Map<string, string>;
+  /**
+   * Pseudo/state rules per level, keyed `<nodeId>|<suffix>` where suffix
+   * is `::before`/`::after` or `:hover`/`:focus`/`:active` (M6 #42).
+   */
+  extraRulesByLevel: Map<string, Record<string, string>>[];
 }
 
 function walkNodes(root: SceneNode, visit: (node: SceneNode) => void): void {
@@ -137,7 +149,39 @@ function expandPage(project: ProjectFile, page: PageFile, warnings: string[] = [
     return styles;
   });
 
-  return { page, baseRoot: expandedLevels[0], stylesByLevel, classByNodeId };
+  const extraRulesByLevel = expandedLevels.map((root, levelIndex) => {
+    const level = levels[levelIndex];
+    const extras = new Map<string, Record<string, string>>();
+    const heightContext = page.slug || 'home';
+    walkNodes(root, (node) => {
+      if (isPseudoType(node.type)) return;
+      const def = resolveNodeDef(node.type);
+      for (const state of INTERACTIVE_STATES) {
+        const decls = stateStyleDeclarations(def, node, state);
+        if (Object.keys(decls).length > 0) {
+          extras.set(
+            `${node.id}|:${state}`,
+            safeDeclarations(decls, warnings, warnedCss, heightContext),
+          );
+        }
+      }
+      for (const child of node.children) {
+        if (!isPseudoType(child.type)) continue;
+        const suffix = child.type === 'pseudo-before' ? '::before' : '::after';
+        const props = resolveEffectiveProps(child, project.breakpoints, level);
+        const decls = pseudoStyleDeclarations(child, props);
+        if (Object.keys(decls).length > 0) {
+          extras.set(
+            `${node.id}|${suffix}`,
+            safeDeclarations(decls, warnings, warnedCss, heightContext),
+          );
+        }
+      }
+    });
+    return extras;
+  });
+
+  return { page, baseRoot: expandedLevels[0], stylesByLevel, classByNodeId, extraRulesByLevel };
 }
 
 function cssRule(selector: string, declarations: Record<string, string>): string {
@@ -154,11 +198,35 @@ function buildStylesheet(project: ProjectFile, expanded: ExpandedPage[]): string
   if (tokenCss) blocks.push(tokenCss);
   blocks.push('body {\n  margin: 0;\n}');
 
+  const selectorFor = (page: ExpandedPage, key: string): string => {
+    const sep = key.indexOf('|');
+    const id = key.slice(0, sep);
+    const suffix = key.slice(sep + 1);
+    const className = page.classByNodeId.get(id);
+    return className ? `.${className}${suffix}` : '';
+  };
+  const diffOf = (prev: Record<string, string>, curr: Record<string, string>): Record<string, string> => {
+    const diff: Record<string, string> = {};
+    for (const [name, value] of Object.entries(curr)) {
+      if (prev[name] !== value) diff[name] = value;
+    }
+    // A declaration present at the narrower level but gone here must be
+    // reset explicitly, or the cascade keeps the old value.
+    for (const name of Object.keys(prev)) {
+      if (!(name in curr)) diff[name] = 'initial';
+    }
+    return diff;
+  };
+
   for (const page of expanded) {
     for (const [id, className] of page.classByNodeId) {
       // Emit the rule even when empty so every class in the HTML resolves.
       const base = page.stylesByLevel[0].get(id) ?? {};
       blocks.push(cssRule(`.${className}`, base));
+    }
+    for (const [key, decls] of page.extraRulesByLevel[0]) {
+      const selector = selectorFor(page, key);
+      if (selector) blocks.push(cssRule(selector, decls));
     }
   }
   enabled.forEach((bp, bpIndex) => {
@@ -168,16 +236,19 @@ function buildStylesheet(project: ProjectFile, expanded: ExpandedPage[]): string
       for (const [id, className] of page.classByNodeId) {
         const prev = page.stylesByLevel[level - 1].get(id) ?? {};
         const curr = page.stylesByLevel[level].get(id) ?? {};
-        const diff: Record<string, string> = {};
-        for (const [name, value] of Object.entries(curr)) {
-          if (prev[name] !== value) diff[name] = value;
-        }
-        // A declaration present at the narrower level but gone here must be
-        // reset explicitly, or the cascade keeps the old value.
-        for (const name of Object.keys(prev)) {
-          if (!(name in curr)) diff[name] = 'initial';
-        }
+        const diff = diffOf(prev, curr);
         if (Object.keys(diff).length > 0) rules.push(cssRule(`  .${className}`, diff));
+      }
+      const extraKeys = new Set([
+        ...page.extraRulesByLevel[level - 1].keys(),
+        ...page.extraRulesByLevel[level].keys(),
+      ]);
+      for (const key of extraKeys) {
+        const prev = page.extraRulesByLevel[level - 1].get(key) ?? {};
+        const curr = page.extraRulesByLevel[level].get(key) ?? {};
+        const diff = diffOf(prev, curr);
+        const selector = selectorFor(page, key);
+        if (selector && Object.keys(diff).length > 0) rules.push(cssRule(`  ${selector}`, diff));
       }
     }
     if (rules.length > 0) {
@@ -237,7 +308,11 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string
 
   const inner: string[] = [];
   if (content) inner.push(`${pad}  ${escapeHtml(content)}`);
-  for (const child of node.children) inner.push(renderNode(child, ctx, indent + 1));
+  // Pseudo nodes never become elements; they exist only as CSS rules.
+  for (const child of node.children) {
+    if (isPseudoType(child.type)) continue;
+    inner.push(renderNode(child, ctx, indent + 1));
+  }
   if (inner.length === 0) return `${pad}${open}></${def.tag}>`;
   return `${pad}${open}>\n${inner.join('\n')}\n${pad}</${def.tag}>`;
 }
@@ -277,6 +352,76 @@ function socialImageUrl(project: ProjectFile, value: string, depth: number): str
 
 interface PageHtmlOptions {
   titleOverride?: string;
+  /** Runtime key (`data-page`) when this page ships interaction actions. */
+  runtimeKey?: string;
+}
+
+const INLINE_TAGS = new Set(['span', 'a', 'code', 'label', 'em', 'strong', 'img', 'video', 'audio', 'input', 'select', 'textarea', 'button', 'iframe', 'br']);
+
+/** The display value show/toggle should restore for a node (Req 18). */
+export function naturalDisplay(node: SceneNode): string {
+  const def = resolveNodeDef(node.type);
+  const authored = node.props.display;
+  if (typeof authored === 'string' && authored !== '' && authored !== 'none') return authored;
+  const base = def.baseStyle?.display;
+  if (base && base !== 'none') return base;
+  return INLINE_TAGS.has(def.tag) ? 'inline' : 'block';
+}
+
+/** Relative href from a page at `fromDepth` to another page's output file. */
+function pageHref(fromSlug: string, toSlug: string): string {
+  const target = toSlug === '' ? 'index.html' : `${toSlug}/index.html`;
+  return `${'../'.repeat(pageDepth(fromSlug))}${target}`;
+}
+
+/**
+ * Collect runtime entries for one expanded page (M6 #44). Targets are
+ * same-page node ids; navigate resolves page ids to relative hrefs and
+ * URLs through the sanitizer (unsafe schemes produce no entry action).
+ */
+function collectRuntimeEntries(
+  project: ProjectFile,
+  expanded: ExpandedPage,
+  depthSlug: string,
+): RuntimeActionEntry[] {
+  const slugByPageId = new Map(project.pages.map((entry) => [entry.id, entry.slug]));
+  const byId = new Map<string, SceneNode>();
+  walkNodes(expanded.baseRoot, (node) => byId.set(node.id, node));
+  const entries: RuntimeActionEntry[] = [];
+  walkNodes(expanded.baseRoot, (node) => {
+    if (!node.actions) return;
+    const sourceClass = expanded.classByNodeId.get(node.id);
+    if (!sourceClass) return;
+    for (const action of node.actions) {
+      const entry: RuntimeActionEntry = {
+        source: `.${sourceClass}`,
+        trigger: action.trigger,
+        kind: action.kind,
+      };
+      if (action.kind === 'navigate') {
+        if (action.pageId && slugByPageId.has(action.pageId)) {
+          entry.href = pageHref(depthSlug, slugByPageId.get(action.pageId) as string);
+        } else if (action.url) {
+          const safe = sanitizeUrl(action.url);
+          if (!safe) continue;
+          entry.href = safe;
+        } else {
+          continue;
+        }
+      } else {
+        if (!action.targetId) continue;
+        const targetClass = expanded.classByNodeId.get(action.targetId);
+        const targetNode = byId.get(action.targetId);
+        if (!targetClass || !targetNode) continue;
+        entry.target = `.${targetClass}`;
+        if (action.kind === 'show' || action.kind === 'toggle') {
+          entry.display = naturalDisplay(targetNode);
+        }
+      }
+      entries.push(entry);
+    }
+  });
+  return entries;
 }
 
 function renderPageHtml(
@@ -307,14 +452,12 @@ function renderPageHtml(
   if (page.socialImage) {
     lines.push(`  <meta property="og:image" content="${escapeAttr(socialImageUrl(project, page.socialImage, depth))}" />`);
   }
-  lines.push(
-    '</head>',
-    '<body>',
-    renderNode(expanded.baseRoot, ctx, 1),
-    '</body>',
-    '</html>',
-    '',
-  );
+  lines.push('</head>', '<body>', renderNode(expanded.baseRoot, ctx, 1));
+  if (options.runtimeKey !== undefined) {
+    const src = depth > 0 ? `${'../'.repeat(depth)}runtime.js` : 'runtime.js';
+    lines.push(`  <script src="${escapeAttr(src)}" data-page="${escapeAttr(options.runtimeKey)}"></script>`);
+  }
+  lines.push('</body>', '</html>', '');
   return lines.join('\n');
 }
 
@@ -380,6 +523,13 @@ export function exportSite(
   const homePage = orderedPages.find((p) => p.slug === '') ?? orderedPages[0];
   const homeExpanded = expanded[orderedPages.indexOf(homePage)];
 
+  // Interaction runtime (M6 #44): collected per page; the file is only
+  // emitted when at least one page has actions (zero JS otherwise).
+  const runtimeEntries: Record<string, RuntimeActionEntry[]> = {};
+  for (const exp of expanded) {
+    runtimeEntries[exp.page.slug] = collectRuntimeEntries(project, exp, exp.page.slug);
+  }
+
   for (const exp of expanded) {
     const ctx: RenderContext = {
       slug: exp.page.slug,
@@ -389,7 +539,9 @@ export function exportSite(
       warnings,
       warnedRefs,
     };
-    files[pageOutputPath(exp.page.slug)] = renderPageHtml(project, exp, ctx);
+    files[pageOutputPath(exp.page.slug)] = renderPageHtml(project, exp, ctx, {
+      runtimeKey: (runtimeEntries[exp.page.slug]?.length ?? 0) > 0 ? exp.page.slug : undefined,
+    });
   }
 
   // Root-depth alias of the home page: serves both the fallback index.html
@@ -417,13 +569,31 @@ export function exportSite(
     warnings,
     warnedRefs,
   };
+  // The root alias renders home classes under the `home` prefix, so its
+  // runtime entries get their own key and selectors.
+  const aliasEntries =
+    homePage.slug === '' ? [] : collectRuntimeEntries(project, rootExp, '');
   if (homePage.slug !== '') {
-    files['index.html'] = renderPageHtml(project, rootExp, rootCtx);
+    runtimeEntries['__root__'] = aliasEntries;
+    files['index.html'] = renderPageHtml(project, rootExp, rootCtx, {
+      runtimeKey: aliasEntries.length > 0 ? '__root__' : undefined,
+    });
     files['styles.css'] = buildStylesheet(project, [...expanded, rootExp]);
   }
   files['404.html'] = renderPageHtml(project, rootExp, rootCtx, {
     titleOverride: `404 — ${project.name}`,
+    runtimeKey:
+      homePage.slug === ''
+        ? (runtimeEntries['']?.length ?? 0) > 0
+          ? ''
+          : undefined
+        : aliasEntries.length > 0
+          ? '__root__'
+          : undefined,
   });
+
+  const runtimeScript = buildRuntimeScript(runtimeEntries);
+  if (runtimeScript) files['runtime.js'] = runtimeScript;
 
   for (const asset of project.assets ?? []) {
     const bytes = assetBytes[asset.path];

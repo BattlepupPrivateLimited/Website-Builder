@@ -1,5 +1,7 @@
-import { createElement, type ChangeEvent, type MouseEvent } from 'react';
+import { createElement, type ChangeEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { normalizeAssetRef } from '../core/assets';
+import type { DropZone } from '../core/document';
+import { isPseudoType } from '../core/types';
 import { resolveNodeDef } from '../core/registry';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
 import type { PropertyValue, SceneNode } from '../core/types';
@@ -29,6 +31,13 @@ interface NodeViewProps {
    * over the imported bytes, M4 Q25). Unresolved paths render as authored.
    */
   assetUrlForPath?: (path: string) => string | undefined;
+  /** Preview mode (M6 #44): clicks/hover/submit fire actions instead of selecting. */
+  previewMode?: boolean;
+  onPreviewEvent?: (nodeId: string, trigger: 'click' | 'hover' | 'submit') => void;
+  /** Canvas body-drag start (M6 #39/#41), suppressed in preview mode. */
+  onNodePointerDown?: (nodeId: string, event: ReactPointerEvent) => void;
+  /** Live drop indicator (M6 #39): model node id + zone. */
+  dropTarget?: { id: string; zone: DropZone } | null;
 }
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -47,7 +56,10 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget }: NodeViewProps) {
+  // Pseudo nodes exist only as generated CSS (canvas <style> / exported
+  // rules); they are edited via hierarchy/inspector, never rendered here.
+  if (isPseudoType(node.type)) return null;
   const def = resolveNodeDef(node.type);
   const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
   const selectId = resolveSelectId ? resolveSelectId(node.id) : node.id;
@@ -82,27 +94,68 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
   // An option's selected state is expressed via the parent select's value in React.
   if (def.tag === 'option') delete reactAttributes.selected;
 
+  const dropMatches =
+    dropTarget !== null &&
+    dropTarget !== undefined &&
+    (dropTarget.id === node.id || dropTarget.id === selectId);
+  const className = [
+    'scene-node',
+    !previewMode && (selectedIds.includes(node.id) || selectedIds.includes(selectId)) ? 'is-selected' : '',
+    dropMatches ? `is-drop-${dropTarget.zone}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const firePreview = (event: { preventDefault(): void; stopPropagation(): void }, trigger: 'click' | 'hover' | 'submit') => {
+    event.preventDefault();
+    event.stopPropagation();
+    onPreviewEvent?.(selectId, trigger);
+  };
+
   const props: Record<string, unknown> = {
     ...reactAttributes,
     style,
     'data-node-id': node.id,
     'data-node-type': node.type,
-    className:
-      selectedIds.includes(node.id) || selectedIds.includes(selectId)
-        ? 'scene-node is-selected'
-        : 'scene-node',
+    'data-drop-zone': dropMatches ? dropTarget.zone : undefined,
+    className,
     onClick: (event: MouseEvent) => {
+      if (previewMode) {
+        firePreview(event, 'click');
+        return;
+      }
       // Buttons keep their authored type for export, but never submit from the canvas.
       if (def.tag === 'button') event.preventDefault();
       event.stopPropagation();
       onSelect(selectId, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
     },
+    onPointerDown: (event: ReactPointerEvent) => {
+      if (previewMode) return;
+      onNodePointerDown?.(selectId, event);
+    },
   };
+
+  if (!previewMode) {
+    props.onMouseEnter = undefined;
+  } else {
+    props.onMouseEnter = (event: MouseEvent) => firePreview(event, 'hover');
+  }
+  if (def.tag === 'form') {
+    props.onSubmit = (event: { preventDefault(): void; stopPropagation(): void }) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (previewMode) onPreviewEvent?.(selectId, 'submit');
+    };
+  }
 
   if (def.tag === 'a') {
     // Use the sanitized href from the attribute pass above (review minor).
     props.href = typeof reactAttributes.href === 'string' ? reactAttributes.href : '#';
     props.onClick = (event: MouseEvent) => {
+      if (previewMode) {
+        firePreview(event, 'click');
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       onSelect(selectId, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
@@ -144,6 +197,10 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, reso
         resolveSelectId={resolveSelectId}
         styleOverrides={styleOverrides}
         assetUrlForPath={assetUrlForPath}
+        previewMode={previewMode}
+        onPreviewEvent={onPreviewEvent}
+        onNodePointerDown={onNodePointerDown}
+        dropTarget={dropTarget}
       />
     )),
   ];

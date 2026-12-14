@@ -1,4 +1,5 @@
 import type { AssetEntry } from '../core/types';
+import { CollapsibleSection } from './CollapsibleSection';
 
 interface AssetsPanelProps {
   assets: readonly AssetEntry[];
@@ -23,9 +24,12 @@ function formatSize(size?: number): string {
 /** Project assets (M4): import with dedupe, apply to the selected media node, guarded delete. */
 export function AssetsPanel({ assets, presentPaths, refCounts, canApply, onImport, onApply, onDelete }: AssetsPanelProps) {
   return (
-    <section className="panel-section assets-panel" aria-label="Project assets">
-      <div className="page-list-header">
-        <h2 className="panel-title">Assets</h2>
+    <CollapsibleSection
+      id="assets"
+      title="Assets"
+      className="assets-panel"
+      ariaLabel="Project assets"
+      headerActions={
         <label className="button ghost page-add-button file-button">
           Import
           <input
@@ -39,7 +43,8 @@ export function AssetsPanel({ assets, presentPaths, refCounts, canApply, onImpor
             }}
           />
         </label>
-      </div>
+      }
+    >
       {assets.length === 0 ? (
         <p className="panel-empty">No assets yet. Import images or media to use them from the inspector.</p>
       ) : (
@@ -91,6 +96,6 @@ export function AssetsPanel({ assets, presentPaths, refCounts, canApply, onImpor
           })}
         </ul>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }

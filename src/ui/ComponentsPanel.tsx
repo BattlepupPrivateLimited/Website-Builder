@@ -3,6 +3,7 @@ import { collectSlotNames } from '../core/components';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
 import type { ComponentDef, SceneNode } from '../core/types';
+import { CollapsibleSection } from './CollapsibleSection';
 
 interface ComponentsPanelProps {
   components: readonly ComponentDef[];
@@ -18,6 +19,37 @@ interface ComponentsPanelProps {
   onRename: (componentId: string, name: string) => void;
   onToggleExposed: (componentId: string, property: string, exposed: boolean) => void;
   onDelete: (componentId: string) => void;
+}
+
+/** Scoped exposed entries for pseudo/state/actions on a root node (M6 #42). */
+function scopedExposedEntries(root: SceneNode): { name: string; label: string }[] {
+  const entries: { name: string; label: string }[] = [];
+  if (root.actions && root.actions.length > 0) {
+    entries.push({ name: 'actions', label: 'Actions (whole list)' });
+  }
+  for (const [state, bucket] of Object.entries(root.stateProps ?? {})) {
+    for (const property of Object.keys(bucket ?? {})) {
+      const propDef = resolveNodeDef(root.type).properties.find((p) => p.name === property);
+      entries.push({
+        name: `state:${state}:${property}`,
+        label: `State ${state}: ${propDef?.label ?? property}`,
+      });
+    }
+  }
+  for (const child of root.children) {
+    if (child.type !== 'pseudo-before' && child.type !== 'pseudo-after') continue;
+    const kind = child.type === 'pseudo-before' ? 'before' : 'after';
+    for (const property of ['content', 'display', 'width', 'height', 'background-color', 'border-radius']) {
+      if (property in child.props) {
+        const propDef = resolveNodeDef(child.type).properties.find((p) => p.name === property);
+        entries.push({
+          name: `pseudo:${kind}:${property}`,
+          label: `::${kind} ${propDef?.label ?? property}`,
+        });
+      }
+    }
+  }
+  return entries;
 }
 
 function duplicateSlotNames(def: ComponentDef): string[] {
@@ -61,8 +93,7 @@ export function ComponentsPanel({
   };
 
   return (
-    <section className="panel-section components-panel" aria-label="Components">
-      <h2 className="panel-title">Components</h2>
+    <CollapsibleSection id="components" title="Components" className="components-panel" ariaLabel="Components">
 
       <button
         type="button"
@@ -109,6 +140,23 @@ export function ComponentsPanel({
                 }}
               />
               {property.label}
+            </label>
+          ))}
+          {scopedExposedEntries(capturableNode).map((entry) => (
+            <label key={entry.name} className="component-expose-option">
+              <input
+                type="checkbox"
+                checked={exposed.has(entry.name)}
+                onChange={(event) => {
+                  setExposed((current) => {
+                    const next = new Set(current);
+                    if (event.target.checked) next.add(entry.name);
+                    else next.delete(entry.name);
+                    return next;
+                  });
+                }}
+              />
+              {entry.label}
             </label>
           ))}
           <div className="component-form-actions">
@@ -202,12 +250,22 @@ export function ComponentsPanel({
                       {property.label}
                     </label>
                   ))}
+                  {scopedExposedEntries(def.root).map((entry) => (
+                    <label key={entry.name} className="component-expose-option">
+                      <input
+                        type="checkbox"
+                        checked={def.exposedProps.includes(entry.name)}
+                        onChange={(event) => onToggleExposed(def.id, entry.name, event.target.checked)}
+                      />
+                      {entry.label}
+                    </label>
+                  ))}
                 </details>
               </li>
             );
           })}
         </ul>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }

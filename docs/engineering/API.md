@@ -28,7 +28,10 @@ dist-site/
 
 - Every page is valid standalone HTML5.
 - `styles.css` contains token custom properties, node classes and `min-width` media queries.
-- No runtime JS unless a node requires it.
+- No runtime JS unless a node requires it: pages with node actions (M6 #44)
+  include `<script src="runtime.js" data-page="<slug>">` and the site ships one
+  small `runtime.js` implementing click/hover/load/submit triggers
+  (show/hide/toggle/scroll-to/navigate). Action-free sites ship zero JS.
 - Page `<head>` includes charset, viewport, title, description, stylesheet (depth-relative), favicon and `og:image` when set.
 - `404.html` mirrors the home page; `robots.txt` is always emitted and `sitemap.xml` only when `settings.baseUrl` is a valid http(s) URL.
 - Asset references (`assets/…`) are rewritten relative to each page's depth; external URLs are untouched. Missing local assets warn on export, never block it.

@@ -4,10 +4,46 @@ import {
   resolveEffectiveProps,
   resolveProperty,
 } from '../core/breakpoints';
+import { uid } from '../core/document';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
-import { PropertyUsage, type Breakpoint, type PropertyDef, type SceneNode, type TokenGroup } from '../core/types';
+import {
+  INTERACTIVE_STATES,
+  isPseudoType,
+  PropertyUsage,
+  type Breakpoint,
+  type InteractiveState,
+  type NodeAction,
+  type PropertyDef,
+  type SceneNode,
+  type TokenGroup,
+} from '../core/types';
 import { InspectorField } from './InspectorField';
+
+interface InspectorPageOption {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+interface InspectorNodeOption {
+  id: string;
+  name: string;
+  label: string;
+}
+
+type MoveOp = 'up' | 'down' | 'indent' | 'outdent';
+type AlignOp =
+  | 'align-left'
+  | 'align-center'
+  | 'align-right'
+  | 'align-top'
+  | 'align-middle'
+  | 'align-bottom'
+  | 'distribute-h'
+  | 'distribute-v'
+  | 'bring-forward'
+  | 'send-backward';
 
 interface InspectorProps {
   node: SceneNode;
@@ -24,18 +60,61 @@ interface InspectorProps {
   onDelete: () => void;
   /** Project token groups for Raw/Token pickers (SPEC-0002). */
   tokenGroups?: readonly TokenGroup[];
+  /** Parent node's effective display, for contextual item groups (M6 #40). */
+  parentDisplay?: string;
+  /** Grandfathered nesting warning for this node (M6 #38). */
+  constraintWarning?: string;
+  /** Reorder controls (M6 #39): hierarchy equivalents in the inspector. */
+  onMove?: (op: MoveOp) => void;
+  /** Enable/disable ::before/::after pseudo nodes (M6 #42). */
+  onTogglePseudo?: (kind: 'before' | 'after', enabled: boolean) => void;
+  /** Write interaction state styles (M6 #42). */
+  onStateChange?: (state: InteractiveState, property: string, value: unknown) => void;
+  /** Replace the node's action list (M6 #44). */
+  onActionsChange?: (actions: NodeAction[]) => void;
+  /** Same-page nodes for the action target picker (id-based, rename-safe). */
+  pageNodes?: readonly InspectorNodeOption[];
+  /** Project pages for navigate-to-page. */
+  pages?: readonly InspectorPageOption[];
+  /** Align/distribute/z-order ops for positioned nodes (M6 #41). */
+  onAlign?: (op: AlignOp) => void;
 }
 
 const GROUP_ORDER = [
   'Content',
   'Layout',
+  'Flex Item',
+  'Grid Container',
+  'Grid Item',
   'Size',
   'Spacing',
   'Appearance',
   'Typography',
+  'Positioning',
+  'Transform',
   'General',
   'Advanced',
 ];
+
+const FLEX_CONTAINER_PROPS = new Set(['direction', 'justify', 'align', 'flex-wrap', 'align-content']);
+const GRID_CONTAINER_PROPS = new Set([
+  'columns',
+  'grid-template-columns',
+  'grid-template-rows',
+  'grid-auto-flow',
+  'justify-items',
+]);
+const FLEX_ITEM_PROPS = new Set(['flex-grow', 'flex-shrink', 'flex-basis', 'order']);
+const GRID_ITEM_PROPS = new Set([
+  'grid-column',
+  'grid-row',
+  'grid-column-start',
+  'grid-column-end',
+  'grid-row-start',
+  'grid-row-end',
+  'grid-area',
+  'justify-self',
+]);
 
 function groupOf(property: PropertyDef): string {
   // Advanced-flagged properties always fold into the Advanced group.
@@ -58,12 +137,36 @@ function groupProperties(properties: PropertyDef[]): [string, PropertyDef[]][] {
   return [...groups.entries()].sort(([a], [b]) => orderOf(a) - orderOf(b));
 }
 
+/** Contextual visibility (Req 20): flex/grid groups follow display values. */
+function isContextuallyVisible(
+  property: PropertyDef,
+  display: string,
+  parentDisplay?: string,
+): boolean {
+  const name = property.name;
+  if (FLEX_CONTAINER_PROPS.has(name)) return display === 'flex' || display === 'inline-flex';
+  if (GRID_CONTAINER_PROPS.has(name)) return display === 'grid' || display === 'inline-grid';
+  if (name === 'align-self') {
+    return parentDisplay === undefined || parentDisplay === 'flex' || parentDisplay === 'inline-flex' || parentDisplay === 'grid' || parentDisplay === 'inline-grid';
+  }
+  if (FLEX_ITEM_PROPS.has(name)) return parentDisplay === undefined || parentDisplay === 'flex' || parentDisplay === 'inline-flex';
+  if (GRID_ITEM_PROPS.has(name)) return parentDisplay === undefined || parentDisplay === 'grid' || parentDisplay === 'inline-grid';
+  return true;
+}
+
+const ACTION_TRIGGERS: NodeAction['trigger'][] = ['click', 'hover', 'load', 'submit'];
+const ACTION_KINDS: NodeAction['kind'][] = ['show', 'hide', 'toggle', 'scroll-to', 'navigate'];
+
 /**
  * Property inspector with breakpoint editing (M2 #14, ADR-0003/0005): the
  * scope selector picks Base or a breakpoint; at a breakpoint, fields show
  * effective (cascaded) values, source badges (overridden here / inherited
  * from …), per-breakpoint override counts, and an overrides-only filter.
  * Edits at a breakpoint write overrides; Reset clears the active override.
+ *
+ * M6 additions: contextual layout groups, Hover/Focus/Active state tabs,
+ * ::before/::after enable toggles, interaction actions editor, move and
+ * align controls, and grandfathered constraint warnings.
  */
 export function Inspector({
   node,
@@ -77,11 +180,24 @@ export function Inspector({
   onRename,
   onDelete,
   tokenGroups,
+  parentDisplay,
+  constraintWarning,
+  onMove,
+  onTogglePseudo,
+  onStateChange,
+  onActionsChange,
+  pageNodes,
+  pages,
+  onAlign,
 }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const [overridesOnly, setOverridesOnly] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  useEffect(() => setOverridesOnly(false), [node.id]);
+  const [stateTab, setStateTab] = useState<'default' | InteractiveState>('default');
+  useEffect(() => {
+    setOverridesOnly(false);
+    setStateTab('default');
+  }, [node.id]);
 
   const enabled = breakpoints.filter((bp) => bp.enabled);
   // A disabled active breakpoint cannot be edited (resolution skips it):
@@ -113,8 +229,11 @@ export function Inspector({
     active !== null &&
     resolveProperty(node, breakpoints, active.id, property).source === active.id;
 
+  const ownDisplay = String(effectiveProps.display ?? def.baseStyle?.display ?? '');
+
   // Overrides-only = overridden at the active breakpoint; disabled at Base.
   const visibleProperties = def.properties.filter(isInspectorProperty).filter((property) => {
+    if (!isContextuallyVisible(property, ownDisplay, parentDisplay)) return false;
     if (!overridesOnly || !active) return true;
     return isOverriddenHere(property.name);
   });
@@ -129,6 +248,54 @@ export function Inspector({
       return { text: `Inherited from ${sourceBp?.name ?? source}`, tone: 'muted' };
     }
     return null;
+  };
+
+  const hasBefore = node.children.some((child) => child.type === 'pseudo-before');
+  const hasAfter = node.children.some((child) => child.type === 'pseudo-after');
+  const actions = node.actions ?? [];
+
+  const updateAction = (index: number, patch: Partial<NodeAction>) => {
+    if (!onActionsChange) return;
+    onActionsChange(actions.map((a, i) => (i === index ? { ...a, ...patch } : a)));
+  };
+
+  const renderField = (property: PropertyDef) => {
+    if (stateTab !== 'default') {
+      const stateValue = node.stateProps?.[stateTab]?.[property.name];
+      return (
+        <InspectorField
+          key={`${stateTab}:${property.name}`}
+          property={property}
+          value={stateValue ?? effectiveProps[property.name]}
+          badgeText={stateValue !== undefined ? `Set in ${stateTab} state` : undefined}
+          badgeTone="accent"
+          tokenGroups={tokenGroups}
+          onChange={(value) => onStateChange?.(stateTab, property.name, value)}
+        />
+      );
+    }
+    const badge = badgeFor(property);
+    const overriddenHere = active !== null && badge?.tone === 'accent';
+    return (
+      <InspectorField
+        key={property.name}
+        property={property}
+        value={effectiveProps[property.name]}
+        badgeText={badge?.text}
+        badgeTone={badge?.tone}
+        tokenGroups={tokenGroups}
+        onReset={
+          overriddenHere && active
+            ? () => onClearOverride(active.id, property.name)
+            : undefined
+        }
+        onChange={(value) =>
+          active
+            ? onChangeAtBreakpoint(active.id, property.name, value)
+            : onChange(property.name, value)
+        }
+      />
+    );
   };
 
   return (
@@ -147,6 +314,27 @@ export function Inspector({
           <span className="node-meta-sep">/</span>
           <span>{active ? `Editing: ${active.name}` : 'Base props'}</span>
         </div>
+        {constraintWarning && (
+          <p className="constraint-warning" role="alert">
+            ⚠ {constraintWarning}
+          </p>
+        )}
+        {onMove && (
+          <div className="node-move-actions" role="group" aria-label="Move node">
+            <button type="button" className="button ghost" onClick={() => onMove('up')} aria-label="Move node up">
+              ↑ Up
+            </button>
+            <button type="button" className="button ghost" onClick={() => onMove('down')} aria-label="Move node down">
+              ↓ Down
+            </button>
+            <button type="button" className="button ghost" onClick={() => onMove('indent')} aria-label="Indent node">
+              Indent
+            </button>
+            <button type="button" className="button ghost" onClick={() => onMove('outdent')} aria-label="Outdent node">
+              Outdent
+            </button>
+          </div>
+        )}
         {canDelete && (
           <button type="button" className="button danger" onClick={onDelete}>
             Delete node
@@ -196,6 +384,23 @@ export function Inspector({
         ))}
       </div>
 
+      {onStateChange && (
+        <div className="inspector-state-tabs" role="tablist" aria-label="Style state">
+          {(['default', ...INTERACTIVE_STATES] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={stateTab === tab}
+              className={`override-chip${stateTab === tab ? ' is-active' : ''}`}
+              onClick={() => setStateTab(tab)}
+            >
+              {tab === 'default' ? 'Default' : tab[0].toUpperCase() + tab.slice(1)}
+            </button>
+          ))}
+        </div>
+      )}
+
       {visibleProperties.length === 0 && (
         <p className="inspector-empty">
           {overridesOnly ? 'No overridden properties for this scope.' : 'This node has no editable properties.'}
@@ -221,32 +426,178 @@ export function Inspector({
           </h3>
           {group === 'Advanced' && !advancedOpen
             ? null
-            : groupProps.map((property) => {
-            const badge = badgeFor(property);
-            const overriddenHere = active !== null && badge?.tone === 'accent';
-            return (
-              <InspectorField
-                key={property.name}
-                property={property}
-                value={effectiveProps[property.name]}
-                badgeText={badge?.text}
-                badgeTone={badge?.tone}
-                tokenGroups={tokenGroups}
-                onReset={
-                  overriddenHere && active
-                    ? () => onClearOverride(active.id, property.name)
-                    : undefined
-                }
-                onChange={(value) =>
-                  active
-                    ? onChangeAtBreakpoint(active.id, property.name, value)
-                    : onChange(property.name, value)
-                }
-              />
-            );
-          })}
+            : groupProps.map(renderField)}
         </section>
       ))}
+
+      {onAlign && (
+        <section className="inspector-group" aria-label="Align and order">
+          <h3 className="inspector-group-title">
+            <span>Align &amp; order</span>
+          </h3>
+          <div className="node-move-actions">
+            <button type="button" className="button ghost" onClick={() => onAlign('align-left')}>Align left</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-center')}>Align center</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-right')}>Align right</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-top')}>Align top</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-middle')}>Align middle</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('align-bottom')}>Align bottom</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('distribute-h')}>Distribute ↔</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('distribute-v')}>Distribute ↕</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('bring-forward')}>Bring forward</button>
+            <button type="button" className="button ghost" onClick={() => onAlign('send-backward')}>Send backward</button>
+          </div>
+          <p className="panel-hint">Applies to absolutely-positioned nodes in the selection.</p>
+        </section>
+      )}
+
+      {onTogglePseudo && !isPseudoType(node.type) && (
+        <section className="inspector-group" aria-label="Pseudo elements">
+          <h3 className="inspector-group-title">
+            <span>Pseudo elements</span>
+          </h3>
+          <label className="component-expose-option">
+            <input
+              type="checkbox"
+              checked={hasBefore}
+              onChange={(event) => onTogglePseudo('before', event.target.checked)}
+            />
+            Enable ::before
+          </label>
+          <label className="component-expose-option">
+            <input
+              type="checkbox"
+              checked={hasAfter}
+              onChange={(event) => onTogglePseudo('after', event.target.checked)}
+            />
+            Enable ::after
+          </label>
+          <p className="panel-hint">Pseudo nodes appear in the hierarchy — select one to edit its content and styles.</p>
+        </section>
+      )}
+
+      {onActionsChange && (
+        <section className="inspector-group" aria-label="Interactions">
+          <h3 className="inspector-group-title">
+            <span>Interactions</span>
+          </h3>
+          {actions.length === 0 && <p className="panel-hint">No actions yet. Add one to react to click, hover, load or submit.</p>}
+          {actions.map((action, index) => (
+            <div key={action.id} className="action-row">
+              <label>
+                Trigger
+                <select
+                  aria-label={`Action ${index + 1} trigger`}
+                  value={action.trigger}
+                  onChange={(event) =>
+                    updateAction(index, { trigger: event.target.value as NodeAction['trigger'] })
+                  }
+                >
+                  {ACTION_TRIGGERS.map((trigger) => (
+                    <option key={trigger} value={trigger}>
+                      {trigger}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Action
+                <select
+                  aria-label={`Action ${index + 1} kind`}
+                  value={action.kind}
+                  onChange={(event) => {
+                    const kind = event.target.value as NodeAction['kind'];
+                    updateAction(index, {
+                      kind,
+                      targetId: kind === 'navigate' ? undefined : action.targetId,
+                      pageId: kind === 'navigate' ? action.pageId : undefined,
+                      url: kind === 'navigate' ? action.url : undefined,
+                    });
+                  }}
+                >
+                  {ACTION_KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {kind}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {action.kind === 'navigate' ? (
+                <>
+                  <label>
+                    Destination
+                    <select
+                      aria-label={`Action ${index + 1} page`}
+                      value={action.url !== undefined ? '__url__' : action.pageId ?? ''}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === '__url__') updateAction(index, { url: '', pageId: undefined });
+                        else updateAction(index, { pageId: value || undefined, url: undefined });
+                      }}
+                    >
+                      <option value="">Choose page…</option>
+                      {(pages ?? []).map((page) => (
+                        <option key={page.id} value={page.id}>
+                          {page.name} (/{page.slug})
+                        </option>
+                      ))}
+                      <option value="__url__">Custom URL…</option>
+                    </select>
+                  </label>
+                  {action.url !== undefined && (
+                    <label>
+                      URL
+                      <input
+                        type="text"
+                        aria-label={`Action ${index + 1} URL`}
+                        value={action.url}
+                        placeholder="https://…"
+                        onChange={(event) => updateAction(index, { url: event.target.value })}
+                      />
+                    </label>
+                  )}
+                </>
+              ) : (
+                <label>
+                  Target node
+                  <select
+                    aria-label={`Action ${index + 1} target`}
+                    value={action.targetId ?? ''}
+                    onChange={(event) => updateAction(index, { targetId: event.target.value || undefined })}
+                  >
+                    <option value="">Choose target…</option>
+                    {(pageNodes ?? []).map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.name} · {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <button
+                type="button"
+                className="button ghost action-remove"
+                aria-label={`Remove action ${index + 1}`}
+                onClick={() => onActionsChange(actions.filter((_, i) => i !== index))}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="button ghost"
+            onClick={() =>
+              onActionsChange([
+                ...actions,
+                { id: uid(), trigger: 'click', kind: 'toggle' },
+              ])
+            }
+          >
+            + Add action
+          </button>
+        </section>
+      )}
     </div>
   );
 }

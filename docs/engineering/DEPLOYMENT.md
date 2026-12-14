@@ -26,14 +26,21 @@ GitHub Pages, deployed from `main` by GitHub Actions
 ## Releases
 
 `release-please` opens a release PR from Conventional Commits; merging tags a version and
-updates `docs/process/CHANGELOG.md`. The app keeps `0.x` until MVP.
+updates `docs/process/CHANGELOG.md`. MVP was declared at **1.0.0** in M6 (#35: `package.json`
++ release-please manifest bumped; release-please continues from there).
 
-Workflow permissions are set to **write + allow PR creation** at both org and repo level
-(org policy blocked repo-level changes until the org setting was widened — done via API
-2026-12-14; first release `website-builder-v0.2.0` published the same day). Note:
-release-bot PRs don't trigger CI (GITHUB_TOKEN limitation), so the `main` ruleset's required
-checks don't run on them — push an empty commit to the release branch as a user to trigger
-checks, then merge normally.
+Workflow permissions (M6 #35, 2026-12-14): the **org default tightened back to read-only**
+(`can_approve_pull_request_reviews` kept). The repo-level write override is clamped by the
+org ceiling (PUT repo write -> 409 "Write permissions for workflows are disabled by the
+organization"); release-please keeps working through the workflow's explicit
+`permissions: contents: write` + `pull-requests: write` in `release.yml` (the read-only
+setting is only the default for scopes a workflow does not declare). Post-merge
+verification: dispatch the Release workflow manually (`workflow_dispatch` added for this)
+and confirm it still opens/updates the release PR. Note: release-bot PRs don't trigger CI
+(GITHUB_TOKEN limitation), so the `main` ruleset gained a bypass actor — repository-admin
+role (actor 5, `pull_request` mode), because the API rejects the `github-actions`
+Integration actor ("must be part of the ruleset source or owner organization"). An admin
+can now merge release PRs directly; the empty-commit CI ritual is obsolete.
 
 ## Rollback
 

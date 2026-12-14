@@ -66,6 +66,62 @@ function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
   Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
+const ACTION_TRIGGERS = ['click', 'hover', 'load', 'submit'] as const;
+const ACTION_KINDS = ['show', 'hide', 'toggle', 'scroll-to', 'navigate'] as const;
+const INTERACTIVE_STATES = ['hover', 'focus', 'active'] as const;
+
+function parseActions(value: unknown, ctx: string): SceneNode['actions'] {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) fail(`${ctx}: actions must be an array.`);
+  const actions = value.map((entry, i) => {
+    const actx = `${ctx}.actions[${i}]`;
+    if (!isRecord(entry)) fail(`${actx}: must be an object.`);
+    const trigger = entry.trigger;
+    if (typeof trigger !== 'string' || !(ACTION_TRIGGERS as readonly string[]).includes(trigger)) {
+      fail(`${actx}: "trigger" must be one of ${ACTION_TRIGGERS.join('/')}.`);
+    }
+    const kind = entry.kind;
+    if (typeof kind !== 'string' || !(ACTION_KINDS as readonly string[]).includes(kind)) {
+      fail(`${actx}: "kind" must be one of ${ACTION_KINDS.join('/')}.`);
+    }
+    const action: NonNullable<SceneNode['actions']>[number] = {
+      id: typeof entry.id === 'string' && entry.id !== '' ? entry.id : `action-${i}`,
+      trigger: trigger as NonNullable<SceneNode['actions']>[number]['trigger'],
+      kind: kind as NonNullable<SceneNode['actions']>[number]['kind'],
+    };
+    if (entry.targetId !== undefined) {
+      if (typeof entry.targetId !== 'string' || entry.targetId === '') fail(`${actx}: "targetId" must be a non-empty string.`);
+      action.targetId = entry.targetId;
+    }
+    if (entry.pageId !== undefined) {
+      if (typeof entry.pageId !== 'string' || entry.pageId === '') fail(`${actx}: "pageId" must be a non-empty string.`);
+      action.pageId = entry.pageId;
+    }
+    if (entry.url !== undefined) {
+      if (typeof entry.url !== 'string') fail(`${actx}: "url" must be a string.`);
+      action.url = entry.url;
+    }
+    return action;
+  });
+  return actions.length > 0 ? actions : undefined;
+}
+
+function parseStateProps(value: unknown, ctx: string): SceneNode['stateProps'] {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) fail(`${ctx}: stateProps must be an object.`);
+  const out: NonNullable<SceneNode['stateProps']> = {};
+  for (const [state, bucket] of Object.entries(value)) {
+    if (!(INTERACTIVE_STATES as readonly string[]).includes(state)) {
+      fail(`${ctx}: unknown interactive state "${state}".`);
+    }
+    const parsed = parseProps(bucket, `${ctx} state "${state}"`);
+    if (Object.keys(parsed).length > 0) {
+      (out as Record<string, Record<string, PropertyValue>>)[state] = parsed;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function parseProps(value: unknown, ctx: string): Record<string, PropertyValue> {
   if (value === undefined) return {};
   if (!isRecord(value)) fail(`${ctx}: props must be an object.`);
@@ -146,6 +202,8 @@ export function parseSceneNode(value: unknown, ctx = 'node'): SceneNode {
       }
       if (Object.keys(slots).length > 0) component.slots = slots;
     }
+    const actionOverrides = parseActions(value.component.actionOverrides, `${ctx} (${id}).component.actionOverrides`);
+    if (actionOverrides) component.actionOverrides = actionOverrides;
     node.component = component;
   }
 
@@ -160,6 +218,11 @@ export function parseSceneNode(value: unknown, ctx = 'node'): SceneNode {
     }
     if (Object.keys(editor).length > 0) node.editor = editor;
   }
+
+  const stateProps = parseStateProps(value.stateProps, `${ctx} (${id})`);
+  if (stateProps) node.stateProps = stateProps;
+  const actions = parseActions(value.actions, `${ctx} (${id})`);
+  if (actions) node.actions = actions;
 
   return node;
 }

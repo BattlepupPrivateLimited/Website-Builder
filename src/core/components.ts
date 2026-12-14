@@ -1,12 +1,16 @@
 import { resolveEffectiveProps } from './breakpoints';
 import { cloneWithNewIds, uid } from './document';
-import type {
-  Breakpoint,
-  ComponentDef,
-  ComponentSlotDef,
-  ProjectFile,
-  PropertyValue,
-  SceneNode,
+import {
+  PSEUDO_AFTER_TYPE,
+  PSEUDO_BEFORE_TYPE,
+  type Breakpoint,
+  type ComponentDef,
+  type ComponentInstance,
+  type ComponentSlotDef,
+  type NodeAction,
+  type ProjectFile,
+  type PropertyValue,
+  type SceneNode,
 } from './types';
 
 /**
@@ -56,9 +60,20 @@ function cloneNode(node: SceneNode, idSuffix?: string): SceneNode {
       Object.entries(node.overrides).map(([bp, values]) => [bp, cloneProps(values)]),
     );
   }
+  if (node.stateProps) {
+    clone.stateProps = Object.fromEntries(
+      Object.entries(node.stateProps).map(([state, values]) => [state, cloneProps(values ?? {})]),
+    );
+  }
+  if (node.actions) {
+    clone.actions = node.actions.map((action) => ({ ...action }));
+  }
   if (node.component) {
     clone.component = { ...node.component };
     if (node.component.overrides) clone.component.overrides = cloneProps(node.component.overrides);
+    if (node.component.actionOverrides) {
+      clone.component.actionOverrides = node.component.actionOverrides.map((a) => ({ ...a }));
+    }
     if (node.component.slots) {
       clone.component.slots = Object.fromEntries(
         Object.entries(node.component.slots).map(([name, children]) => [
@@ -340,6 +355,16 @@ export function removeInstanceOverrides(
       };
       changed = true;
     }
+    if (
+      property === 'actions' &&
+      node.component?.componentId === componentId &&
+      node.component.actionOverrides
+    ) {
+      const component: ComponentInstance = { ...next.component! };
+      delete component.actionOverrides;
+      next = { ...next, component };
+      changed = true;
+    }
     const children = next.children.map(walk);
     if (children.some((child, i) => child !== next.children[i])) {
       next = { ...next, children };
@@ -361,6 +386,31 @@ export function removeInstanceOverrides(
   };
   const next = walk(root);
   return changed ? next : root;
+}
+
+/** Set (or clear) the exposed-actions override on an instance. Immutable. */
+export function setInstanceActions(instance: SceneNode, actions: NodeAction[] | undefined): SceneNode {
+  const component = requireInstance(instance);
+  const next = { ...component };
+  if (actions && actions.length > 0) next.actionOverrides = actions.map((a) => ({ ...a }));
+  else delete next.actionOverrides;
+  return { ...instance, component: next };
+}
+
+/**
+ * Exposed state/pseudo override keys (SPEC-0005 Req 31, M6 #42):
+ * `state:<hover|focus|active>:<prop>` styles the instance root's state
+ * layer; `pseudo:<before|after>:<prop>` styles the root's pseudo node.
+ * Returns the decoded key, or null for ordinary prop keys.
+ */
+export function decodeScopedOverrideKey(
+  key: string,
+): { scope: 'state' | 'pseudo'; state?: string; pseudo?: 'before' | 'after'; property: string } | null {
+  const stateMatch = key.match(/^state:(hover|focus|active):(.+)$/);
+  if (stateMatch) return { scope: 'state', state: stateMatch[1], property: stateMatch[2] };
+  const pseudoMatch = key.match(/^pseudo:(before|after):(.+)$/);
+  if (pseudoMatch) return { scope: 'pseudo', pseudo: pseudoMatch[1] as 'before' | 'after', property: pseudoMatch[2] };
+  return null;
 }
 
 /** Insert or replace a definition by id. Instances stay linked by id. */
@@ -427,6 +477,9 @@ function expandComponentInstanceInternal(
     throw new Error(`Component expansion cycle detected involving "${componentId}".`);
   }
   assertExposed(def, instance.component?.overrides ?? {});
+  if (instance.component?.actionOverrides && !def.exposedProps.includes('actions')) {
+    throw new Error(`Actions are not exposed by component "${def.id}".`);
+  }
   for (const slotName of Object.keys(instance.component?.slots ?? {})) {
     if (!def.slots.some((slot) => slot.name === slotName)) {
       throw new Error(`unknown slot "${slotName}" for component "${def.id}" (supplied content would be dropped).`);
@@ -466,7 +519,63 @@ function expandComponentInstanceInternal(
     };
   }
   // Apply after slot replacement so overrides on a root-slot definition are not lost.
-  return { ...tree, props: { ...tree.props, ...applied } };
+  const plain: Record<string, PropertyValue> = {};
+  const scoped: [string, PropertyValue][] = [];
+  for (const [key, value] of Object.entries(applied)) {
+    if (decodeScopedOverrideKey(key) || key === 'actions') scoped.push([key, value]);
+    else plain[key] = value;
+  }
+  let result: SceneNode = { ...tree, props: { ...tree.props, ...plain } };
+  for (const [key, value] of scoped) {
+    const decoded = decodeScopedOverrideKey(key);
+    if (!decoded) continue; // 'actions' scalar entries are ignored; list overrides below
+    if (decoded.scope === 'state' && decoded.state) {
+      const stateProps = {
+        ...result.stateProps,
+        [decoded.state]: { ...(result.stateProps?.[decoded.state as keyof NonNullable<SceneNode['stateProps']>] ?? {}), [decoded.property]: value },
+      };
+      result = { ...result, stateProps };
+    } else if (decoded.scope === 'pseudo' && decoded.pseudo) {
+      const pseudoType = decoded.pseudo === 'before' ? PSEUDO_BEFORE_TYPE : PSEUDO_AFTER_TYPE;
+      const pseudoIndex = result.children.findIndex((child) => child.type === pseudoType);
+      if (pseudoIndex >= 0) {
+        const children = [...result.children];
+        children[pseudoIndex] = {
+          ...children[pseudoIndex],
+          props: { ...children[pseudoIndex].props, [decoded.property]: value },
+        };
+        result = { ...result, children };
+      }
+    }
+  }
+  // Exposed actions (Req 31): `actions` in exposedProps + instance list override.
+  if (def.exposedProps.includes('actions') && instance.component?.actionOverrides) {
+    result = { ...result, actions: instance.component.actionOverrides.map((a) => ({ ...a })) };
+  }
+  // Remap action targets from definition ids to expanded (suffixed) ids so
+  // the export runtime can address the rendered nodes.
+  const remapTargets = (node: SceneNode): void => {
+    if (node.actions) {
+      for (const action of node.actions) {
+        if (action.targetId) {
+          const candidate = `${action.targetId}__${instance.id}`;
+          if (findNodeInTree(result, candidate)) action.targetId = candidate;
+        }
+      }
+    }
+    for (const child of node.children) remapTargets(child);
+  };
+  remapTargets(result);
+  return result;
+}
+
+function findNodeInTree(root: SceneNode, id: string): SceneNode | undefined {
+  if (root.id === id) return root;
+  for (const child of root.children) {
+    const found = findNodeInTree(child, id);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /**

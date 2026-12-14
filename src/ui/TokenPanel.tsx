@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { tokenCssVar } from '../core/tokens';
 import type { Token, TokenGroup } from '../core/types';
 import { slugify } from '../lib/download';
+import { CollapsibleSection } from './CollapsibleSection';
 
 interface TokenPanelProps {
   groups: readonly TokenGroup[];
@@ -161,8 +162,7 @@ export function TokenPanel({ groups, onUpsert, onRemove, usageFor }: TokenPanelP
   };
 
   return (
-    <section className="panel-section token-panel" aria-label="Design tokens">
-      <h2 className="panel-title">Design tokens</h2>
+    <CollapsibleSection id="tokens" title="Design tokens" className="token-panel" ariaLabel="Design tokens">
       {groups.length === 0 && (
         <p className="panel-hint">No tokens yet. Add your first below — properties can then reference it instead of repeating raw values.</p>
       )}
@@ -242,6 +242,6 @@ export function TokenPanel({ groups, onUpsert, onRemove, usageFor }: TokenPanelP
         {error && <p className="field-error" role="alert">{error}</p>}
         <button type="submit" className="button ghost token-add-button">Add token</button>
       </form>
-    </section>
+    </CollapsibleSection>
   );
 }

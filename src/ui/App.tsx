@@ -14,16 +14,28 @@ import {
   syncSlotsFromRoot,
   upsertComponentDef,
 } from '../core/components';
+import { findConstraintViolations } from '../core/constraints';
 import {
+  cloneWithNewIds,
   createNode,
   findNode,
   findParent,
+  groupSelection,
+  indentNode,
   insertNode,
+  moveNodes,
+  outdentNode,
   pasteSubtrees,
   rangeSelection,
   removeNode,
+  resolveDropTarget,
+  setCollapsedSubtree,
+  swapWithSibling,
+  ungroupNode,
   updateNode,
+  type DropZone,
 } from '../core/document';
+import { createPreset, type PresetKind } from '../elements/presets';
 import { assertValidSlug, createPage, createProject } from '../core/project';
 import {
   bundleFromSnapshot,
@@ -53,7 +65,17 @@ import {
   type EditorSession,
 } from '../core/session';
 import { countTokenRefs, removeToken, upsertToken } from '../core/tokens';
-import type { AssetEntry, ComponentDef, PageFile, PropertyValue, SceneNode, Token } from '../core/types';
+import {
+  isPseudoType,
+  type AssetEntry,
+  type ComponentDef,
+  type InteractiveState,
+  type NodeAction,
+  type PageFile,
+  type PropertyValue,
+  type SceneNode,
+  type Token,
+} from '../core/types';
 import { createDefaultDraftStore, hashBytes } from '../lib/draft';
 import { slugify } from '../lib/download';
 import {
@@ -181,6 +203,17 @@ export function App() {
   clipboardRef.current = clipboard;
   const anchorRef = useRef<string | null>(null);
   const [hierarchyQuery, setHierarchyQuery] = useState('');
+
+  // M6 editor completeness state: transient status messages (constraint
+  // blocks etc.), Preview mode, snap toggle (shared viewport/pixel-drag),
+  // live drop indicator, and drag bookkeeping (click suppression after a
+  // completed drag so the trailing click doesn't re-select/add).
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [snapOn, setSnapOn] = useState(true);
+  const [dropTarget, setDropTarget] = useState<{ id: string; zone: DropZone } | null>(null);
+  const suppressClickRef = useRef(false);
+  const showMessage = useCallback((text: string) => setStatusMessage(text), []);
 
   // Boot (Q13): the IndexedDB draft wins, unless a previous boot recorded
   // that IDB writes were failing — then the newer localStorage mirror wins
@@ -452,6 +485,10 @@ export function App() {
 
   const select = useCallback(
     (id: string, modifiers: SelectModifiers = { toggle: false, range: false }) => {
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false;
+        return;
+      }
       const current = sessionRef.current;
       const editingId = editingRef.current;
       const def = editingId ? findComponentDef(current.history.present.project, editingId) : undefined;
@@ -583,13 +620,28 @@ export function App() {
           : selected
             ? (findParent(root, selected.id) ?? root)
             : root;
-      commitEffectiveRoot(insertNode(root, parent.id, node), [node.id]);
+      try {
+        commitEffectiveRoot(insertNode(root, parent.id, node), [node.id]);
+      } catch (error) {
+        showMessage(errorMessage(error, 'That element cannot be placed there.'));
+      }
     },
-    [commitEffectiveRoot],
+    [commitEffectiveRoot, showMessage],
   );
 
   const addElement = useCallback(
-    (type: string) => insertEffective(createNode(type)),
+    (type: string) => {
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false;
+        return;
+      }
+      insertEffective(createNode(type));
+    },
+    [insertEffective],
+  );
+
+  const addPreset = useCallback(
+    (kind: PresetKind) => insertEffective(createPreset(kind)),
     [insertEffective],
   );
 
@@ -639,9 +691,37 @@ export function App() {
     const sources = clipboardRef.current;
     if (sources.length === 0) return;
     const root = effectiveRootNow();
-    const { root: nextRoot, pastedIds } = pasteSubtrees(root, sources);
-    commitEffectiveRoot(nextRoot, pastedIds);
-  }, [commitEffectiveRoot, effectiveRootNow]);
+    const { root: nextRoot, pastedIds, skipped } = pasteSubtrees(root, sources);
+    if (pastedIds.length > 0) commitEffectiveRoot(nextRoot, pastedIds);
+    if (skipped.length > 0) {
+      showMessage(
+        `Paste blocked — ${skipped[0]}${skipped.length > 1 ? ` (+${skipped.length - 1} more)` : ''}`,
+      );
+    }
+  }, [commitEffectiveRoot, effectiveRootNow, showMessage]);
+
+  const groupSelectionAction = useCallback(() => {
+    const root = effectiveRootNow();
+    const ids = effectiveSelectionNow().filter((id) => id !== root.id);
+    if (ids.length === 0) return;
+    try {
+      const { root: nextRoot, wrapperId } = groupSelection(root, ids);
+      if (wrapperId) commitEffectiveRoot(nextRoot, [wrapperId]);
+    } catch (error) {
+      showMessage(errorMessage(error, 'Could not group the selection.'));
+    }
+  }, [commitEffectiveRoot, effectiveRootNow, effectiveSelectionNow, showMessage]);
+
+  const ungroupSelectionAction = useCallback(() => {
+    const root = effectiveRootNow();
+    const id = effectiveSelectionNow()[0];
+    if (!id || id === root.id) return;
+    try {
+      commitEffectiveRoot(ungroupNode(root, id), [id]);
+    } catch (error) {
+      showMessage(errorMessage(error, 'Could not ungroup.'));
+    }
+  }, [commitEffectiveRoot, effectiveRootNow, effectiveSelectionNow, showMessage]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -667,6 +747,12 @@ export function App() {
         pasteSelection();
         return;
       }
+      if (!isTyping && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) ungroupSelectionAction();
+        else groupSelectionAction();
+        return;
+      }
       if ((event.key === 'Delete' || event.key === 'Backspace') && !isTyping) {
         event.preventDefault();
         deleteSelected();
@@ -675,7 +761,514 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteSelected, copySelection, pasteSelection, effectiveRootNow]);
+  }, [deleteSelected, copySelection, pasteSelection, effectiveRootNow, groupSelectionAction, ungroupSelectionAction]);
+
+  // -- M6 structural ops (drag suite, reorder, grouping) ---------------------
+
+  const moveSelectionTo = useCallback(
+    (ids: string[], targetId: string, zone: DropZone) => {
+      const root = effectiveRootNow();
+      const resolved = resolveDropTarget(root, targetId, zone);
+      if (!resolved) return;
+      try {
+        const nextRoot = moveNodes(root, ids, resolved.parentId, resolved.index, resolved.list);
+        commitEffectiveRoot(nextRoot, ids.filter((id) => findNode(nextRoot, id)));
+      } catch (error) {
+        showMessage(errorMessage(error, 'That move is not allowed there.'));
+      }
+    },
+    [commitEffectiveRoot, effectiveRootNow, showMessage],
+  );
+
+  const moveNodeOp = useCallback(
+    (id: string, op: 'up' | 'down' | 'indent' | 'outdent') => {
+      const root = effectiveRootNow();
+      if (!findNode(root, id) || id === root.id) return;
+      try {
+        const nextRoot =
+          op === 'up'
+            ? swapWithSibling(root, id, -1)
+            : op === 'down'
+              ? swapWithSibling(root, id, 1)
+              : op === 'indent'
+                ? indentNode(root, id)
+                : outdentNode(root, id);
+        commitEffectiveRoot(nextRoot, [id]);
+      } catch (error) {
+        showMessage(errorMessage(error, 'That move is not allowed.'));
+      }
+    },
+    [commitEffectiveRoot, effectiveRootNow, showMessage],
+  );
+
+  const duplicateNodeById = useCallback(
+    (id: string) => {
+      const root = effectiveRootNow();
+      const node = findNode(root, id);
+      if (!node || id === root.id) return;
+      void cloneWithNewIds(node);
+      const { root: nextRoot, pastedIds, skipped } = pasteSubtrees(root, [node]);
+      if (pastedIds.length > 0) commitEffectiveRoot(nextRoot, pastedIds);
+      if (skipped.length > 0) showMessage(`Duplicate blocked — ${skipped[0]}`);
+    },
+    [commitEffectiveRoot, effectiveRootNow, showMessage],
+  );
+
+  const deleteNodeById = useCallback(
+    (id: string) => {
+      const root = effectiveRootNow();
+      if (!findNode(root, id) || id === root.id) return;
+      const parentId = findParent(root, id)?.id ?? root.id;
+      commitEffectiveRoot(removeNode(root, id), [parentId]);
+    },
+    [commitEffectiveRoot, effectiveRootNow],
+  );
+
+  const addChildTo = useCallback(
+    (parentId: string, type: string) => {
+      const root = effectiveRootNow();
+      const parent = findNode(root, parentId);
+      if (!parent) return;
+      const child = createNode(type);
+      try {
+        commitEffectiveRoot(insertNode(root, parentId, child), [child.id]);
+      } catch (error) {
+        showMessage(errorMessage(error, 'That element cannot be added there.'));
+      }
+    },
+    [commitEffectiveRoot, effectiveRootNow, showMessage],
+  );
+
+  const expandAll = useCallback(
+    (collapsed: boolean) => {
+      const root = effectiveRootNow();
+      commitEffectiveRoot(setCollapsedSubtree(root, collapsed), effectiveSelectionNow());
+    },
+    [commitEffectiveRoot, effectiveRootNow, effectiveSelectionNow],
+  );
+
+  const togglePseudo = useCallback(
+    (nodeId: string, kind: 'before' | 'after', enabled: boolean) => {
+      const root = effectiveRootNow();
+      const node = findNode(root, nodeId);
+      if (!node) return;
+      const type = kind === 'before' ? 'pseudo-before' : 'pseudo-after';
+      const existing = node.children.find((child) => child.type === type);
+      if (enabled && !existing) {
+        const pseudo = createNode(type);
+        try {
+          const index = kind === 'before' ? 0 : node.children.length;
+          commitEffectiveRoot(insertNode(root, nodeId, pseudo, index), [pseudo.id]);
+        } catch (error) {
+          showMessage(errorMessage(error, 'Pseudo elements cannot be added there.'));
+        }
+      } else if (!enabled && existing) {
+        commitEffectiveRoot(removeNode(root, existing.id), [nodeId]);
+      }
+    },
+    [commitEffectiveRoot, effectiveRootNow, showMessage],
+  );
+
+  const setNodeStateProp = useCallback(
+    (nodeId: string, state: InteractiveState, property: string, value: unknown) => {
+      editNode(
+        nodeId,
+        (n) => ({
+          ...n,
+          stateProps: {
+            ...n.stateProps,
+            [state]: { ...(n.stateProps?.[state] ?? {}), [property]: value as PropertyValue },
+          },
+        }),
+        `${nodeId}:state:${state}:${property}`,
+      );
+    },
+    [editNode],
+  );
+
+  const setNodeActions = useCallback(
+    (nodeId: string, actions: NodeAction[]) => {
+      editNode(
+        nodeId,
+        (n) => ({ ...n, actions: actions.length > 0 ? actions : undefined }),
+        `${nodeId}:actions:${Date.now()}`,
+      );
+    },
+    [editNode],
+  );
+
+  /** Zone from clientY within a rect (mirrors HierarchyPanel.zoneFromPointer). */
+  const zoneForPointer = (clientY: number, rect: { top: number; height: number }): DropZone => {
+    const relative = (clientY - rect.top) / Math.max(1, rect.height);
+    if (relative < 1 / 3) return 'before';
+    if (relative > 2 / 3) return 'after';
+    return 'inside';
+  };
+
+  /** Model node id under a point on the canvas, resolving expanded instance ids. */
+  const canvasTargetAt = useCallback(
+    (clientX: number, clientY: number): { id: string; zone: DropZone } | null => {
+      const root = effectiveRootNow();
+      const at = document.elementFromPoint(clientX, clientY);
+      const el = at?.closest?.('[data-node-id]') as HTMLElement | null;
+      if (!el?.dataset.nodeId) return null;
+      let modelId = el.dataset.nodeId;
+      if (!findNode(root, modelId)) {
+        const cut = modelId.lastIndexOf('__');
+        if (cut >= 0) modelId = modelId.slice(cut + 2);
+      }
+      if (!findNode(root, modelId)) return null;
+      if (isPseudoType(findNode(root, modelId)?.type ?? '')) return null;
+      return { id: modelId, zone: zoneForPointer(clientY, el.getBoundingClientRect()) };
+    },
+    [effectiveRootNow],
+  );
+
+  // Palette drag-out (Req 11): pointerdown records, crossing 4px drags an
+  // insertion indicator over the canvas; drop inserts at the resolved
+  // target. Click-add retained (plain click still adds).
+  const handlePaletteDragStart = useCallback(
+    (type: string, event: { clientX: number; clientY: number; button: number }) => {
+      if (event.button !== 0) return;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      let active = false;
+      let cancelled = false;
+      const onMove = (moveEvent: PointerEvent) => {
+        if (!active && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 4) return;
+        active = true;
+        setDropTarget(canvasTargetAt(moveEvent.clientX, moveEvent.clientY));
+      };
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('keydown', onKey, true);
+        setDropTarget(null);
+      };
+      const onUp = (upEvent: PointerEvent) => {
+        const wasActive = active && !cancelled;
+        cleanup();
+        if (!wasActive) return;
+        suppressClickRef.current = true;
+        const root = effectiveRootNow();
+        const target = canvasTargetAt(upEvent.clientX, upEvent.clientY);
+        if (!target) {
+          showMessage('Drop the element onto a frame to insert it.');
+          return;
+        }
+        const resolved = resolveDropTarget(root, target.id, target.zone);
+        if (!resolved) return;
+        const child = createNode(type);
+        try {
+          const nextRoot = insertNode(root, resolved.parentId, child, resolved.index);
+          commitEffectiveRoot(nextRoot, [child.id]);
+        } catch (error) {
+          showMessage(errorMessage(error, 'That element cannot be placed there.'));
+        }
+      };
+      const onKey = (keyEvent: KeyboardEvent) => {
+        if (keyEvent.key === 'Escape') {
+          cancelled = true;
+          cleanup();
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('keydown', onKey, true);
+    },
+    [canvasTargetAt, commitEffectiveRoot, effectiveRootNow, showMessage],
+  );
+
+  const parsePx = (value: unknown): number | null => {
+    if (typeof value !== 'string') return null;
+    const match = value.trim().match(/^(-?[\d.]+)px$/);
+    return match ? Number(match[1]) : null;
+  };
+  const snapPx = (value: number): number => (snapOn ? Math.round(value / 8) * 8 : Math.round(value));
+
+  // Canvas body-drag (Req 13/24): flow nodes tree-move (drop indicator,
+  // Esc cancels, constraints enforced); absolute/anchored nodes pixel-drag
+  // their anchor offsets (8px snap when on); relative nodes update their
+  // translate dx/dy. 4px threshold so clicks still select.
+  const handleCanvasNodePointerDown = useCallback(
+    (nodeId: string, event: { clientX: number; clientY: number; button: number; target: EventTarget }) => {
+      if (event.button !== 0 || previewMode) return;
+      const targetEl = event.target as HTMLElement | null;
+      if (targetEl?.closest?.('.resize-handle')) return;
+      const root = effectiveRootNow();
+      const node = findNode(root, nodeId);
+      if (!node || node.id === root.id) return;
+      const position = typeof node.props.position === 'string' ? node.props.position : 'static';
+      const anchor = typeof node.props.anchor === 'string' ? node.props.anchor : '';
+      const mode: 'pixel' | 'relative' | 'tree' =
+        anchor !== '' || position === 'absolute' ? 'pixel' : position === 'relative' ? 'relative' : 'tree';
+      const startX = event.clientX;
+      const startY = event.clientY;
+      // Canvas scale (screen px per content px) from the frame geometry.
+      const canvasEl = targetEl?.closest?.('.viewport-canvas') as HTMLElement | null;
+      const activeBp = sessionRef.current.activeBreakpointId
+        ? project.breakpoints.find((bp) => bp.id === sessionRef.current.activeBreakpointId)
+        : undefined;
+      const scale =
+        canvasEl && activeBp ? canvasEl.getBoundingClientRect().width / activeBp.width : 1;
+      const origOffsetX = parsePx(node.props['offset-x']) ?? 0;
+      const origOffsetY = parsePx(node.props['offset-y']) ?? 0;
+      const origTx = parsePx(node.props['translate-x']) ?? 0;
+      const origTy = parsePx(node.props['translate-y']) ?? 0;
+      let active = false;
+      let cancelled = false;
+      const onMove = (moveEvent: PointerEvent) => {
+        if (!active && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 4) return;
+        active = true;
+        if (mode === 'tree') {
+          setDropTarget(canvasTargetAt(moveEvent.clientX, moveEvent.clientY));
+        }
+      };
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('keydown', onKey, true);
+        setDropTarget(null);
+      };
+      const onUp = (upEvent: PointerEvent) => {
+        const wasActive = active && !cancelled;
+        cleanup();
+        if (!wasActive) return;
+        suppressClickRef.current = true;
+        selectEffective([nodeId]);
+        if (mode === 'tree') {
+          const target = canvasTargetAt(upEvent.clientX, upEvent.clientY);
+          if (!target || target.id === nodeId) return;
+          moveSelectionTo([nodeId], target.id, target.zone);
+          return;
+        }
+        const dx = snapPx((upEvent.clientX - startX) / scale);
+        const dy = snapPx((upEvent.clientY - startY) / scale);
+        if (dx === 0 && dy === 0) return;
+        if (mode === 'pixel') {
+          editNode(
+            nodeId,
+            (n) => ({
+              ...n,
+              props: {
+                ...n.props,
+                'offset-x': `${origOffsetX + dx}px`,
+                'offset-y': `${origOffsetY + dy}px`,
+              },
+            }),
+            `${nodeId}:pixel-drag:${Date.now()}`,
+          );
+        } else {
+          editNode(
+            nodeId,
+            (n) => ({
+              ...n,
+              props: {
+                ...n.props,
+                'translate-x': `${origTx + dx}px`,
+                'translate-y': `${origTy + dy}px`,
+              },
+            }),
+            `${nodeId}:relative-drag:${Date.now()}`,
+          );
+        }
+      };
+      const onKey = (keyEvent: KeyboardEvent) => {
+        if (keyEvent.key === 'Escape') {
+          cancelled = true;
+          cleanup();
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('keydown', onKey, true);
+    },
+    [
+      canvasTargetAt,
+      editNode,
+      effectiveRootNow,
+      moveSelectionTo,
+      previewMode,
+      project.breakpoints,
+      selectEffective,
+      snapOn,
+    ],
+  );
+
+  // Align/distribute + z-order for absolutely-positioned nodes (Req 25/27).
+  // Geometry comes from the live canvas rects (content-px via frame scale);
+  // the write-back adjusts anchor offsets (or top/left px) by the delta.
+  const alignOp = useCallback(
+    (op: string) => {
+      const root = effectiveRootNow();
+      const ids = effectiveSelectionNow().filter((id) => id !== root.id);
+      if (ids.length === 0) return;
+      const canvasEl = document.querySelector<HTMLElement>('.viewport-canvas');
+      const activeBp = sessionRef.current.activeBreakpointId
+        ? project.breakpoints.find((bp) => bp.id === sessionRef.current.activeBreakpointId)
+        : undefined;
+      const scale = canvasEl && activeBp ? canvasEl.getBoundingClientRect().width / activeBp.width : 1;
+      const rectOf = (id: string): DOMRect | null => {
+        if (!canvasEl) return null;
+        const el =
+          canvasEl.querySelector<HTMLElement>(`[data-node-id="${id.replace(/["\\]/g, '\\$&')}"]`) ??
+          [...canvasEl.querySelectorAll<HTMLElement>('[data-node-id]')].find((c) =>
+            c.dataset.nodeId?.endsWith(`__${id}`),
+          );
+        return el ? el.getBoundingClientRect() : null;
+      };
+      const isPositioned = (id: string): boolean => {
+        const node = findNode(root, id);
+        if (!node) return false;
+        const position = typeof node.props.position === 'string' ? node.props.position : 'static';
+        const anchor = typeof node.props.anchor === 'string' ? node.props.anchor : '';
+        return position === 'absolute' || anchor !== '';
+      };
+
+      if (op === 'bring-forward' || op === 'send-backward') {
+        const id = ids[0];
+        const parent = findParent(root, id);
+        if (!parent) return;
+        const siblings = parent.children.filter((sibling) => isPositioned(sibling.id));
+        const index = siblings.findIndex((sibling) => sibling.id === id);
+        const swapIndex = op === 'bring-forward' ? index + 1 : index - 1;
+        if (index < 0 || swapIndex < 0 || swapIndex >= siblings.length) return;
+        const zOf = (nodeId: string): number => {
+          const value = findNode(root, nodeId)?.props['z-index'];
+          return typeof value === 'number' ? value : 0;
+        };
+        const a = siblings[index];
+        const b = siblings[swapIndex];
+        let nextRoot = updateNode(root, a.id, (n) => ({ ...n, props: { ...n.props, 'z-index': zOf(b.id) } }));
+        nextRoot = updateNode(nextRoot, b.id, (n) => ({ ...n, props: { ...n.props, 'z-index': zOf(a.id) } }));
+        commitEffectiveRoot(nextRoot, ids);
+        return;
+      }
+
+      const targets = ids.filter(isPositioned);
+      if (targets.length === 0) {
+        showMessage('Align/distribute apply to absolutely-positioned nodes — select one and set its anchor first.');
+        return;
+      }
+      const parentOfFirst = targets[0] ? findParent(root, targets[0]) : undefined;
+      const containerRect = parentOfFirst ? rectOf(parentOfFirst.id) : null;
+      const canvasRect = canvasEl?.getBoundingClientRect() ?? null;
+      const ref = containerRect ?? canvasRect;
+      if (!ref || !canvasEl) {
+        showMessage('No canvas frame is available to align against.');
+        return;
+      }
+      const rects = new Map<string, DOMRect>();
+      for (const id of targets) {
+        const rect = rectOf(id);
+        if (rect) rects.set(id, rect);
+      }
+      if (rects.size === 0) return;
+      let box = ref;
+      if (targets.length > 1) {
+        const all = [...rects.values()];
+        const left = Math.min(...all.map((r) => r.left));
+        const top = Math.min(...all.map((r) => r.top));
+        const right = Math.max(...all.map((r) => r.right));
+        const bottom = Math.max(...all.map((r) => r.bottom));
+        box = {
+          left,
+          top,
+          right,
+          bottom,
+          width: right - left,
+          height: bottom - top,
+          x: left,
+          y: top,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      const desired = (rect: DOMRect): { dx: number; dy: number } => {
+        switch (op) {
+          case 'align-left':
+            return { dx: (box.left - rect.left) / scale, dy: 0 };
+          case 'align-center':
+            return { dx: (box.left + (box.width ?? box.right - box.left) / 2 - (rect.left + rect.width / 2)) / scale, dy: 0 };
+          case 'align-right':
+            return { dx: (box.right - rect.right) / scale, dy: 0 };
+          case 'align-top':
+            return { dx: 0, dy: (box.top - rect.top) / scale };
+          case 'align-middle':
+            return { dx: 0, dy: (box.top + (box.height ?? box.bottom - box.top) / 2 - (rect.top + rect.height / 2)) / scale };
+          case 'align-bottom':
+            return { dx: 0, dy: (box.bottom - rect.bottom) / scale };
+          default:
+            return { dx: 0, dy: 0 };
+        }
+      };
+      let nextRoot = root;
+      const applyDelta = (id: string, dx: number, dy: number) => {
+        if (dx === 0 && dy === 0) return;
+        nextRoot = updateNode(nextRoot, id, (node) => {
+          const props = { ...node.props };
+          const anchor = typeof props.anchor === 'string' ? props.anchor : '';
+          if (anchor.includes('right')) {
+            props['offset-x'] = `${Math.round((parsePx(props['offset-x']) ?? 0) - dx)}px`;
+          } else if (anchor) {
+            props['offset-x'] = `${Math.round((parsePx(props['offset-x']) ?? 0) + dx)}px`;
+          } else if (parsePx(props.left) !== null) {
+            props.left = `${Math.round((parsePx(props.left) as number) + dx)}px`;
+          }
+          if (anchor.includes('bottom')) {
+            props['offset-y'] = `${Math.round((parsePx(props['offset-y']) ?? 0) - dy)}px`;
+          } else if (anchor) {
+            props['offset-y'] = `${Math.round((parsePx(props['offset-y']) ?? 0) + dy)}px`;
+          } else if (parsePx(props.top) !== null) {
+            props.top = `${Math.round((parsePx(props.top) as number) + dy)}px`;
+          }
+          return { ...node, props };
+        });
+      };
+      if (op === 'distribute-h' || op === 'distribute-v') {
+        if (rects.size < 3) {
+          showMessage('Distribute needs at least three positioned nodes.');
+          return;
+        }
+        const sorted = [...rects.entries()].sort((a, b) =>
+          op === 'distribute-h' ? a[1].left - b[1].left : a[1].top - b[1].top,
+        );
+        const first = sorted[0];
+        const last = sorted[sorted.length - 1];
+        const centerOf = (r: DOMRect) => (op === 'distribute-h' ? r.left + r.width / 2 : r.top + r.height / 2);
+        const span = centerOf(last[1]) - centerOf(first[1]);
+        const step = span / (sorted.length - 1);
+        sorted.forEach(([id, rect], i) => {
+          const wanted = centerOf(first[1]) + step * i;
+          const delta = (wanted - centerOf(rect)) / scale;
+          applyDelta(id, op === 'distribute-h' ? delta : 0, op === 'distribute-v' ? delta : 0);
+        });
+      } else {
+        for (const [id, rect] of rects) {
+          const { dx, dy } = desired(rect);
+          applyDelta(id, dx, dy);
+        }
+      }
+      if (nextRoot !== root) commitEffectiveRoot(nextRoot, ids);
+    },
+    [commitEffectiveRoot, effectiveRootNow, effectiveSelectionNow, project.breakpoints, showMessage],
+  );
+
+  const handlePreviewNavigate = useCallback((action: NodeAction) => {
+    if (action.pageId) {
+      const current = sessionRef.current;
+      if (current.history.present.project.pages.some((entry) => entry.id === action.pageId)) {
+        setSession(setActivePage(current, action.pageId));
+      }
+      return;
+    }
+    if (action.url) {
+      try {
+        window.open(action.url, '_blank', 'noopener');
+      } catch {
+        // Popup blocked: preview navigation is a no-op in the editor.
+      }
+    }
+  }, []);
 
   const openSubscene = useCallback((componentId: string) => {
     const def = findComponentDef(sessionRef.current.history.present.project, componentId);
@@ -1326,6 +1919,37 @@ export function App() {
       ? findComponentDef(project, selectedNode.component.componentId)
       : undefined;
 
+  // M6 derivations: grandfathered nesting warnings, inspector context.
+  const violations = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const violation of findConstraintViolations(effectiveRoot)) {
+      if (!map.has(violation.nodeId)) map.set(violation.nodeId, violation.message);
+    }
+    return map;
+  }, [effectiveRoot]);
+  const selectedParent = selectedNode ? findParent(effectiveRoot, selectedNode.id) : undefined;
+  const parentDisplay = selectedParent
+    ? String(
+        selectedParent.props.display ??
+          resolveNodeDef(selectedParent.type).baseStyle?.display ??
+          '',
+      )
+    : undefined;
+  const pageNodeOptions = useMemo(() => {
+    const options: { id: string; name: string; label: string }[] = [];
+    const walk = (node: SceneNode): void => {
+      if (!isPseudoType(node.type)) {
+        options.push({ id: node.id, name: node.name, label: resolveNodeDef(node.type).label });
+      }
+      for (const child of node.children) walk(child);
+      if (node.component?.slots) {
+        for (const slotChildren of Object.values(node.component.slots)) slotChildren.forEach(walk);
+      }
+    };
+    walk(effectiveRoot);
+    return options;
+  }, [effectiveRoot]);
+
   if (!booted) {
     return (
       <div className="app-shell app-loading">
@@ -1352,6 +1976,14 @@ export function App() {
         draftFailed={draftFailed}
       />
       <UpdateToast />
+      {statusMessage && (
+        <div className="app-status" role="status">
+          <span>{statusMessage}</span>
+          <button type="button" aria-label="Dismiss message" onClick={() => setStatusMessage(null)}>
+            ×
+          </button>
+        </div>
+      )}
 
       <div className="app-body">
         <aside className="panel panel-left">
@@ -1391,7 +2023,11 @@ export function App() {
             onApply={handleApplyAsset}
             onDelete={handleDeleteAsset}
           />
-          <ElementPalette onAdd={addElement} />
+          <ElementPalette
+            onAdd={addElement}
+            onAddPreset={addPreset}
+            onDragStart={(type, event) => handlePaletteDragStart(type, event)}
+          />
           <HierarchyPanel
             root={effectiveRoot}
             selectedIds={effectiveSelection}
@@ -1408,6 +2044,13 @@ export function App() {
                 null,
               )
             }
+            onMoveNodes={moveSelectionTo}
+            onMoveOp={moveNodeOp}
+            onAddChild={addChildTo}
+            onDuplicate={duplicateNodeById}
+            onDeleteNode={deleteNodeById}
+            onExpandAll={expandAll}
+            violations={violations}
           />
         </aside>
 
@@ -1432,6 +2075,13 @@ export function App() {
             onResizeCommit={handleResizeCommit}
             resizeAxes={resizeAxes}
             assetUrlForPath={assetUrlForPath}
+            previewMode={previewMode}
+            onTogglePreview={() => setPreviewMode((value) => !value)}
+            onPreviewNavigate={handlePreviewNavigate}
+            onCanvasNodePointerDown={handleCanvasNodePointerDown}
+            dropTarget={dropTarget}
+            snap={snapOn}
+            onSnapChange={setSnapOn}
           />
         </main>
 
@@ -1519,6 +2169,21 @@ export function App() {
                 )
               }
               onDelete={deleteSelected}
+              parentDisplay={parentDisplay}
+              constraintWarning={violations.get(selectedNode.id)}
+              onMove={selectedNode.id !== effectiveRoot.id ? (op) => moveNodeOp(selectedNode.id, op) : undefined}
+              onTogglePseudo={(kind, enabled) => togglePseudo(selectedNode.id, kind, enabled)}
+              onStateChange={(state, property, value) =>
+                setNodeStateProp(selectedNode.id, state, property, value)
+              }
+              onActionsChange={(actions) => setNodeActions(selectedNode.id, actions)}
+              pageNodes={pageNodeOptions}
+              pages={project.pages.map((entry) => ({
+                id: entry.id,
+                slug: entry.slug,
+                name: snapshot.pages[entry.id]?.name ?? entry.slug ?? entry.id,
+              }))}
+              onAlign={(op) => alignOp(op)}
             />
           ) : (
             <div className="inspector-empty-state">

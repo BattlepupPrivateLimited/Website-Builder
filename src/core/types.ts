@@ -88,6 +88,14 @@ export interface NodeDef {
   allowChildren?: boolean;
   /** Defaults for newly created nodes. */
   defaults?: { name?: string; props?: Record<string, PropertyValue> };
+  /**
+   * M6 hybrid nesting rules (SPEC-0005 Req 8): when present, this node type
+   * may only be a direct child of one of these parent node types. Browsers
+   * repair/break rendering for the listed cases (`li`, table parts,
+   * `option`, `figcaption`), so these are hard blocks; everything else
+   * nests freely. Enforced in core tree ops (`src/core/constraints.ts`).
+   */
+  allowedParentTypes?: readonly string[];
 }
 
 /** A reference to a design token by id, e.g. `{ token: 'color/primary' }`. */
@@ -136,6 +144,39 @@ export interface ComponentInstance {
   overrides?: Record<string, PropertyValue>;
   /** Slot name -> children supplied by this instance. */
   slots?: Record<string, SceneNode[]>;
+  /**
+   * M6 (#44): full replacement action list when the definition exposes
+   * `actions` on its root and this instance overrides them.
+   */
+  actionOverrides?: NodeAction[];
+}
+
+/** Interactive state style layers (SPEC-0005 Req 30). */
+export type InteractiveState = 'hover' | 'focus' | 'active';
+export const INTERACTIVE_STATES: readonly InteractiveState[] = ['hover', 'focus', 'active'];
+
+/**
+ * One node interaction (SPEC-0005 Req 15-18, M6 #44): a trigger fires an
+ * action. Targets are node ids on the same page (rename-safe: ids never
+ * change when a node is renamed). `navigate` uses `pageId` XOR `url`.
+ */
+export interface NodeAction {
+  id: string;
+  trigger: 'click' | 'hover' | 'load' | 'submit';
+  kind: 'show' | 'hide' | 'toggle' | 'scroll-to' | 'navigate';
+  /** Target node id (same page) for show/hide/toggle/scroll-to. */
+  targetId?: string;
+  /** Target page id for navigate-to-page. */
+  pageId?: string;
+  /** Absolute/relative URL for navigate-to-URL. */
+  url?: string;
+}
+
+/** Node types carrying ::before/::after pseudo content (SPEC-0005 Req 29, M6 #42). */
+export const PSEUDO_BEFORE_TYPE = 'pseudo-before';
+export const PSEUDO_AFTER_TYPE = 'pseudo-after';
+export function isPseudoType(type: string): boolean {
+  return type === PSEUDO_BEFORE_TYPE || type === PSEUDO_AFTER_TYPE;
 }
 
 export interface ComponentDef {
@@ -164,6 +205,14 @@ export interface SceneNode {
   children: SceneNode[];
   component?: ComponentInstance;
   editor?: SceneEditorState;
+  /**
+   * Interactive-state styles (SPEC-0005 Req 30): state -> prop -> value,
+   * exported as `:hover`/`:focus`/`:active` rules. Base layer only
+   * (per-breakpoint state overrides are not modelled).
+   */
+  stateProps?: Partial<Record<InteractiveState, Record<string, PropertyValue>>>;
+  /** Node interactions (SPEC-0005 Req 15-18); absent = fires nothing. */
+  actions?: NodeAction[];
 }
 
 export interface PageEntry {

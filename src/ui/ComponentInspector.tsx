@@ -1,3 +1,4 @@
+import { decodeScopedOverrideKey } from '../core/components';
 import { resolveNodeDef } from '../core/registry';
 import type { ComponentDef, PropertyDef, PropertyValue, SceneNode, TokenGroup } from '../core/types';
 import { InspectorField } from './InspectorField';
@@ -80,21 +81,60 @@ export function ComponentInspector({
               <p className="panel-hint">No properties are exposed. Open the subscene panel to expose root properties.</p>
             )}
             {def.exposedProps.map((propertyName) => {
+              if (propertyName === 'actions') {
+                const count = instance.actionOverrides?.length ?? def.root.actions?.length ?? 0;
+                return (
+                  <p key={propertyName} className="panel-hint">
+                    Actions ({count}) — edit the list in the subscene; per-instance
+                    overrides apply when expanded.
+                  </p>
+                );
+              }
               const rootDef = resolveNodeDef(def.root.type);
-              const property: PropertyDef =
-                rootDef.properties.find((p) => p.name === propertyName) ?? {
+              const scoped = decodeScopedOverrideKey(propertyName);
+              let property: PropertyDef;
+              let scopedValue: PropertyValue | undefined;
+              if (scoped?.scope === 'state' && scoped.state) {
+                property = rootDef.properties.find((p) => p.name === scoped.property) ?? {
+                  name: scoped.property,
+                  label: scoped.property,
+                  type: 'string',
+                  default: '',
+                };
+                scopedValue = def.root.stateProps?.[scoped.state as 'hover' | 'focus' | 'active']?.[scoped.property];
+              } else if (scoped?.scope === 'pseudo' && scoped.pseudo) {
+                const pseudoType = scoped.pseudo === 'before' ? 'pseudo-before' : 'pseudo-after';
+                const pseudoDef = resolveNodeDef(pseudoType);
+                property = pseudoDef.properties.find((p) => p.name === scoped.property) ?? {
+                  name: scoped.property,
+                  label: scoped.property,
+                  type: 'string',
+                  default: '',
+                };
+                const pseudoChild = def.root.children.find((child) => child.type === pseudoType);
+                scopedValue = pseudoChild?.props[scoped.property];
+              } else {
+                property = rootDef.properties.find((p) => p.name === propertyName) ?? {
                   name: propertyName,
                   label: propertyName,
                   type: 'string',
                   default: '',
                 };
-              const value: PropertyValue =
-                instance.overrides?.[propertyName] ?? def.root.props[propertyName] ?? property.default;
+                scopedValue = def.root.props[propertyName];
+              }
+              // Scoped keys keep their full key as the override name, but the
+              // field edits the underlying property definition.
+              const fieldProperty: PropertyDef = scoped
+                ? { ...property, name: propertyName, label: `${property.label} (${propertyName})` }
+                : property;
+              const value: PropertyValue = (instance.overrides?.[propertyName] ??
+                scopedValue ??
+                property.default) as PropertyValue;
               const overridden = instance.overrides !== undefined && propertyName in instance.overrides;
               return (
                 <InspectorField
                   key={propertyName}
-                  property={property}
+                  property={fieldProperty}
                   value={value}
                   tokenGroups={tokenGroups}
                   badgeText={overridden ? 'Overridden on this instance' : undefined}

@@ -1,5 +1,6 @@
 import {
   memo,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,9 +10,22 @@ import {
 } from 'react';
 import { effectivePropsByNodeId, sortBreakpoints } from '../core/breakpoints';
 import { expandComponentInstances, findComponentDef } from '../core/components';
+import { findNode } from '../core/document';
 import { tokenCssVarMap } from '../core/tokens';
-import type { Breakpoint, PageFile, ProjectFile, SceneNode } from '../core/types';
+import {
+  INTERACTIVE_STATES,
+  isPseudoType,
+  type Breakpoint,
+  type NodeAction,
+  type PageFile,
+  type ProjectFile,
+  type SceneNode,
+} from '../core/types';
+import { naturalDisplay } from '../render/site';
+import { pseudoStyleDeclarations, stateStyleDeclarations } from '../render/style';
 import { NodeView, type SelectModifiers } from './NodeView';
+import { resolveNodeDef } from '../core/registry';
+import type { DropZone } from '../core/document';
 
 interface ViewportProps {
   project: ProjectFile;
@@ -26,6 +40,18 @@ interface ViewportProps {
   resizeAxes?: { width: boolean; height: boolean };
   /** Resolve local asset paths to canvas object URLs (M4 Q25). */
   assetUrlForPath?: (path: string) => string | undefined;
+  /** Preview mode (M6 #44): actions fire, selection off. */
+  previewMode?: boolean;
+  onTogglePreview?: () => void;
+  /** Navigate actions fired in preview (page switch / URL). */
+  onPreviewNavigate?: (action: NodeAction) => void;
+  /** Canvas body-drag start (M6 #39/#41). */
+  onCanvasNodePointerDown?: (nodeId: string, event: ReactPointerEvent) => void;
+  /** Live drop indicator for palette/hierarchy/canvas drags (M6 #39). */
+  dropTarget?: { id: string; zone: DropZone } | null;
+  /** Controlled snap state (M6 #36): App shares it with pixel drag. */
+  snap?: boolean;
+  onSnapChange?: (snap: boolean) => void;
 }
 
 interface FrameProps {
@@ -41,10 +67,29 @@ interface FrameProps {
   onSelect: (id: string, modifiers: SelectModifiers) => void;
   onActivate: (id: string) => void;
   onResizeCommit?: ViewportProps['onResizeCommit'];
+  previewMode: boolean;
+  onPreviewNavigate?: ViewportProps['onPreviewNavigate'];
+  onCanvasNodePointerDown?: ViewportProps['onCanvasNodePointerDown'];
+  dropTarget?: ViewportProps['dropTarget'];
+  showRulers: boolean;
+  showGrid: boolean;
+  snap: boolean;
+  aspectRatio: number;
 }
 
 function escapeSelectorValue(value: string): string {
   return value.replace(/["\\]/g, (ch) => `\\${ch}`);
+}
+
+/** Default frame aspect by breakpoint width (Req 5): phone 9:16, tablet 4:3, desktop 16:9. */
+export function defaultAspectForWidth(width: number): number {
+  if (width <= 600) return 9 / 16;
+  if (width <= 1024) return 4 / 3;
+  return 16 / 9;
+}
+
+export function clampZoom(value: number): number {
+  return Math.min(2, Math.max(0.25, Math.round(value * 100) / 100));
 }
 
 /** Instance node ids in a tree (slot children included). */
@@ -116,23 +161,30 @@ interface ResizeBox {
   height: number;
 }
 
+function snapSize(value: number, snap: boolean): number {
+  const rounded = Math.max(0, Math.round(value));
+  return snap ? Math.round(rounded / 8) * 8 : rounded;
+}
+
 /**
  * Pointer resize handles for the selected node (SPEC-0002 Q17/Q20):
  * right edge = width, bottom edge = height, corner = both. Pointer-only
  * enhancers (aria-hidden, not focusable) — the inspector Width/Height
  * fields are the full keyboard path. Preview is local state; commit fires
- * once on release.
+ * once on release. 8px snap-to-grid applies while snap is on (Req 6).
  */
 function ResizeHandles({
   box,
   axes,
   zoom,
+  snap,
   onPreview,
   onCommit,
 }: {
   box: ResizeBox;
   axes: { width: boolean; height: boolean };
   zoom: number;
+  snap: boolean;
   onPreview: (size: { width?: string; height?: string } | null) => void;
   onCommit: (size: { width?: string; height?: string }) => void;
 }) {
@@ -163,10 +215,10 @@ function ResizeHandles({
     if (!current) return null;
     const size: { width?: string; height?: string } = {};
     if (current.active.width) {
-      size.width = `${Math.max(0, Math.round(current.startWidth + (event.clientX - current.startX) / zoom))}px`;
+      size.width = `${snapSize(current.startWidth + (event.clientX - current.startX) / zoom, snap)}px`;
     }
     if (current.active.height) {
-      size.height = `${Math.max(0, Math.round(current.startHeight + (event.clientY - current.startY) / zoom))}px`;
+      size.height = `${snapSize(current.startHeight + (event.clientY - current.startY) / zoom, snap)}px`;
     }
     return size;
   };
@@ -214,6 +266,40 @@ function ResizeHandles({
   );
 }
 
+/** Safe CSS declaration text for canvas pseudo/state styles. */
+function safeDecls(decls: Record<string, string>): [string, string][] {
+  return Object.entries(decls).filter(
+    ([name, value]) =>
+      /^-{0,2}[a-zA-Z_][a-zA-Z0-9_-]*$/.test(name) && !/[{}<>\n\r\\]/.test(value.replace(/\\"/g, '')),
+  );
+}
+
+function renderDecls(decls: Record<string, string>): string {
+  return safeDecls(decls)
+    .map(([name, value]) => `${name}: ${value};`)
+    .join(' ');
+}
+
+const RULERS_TICK = 100;
+
+function RulerTicks({ length, vertical }: { length: number; vertical?: boolean }) {
+  const ticks: number[] = [];
+  for (let value = 0; value <= length; value += RULERS_TICK) ticks.push(value);
+  return (
+    <>
+      {ticks.map((value) => (
+        <span
+          key={value}
+          className="ruler-tick"
+          style={vertical ? { top: value } : { left: value }}
+        >
+          {value}
+        </span>
+      ))}
+    </>
+  );
+}
+
 const BreakpointFrame = memo(function BreakpointFrame({
   breakpoint,
   project,
@@ -227,6 +313,14 @@ const BreakpointFrame = memo(function BreakpointFrame({
   onSelect,
   onActivate,
   onResizeCommit,
+  previewMode,
+  onPreviewNavigate,
+  onCanvasNodePointerDown,
+  dropTarget,
+  showRulers,
+  showGrid,
+  snap,
+  aspectRatio,
 }: FrameProps) {
   const instanceIds = useMemo(() => collectInstanceIds(page.root), [page.root]);
 
@@ -250,13 +344,47 @@ const BreakpointFrame = memo(function BreakpointFrame({
     [instanceIds],
   );
 
-  const frameStyle = { width: breakpoint.width, ...tokenVars } as CSSProperties;
+  const frameHeight = Math.round(breakpoint.width / aspectRatio);
+  const frameStyle = { width: breakpoint.width, height: frameHeight, ...tokenVars } as CSSProperties;
   const canvasRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<ResizeBox | null>(null);
   const [preview, setPreview] = useState<{ width?: string; height?: string } | null>(null);
 
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
-  const showHandles = isActive && selectedId !== null && resizeAxes !== undefined && (resizeAxes.width || resizeAxes.height);
+  const showHandles =
+    !previewMode &&
+    isActive &&
+    selectedId !== null &&
+    resizeAxes !== undefined &&
+    (resizeAxes.width || resizeAxes.height);
+
+  // Canvas <style> for ::before/::after and interactive states (M6 #42):
+  // inline styles cannot express pseudo rules, so they live here keyed by
+  // data-node-id, mirroring the exported stylesheet.
+  const canvasCss = useMemo(() => {
+    const lines: string[] = [];
+    const walk = (node: SceneNode): void => {
+      if (isPseudoType(node.type)) return;
+      const def = resolveNodeDef(node.type);
+      const selectorBase = `[data-node-id="${escapeSelectorValue(node.id)}"]`;
+      for (const state of INTERACTIVE_STATES) {
+        const decls = stateStyleDeclarations(def, node, state);
+        const body = renderDecls(decls);
+        if (body) lines.push(`${selectorBase}:${state} { ${body} }`);
+      }
+      for (const child of node.children) {
+        if (!isPseudoType(child.type)) continue;
+        const props = effectivePropsById.get(child.id) ?? child.props;
+        const body = renderDecls(pseudoStyleDeclarations(child, props));
+        if (body) {
+          lines.push(`${selectorBase}::${child.type === 'pseudo-before' ? 'before' : 'after'} { ${body} }`);
+        }
+      }
+      for (const child of node.children) walk(child);
+    };
+    walk(expandedRoot);
+    return lines.join('\n');
+  }, [expandedRoot, effectivePropsById]);
 
   // Locate the selected node's rendered element (expanded instances render
   // under reminted ids) and position handles in canvas content coordinates.
@@ -299,6 +427,60 @@ const BreakpointFrame = memo(function BreakpointFrame({
     return new Map([[target.dataset.nodeId, { ...preview }]]);
   }, [preview, box, selectedId, instanceIds]);
 
+  const performAction = (action: NodeAction) => {
+    if (action.kind === 'navigate') {
+      onPreviewNavigate?.(action);
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas || !action.targetId) return;
+    const targetModel = findNode(page.root, action.targetId);
+    const el =
+      canvas.querySelector<HTMLElement>(`[data-node-id="${escapeSelectorValue(action.targetId)}"]`) ??
+      [...canvas.querySelectorAll<HTMLElement>('[data-node-id]')].find((candidate) =>
+        candidate.dataset.nodeId?.endsWith(`__${action.targetId}`),
+      );
+    if (!el) return;
+    if (action.kind === 'show') {
+      el.style.display = targetModel ? naturalDisplay(targetModel) : '';
+    } else if (action.kind === 'hide') {
+      el.style.display = 'none';
+    } else if (action.kind === 'toggle') {
+      el.style.display =
+        window.getComputedStyle(el).display === 'none'
+          ? targetModel
+            ? naturalDisplay(targetModel)
+            : ''
+          : 'none';
+    } else if (action.kind === 'scroll-to') {
+      if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const fireActions = (nodeId: string, trigger: NodeAction['trigger']) => {
+    const source = findNode(page.root, nodeId);
+    for (const action of source?.actions ?? []) {
+      if (action.trigger === trigger) performAction(action);
+    }
+  };
+
+  // Load-triggered actions fire when entering preview on the active frame.
+  useEffect(() => {
+    if (!previewMode || !isActive) return;
+    const walk = (node: SceneNode): void => {
+      for (const action of node.actions ?? []) {
+        if (action.trigger === 'load') performAction(action);
+      }
+      for (const child of node.children) walk(child);
+      if (node.component?.slots) {
+        for (const slotChildren of Object.values(node.component.slots)) slotChildren.forEach(walk);
+      }
+    };
+    walk(page.root);
+    // Run once per preview entry for this root.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewMode, isActive, page.root]);
+
   return (
     <section className="breakpoint-frame" aria-label={`${breakpoint.name}, ${breakpoint.width}px`}>
       <button
@@ -315,38 +497,64 @@ const BreakpointFrame = memo(function BreakpointFrame({
         controls stay out of the tab order and assistive tree. Clicking the
         frame header activates the breakpoint and makes the frame live.
       */}
-      <div
-        ref={canvasRef}
-        className="viewport-canvas"
-        style={frameStyle}
-        inert={!isActive}
-        aria-hidden={!isActive || undefined}
-        onClick={(event) =>
-          onSelect(page.root.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey })
-        }
-      >
-        <NodeView
-          node={expandedRoot}
-          selectedIds={selectedIds}
-          onSelect={onSelect}
-          effectivePropsById={effectivePropsById}
-          resolveSelectId={resolveSelectId}
-          styleOverrides={styleOverrides}
-          assetUrlForPath={assetUrlForPath}
-        />
-        {showHandles && box && resizeAxes && selectedId && (
-          <ResizeHandles
-            box={box}
-            axes={resizeAxes}
-            zoom={zoom}
-            onPreview={setPreview}
-            onCommit={(size) => onResizeCommit?.(selectedId, size)}
-          />
+      <div className="frame-with-rulers">
+        {showRulers && isActive && (
+          <div className="ruler ruler-left" style={{ height: frameHeight }} aria-hidden>
+            <RulerTicks length={frameHeight} vertical />
+          </div>
         )}
+        <div>
+          {showRulers && isActive && (
+            <div className="ruler ruler-top" style={{ width: breakpoint.width }} aria-hidden>
+              <RulerTicks length={breakpoint.width} />
+            </div>
+          )}
+          <div
+            ref={canvasRef}
+            className="viewport-canvas"
+            style={frameStyle}
+            inert={!isActive}
+            aria-hidden={!isActive || undefined}
+            onClick={(event) => {
+              if (previewMode) return;
+              onSelect(page.root.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+            }}
+          >
+            {canvasCss && <style>{canvasCss}</style>}
+            <div className="frame-content">
+              {showGrid && <div className="grid-overlay" aria-hidden />}
+              <NodeView
+                node={expandedRoot}
+                selectedIds={selectedIds}
+                onSelect={onSelect}
+                effectivePropsById={effectivePropsById}
+                resolveSelectId={resolveSelectId}
+                styleOverrides={styleOverrides}
+                assetUrlForPath={assetUrlForPath}
+                previewMode={previewMode}
+                onPreviewEvent={(id, trigger) => fireActions(id, trigger)}
+                onNodePointerDown={onCanvasNodePointerDown}
+                dropTarget={dropTarget}
+              />
+              {showHandles && box && resizeAxes && selectedId && (
+                <ResizeHandles
+                  box={box}
+                  axes={resizeAxes}
+                  zoom={zoom}
+                  snap={snap}
+                  onPreview={setPreview}
+                  onCommit={(size) => onResizeCommit?.(selectedId, size)}
+                />
+              )}
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
 });
+
+type AspectChoice = 'auto' | '16:9' | '4:3' | '1:1' | '9:16' | 'custom';
 
 /**
  * Side-by-side breakpoint canvas: one frame per enabled breakpoint at its
@@ -355,6 +563,10 @@ const BreakpointFrame = memo(function BreakpointFrame({
  * Project tokens are scoped as custom properties on each frame (not a
  * global `:root` block), so they cannot collide with or leak into editor
  * chrome styles. Selection is shared across frames.
+ *
+ * M6 viewport: Space/middle-drag pan from anywhere, Ctrl+wheel
+ * zoom-to-cursor, aspect-preset frame heights (content scrolls inside
+ * the frame), toggleable rulers/grid/snap, and Preview mode.
  */
 export function Viewport({
   project,
@@ -366,20 +578,119 @@ export function Viewport({
   onResizeCommit,
   resizeAxes,
   assetUrlForPath,
+  previewMode = false,
+  onTogglePreview,
+  onPreviewNavigate,
+  onCanvasNodePointerDown,
+  dropTarget,
+  snap: snapProp,
+  onSnapChange,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
   const [zoom, setZoom] = useState(1);
   const [panning, setPanning] = useState(false);
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [showRulers, setShowRulers] = useState(false);
+  const [showGrid, setShowGrid] = useState(false);
+  const [snapInternal, setSnapInternal] = useState(true);
+  const snap = snapProp ?? snapInternal;
+  const setSnap = (updater: (value: boolean) => boolean) => {
+    const next = updater(snap);
+    setSnapInternal(next);
+    onSnapChange?.(next);
+  };
+  const [aspect, setAspect] = useState<AspectChoice>('auto');
+  const [customW, setCustomW] = useState(16);
+  const [customH, setCustomH] = useState(9);
   const panStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
 
-  const setZoomClamped = (next: number) => setZoom(Math.min(2, Math.max(0.25, Math.round(next * 100) / 100)));
+  const setZoomClamped = (next: number) => {
+    const clamped = clampZoom(next);
+    zoomRef.current = clamped;
+    setZoom(clamped);
+  };
+
+  const ratioFor = (width: number): number => {
+    switch (aspect) {
+      case '16:9':
+        return 16 / 9;
+      case '4:3':
+        return 4 / 3;
+      case '1:1':
+        return 1;
+      case '9:16':
+        return 9 / 16;
+      case 'custom':
+        return customW > 0 && customH > 0 ? customW / customH : 16 / 9;
+      default:
+        return defaultAspectForWidth(width);
+    }
+  };
+
+  // Space tracking for Space+drag pan (session-only).
+  useEffect(() => {
+    const isFormTarget = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return !el || el.closest?.('input, textarea, select, button, a, [contenteditable="true"]') !== null || el instanceof HTMLInputElement;
+    };
+    const down = (event: KeyboardEvent) => {
+      if (event.key !== ' ' && event.code !== 'Space') return;
+      if (isFormTarget(event.target)) return;
+      setSpaceDown(true);
+    };
+    const up = (event: KeyboardEvent) => {
+      if (event.key === ' ' || event.code === 'Space') setSpaceDown(false);
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
+
+  // Ctrl+wheel zoom to cursor (native listener so preventDefault works).
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const strip = stripRef.current;
+      const current = zoomRef.current;
+      const step = event.deltaY < 0 ? 0.1 : -0.1;
+      const next = clampZoom(current + step);
+      if (next === current) return;
+      const rect = el.getBoundingClientRect();
+      const cursorX = event.clientX - rect.left;
+      const cursorY = event.clientY - rect.top;
+      const contentX = el.scrollLeft + cursorX;
+      const contentY = el.scrollTop + cursorY;
+      const ratio = next / current;
+      if (strip) strip.style.setProperty('zoom', String(next));
+      el.scrollLeft = contentX * ratio - cursorX;
+      el.scrollTop = contentY * ratio - cursorY;
+      zoomRef.current = next;
+      setZoom(next);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    // Drag-to-pan starts only from empty viewport background (not frames/buttons),
-    // and only with the primary pointer.
-    if (event.button !== 0) return;
-    if ((event.target as HTMLElement).closest('.viewport-canvas, button')) return;
+    // Pan from anywhere with middle-drag or Space+drag (including over
+    // frames); plain drag pans only from empty background (not frames).
+    const isMiddle = event.button === 1;
+    const isSpacePan = event.button === 0 && spaceDown;
+    const isBackgroundPan =
+      event.button === 0 && !(event.target as HTMLElement).closest('.viewport-canvas, button');
+    if (!isMiddle && !isSpacePan && !isBackgroundPan) return;
+    if (isMiddle) event.preventDefault();
     panStart.current = {
       x: event.clientX,
       y: event.clientY,
@@ -403,37 +714,118 @@ export function Viewport({
   return (
     <div className="viewport-wrap">
       <div
-        className={`viewport${panning ? ' is-panning' : ''}`}
+        ref={viewportRef}
+        className={`viewport${panning ? ' is-panning' : spaceDown ? ' is-space-pan' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endPan}
         onPointerCancel={endPan}
       >
-        <div className="viewport-strip" style={{ zoom }}>
-        {enabled.map((bp) => (
-          <BreakpointFrame
-            key={bp.id}
-            breakpoint={bp}
-            project={project}
-            page={page}
-            tokenVars={tokenVars}
-            isActive={bp.id === activeBreakpointId}
-            selectedIds={selectedIds}
-            zoom={zoom}
-            resizeAxes={resizeAxes}
-            assetUrlForPath={assetUrlForPath}
-            onSelect={onSelect}
-            onActivate={onActivateBreakpoint}
-            onResizeCommit={onResizeCommit}
-          />
-        ))}
-        {enabled.length === 0 && (
-          <p className="viewport-empty">No breakpoints are enabled. Enable one to see the canvas.</p>
-        )}
+        <div ref={stripRef} className="viewport-strip" style={{ zoom }}>
+          {enabled.map((bp) => (
+            <BreakpointFrame
+              key={bp.id}
+              breakpoint={bp}
+              project={project}
+              page={page}
+              tokenVars={tokenVars}
+              isActive={bp.id === activeBreakpointId}
+              selectedIds={selectedIds}
+              zoom={zoom}
+              resizeAxes={resizeAxes}
+              assetUrlForPath={assetUrlForPath}
+              onSelect={onSelect}
+              onActivate={onActivateBreakpoint}
+              onResizeCommit={onResizeCommit}
+              previewMode={previewMode}
+              onPreviewNavigate={onPreviewNavigate}
+              onCanvasNodePointerDown={onCanvasNodePointerDown}
+              dropTarget={dropTarget}
+              showRulers={showRulers}
+              showGrid={showGrid}
+              snap={snap}
+              aspectRatio={ratioFor(bp.width)}
+            />
+          ))}
+          {enabled.length === 0 && (
+            <p className="viewport-empty">No breakpoints are enabled. Enable one to see the canvas.</p>
+          )}
         </div>
       </div>
-      <span className="viewport-badge">Preview · {enabled.length} breakpoints</span>
-      <div className="viewport-controls" role="group" aria-label="Canvas zoom">
+      <span className="viewport-badge">
+        {previewMode ? 'Preview' : 'Edit'} · {enabled.length} breakpoints
+      </span>
+      <div className="viewport-controls" role="group" aria-label="Canvas tools">
+        {onTogglePreview && (
+          <button
+            type="button"
+            className={`viewport-control${previewMode ? ' is-on' : ''}`}
+            aria-pressed={previewMode}
+            onClick={onTogglePreview}
+            title="Preview mode: node actions fire; selection is off"
+          >
+            {previewMode ? 'Preview' : 'Edit'}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`viewport-control${showRulers ? ' is-on' : ''}`}
+          aria-pressed={showRulers}
+          onClick={() => setShowRulers((v) => !v)}
+        >
+          Rulers
+        </button>
+        <button
+          type="button"
+          className={`viewport-control${showGrid ? ' is-on' : ''}`}
+          aria-pressed={showGrid}
+          onClick={() => setShowGrid((v) => !v)}
+        >
+          Grid
+        </button>
+        <button
+          type="button"
+          className={`viewport-control${snap ? ' is-on' : ''}`}
+          aria-pressed={snap}
+          onClick={() => setSnap((v) => !v)}
+        >
+          Snap
+        </button>
+        <label className="viewport-aspect">
+          <span className="sr-only">Frame aspect ratio</span>
+          <select
+            aria-label="Frame aspect ratio"
+            value={aspect}
+            onChange={(event) => setAspect(event.target.value as AspectChoice)}
+          >
+            <option value="auto">Auto (by width)</option>
+            <option value="16:9">16:9</option>
+            <option value="4:3">4:3</option>
+            <option value="1:1">1:1</option>
+            <option value="9:16">9:16</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        {aspect === 'custom' && (
+          <span className="viewport-aspect-custom">
+            <input
+              type="number"
+              aria-label="Custom aspect width"
+              value={customW}
+              min={1}
+              onChange={(event) => setCustomW(Number(event.target.value))}
+            />
+            :
+            <input
+              type="number"
+              aria-label="Custom aspect height"
+              value={customH}
+              min={1}
+              onChange={(event) => setCustomH(Number(event.target.value))}
+            />
+          </span>
+        )}
+        <span className="toolbar-divider" />
         <button type="button" className="viewport-control" aria-label="Zoom out" onClick={() => setZoomClamped(zoom - 0.25)}>
           −
         </button>
