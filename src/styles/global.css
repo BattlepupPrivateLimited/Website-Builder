@@ -986,6 +986,28 @@ a:focus-visible,
   flex: 0 0 auto;
 }
 
+/* ------------------------------------------------------------- PWA toast */
+
+.pwa-toast {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.pwa-dismiss {
+  padding: 0 8px;
+}
+
 /* ---------------------------------------------------------- resize handles */
 
 .resize-handles {

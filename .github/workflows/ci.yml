@@ -20,6 +20,26 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test --if-present
+      # Bundle budget (SPEC-0004): warn-only, never blocks.
+      - run: npm run budget
+
+  lighthouse:
+    # Warn-only (SPEC-0004): job failure never blocks; scores are the signal.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+      - run: npx lhci autorun
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
 
   pr-title:
     if: github.event_name == 'pull_request'

@@ -11,9 +11,10 @@ The base path is wrong. The workflow sets `BASE_PATH=/<repo-name>/`; check
 
 ## The installed PWA shows an old build
 
-Service-worker cache. `registerType: 'autoUpdate'` updates on the next launch; close all tabs,
-reopen. If it persists, bump the app version and redeploy. Only then consider unregistering the
-SW manually.
+Service-worker cache. `registerType: 'prompt'` (SPEC-0004): the new build waits — click
+**Reload** in the "New version available" toast. If no toast appears, close all tabs and
+reopen. If it persists, bump the app version and redeploy. Only then consider unregistering
+the SW manually.
 
 ## `git push` rejected for workflow files
 

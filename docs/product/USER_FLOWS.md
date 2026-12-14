@@ -73,6 +73,9 @@ Edge cases: deleting a definition with instances -> warn and offer detach/remove
 
 ## 8. Install and work offline
 
-1. Visit the deployed app; install from the browser prompt.
-2. The app shell is cached; project data stays on disk (folder) or in the draft store.
-3. Updates apply on next launch (auto-update service worker).
+1. Visit the deployed app; install from the toolbar's **Install app** button (or the browser
+   prompt). Dismissing it hides it for good on that browser.
+2. The app shell is cached; project data stays on disk (folder) or in the draft store, so the
+   editor reloads and restores work fully offline.
+3. A new deployment shows a "New version available" toast; **Reload** applies it when the
+   user chooses — never mid-edit.

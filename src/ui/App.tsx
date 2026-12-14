@@ -76,6 +76,7 @@ import { Inspector } from './Inspector';
 import { PageMetaPanel } from './PageMetaPanel';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
+import { UpdateToast } from './PwaControls';
 import { TokenPanel } from './TokenPanel';
 import { Toolbar } from './Toolbar';
 import { Viewport } from './Viewport';
@@ -1350,6 +1351,7 @@ export function App() {
         dirty={dirty}
         draftFailed={draftFailed}
       />
+      <UpdateToast />
 
       <div className="app-body">
         <aside className="panel panel-left">

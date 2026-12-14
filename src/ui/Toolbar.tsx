@@ -1,3 +1,5 @@
+import { InstallButton } from './PwaControls';
+
 interface ToolbarProps {
   canUndo: boolean;
   canRedo: boolean;
@@ -104,6 +106,7 @@ export function Toolbar({
             }}
           />
         </label>
+        <InstallButton />
         <button className="button primary" onClick={onExport} title="Download the exported static site as a ZIP">
           Export site
         </button>

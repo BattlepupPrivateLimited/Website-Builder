@@ -49,6 +49,7 @@ project.json v1, per-page-prefixed shared-CSS classes, 404/sitemap/robots.
 ## M5 - PWA and release
 
 Offline shell, install flow, GitHub Pages deploy, performance pass, public README and license
-decision.
+decision. Implemented per SPEC-0004: prompt-mode SW updates with a reload toast, Toolbar
+install flow, bundle budget + warn-only LHCI, proprietary license (UNLICENSED).
 
 **Exit:** installable PWA deployed from `main`, Lighthouse targets met.

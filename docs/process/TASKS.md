@@ -49,7 +49,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## M5 - PWA and release
 
-- [ ] Offline shell and install flow
-- [ ] GitHub Pages deployment verified
-- [ ] Performance pass
-- [ ] License decision + public README
+- [x] Offline shell and install flow
+- [x] GitHub Pages deployment verified
+- [x] Performance pass
+- [x] License decision + public README
