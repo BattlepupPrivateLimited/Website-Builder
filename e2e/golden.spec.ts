@@ -36,27 +36,14 @@ async function dragMouse(
   await page.mouse.up();
 }
 
-test('builds a page: palette drag adds a heading to the canvas', async ({ page }) => {
+test('builds a page: the + menu adds a heading to the canvas', async ({ page }) => {
   await gotoSeeded(page);
-  const paletteItem = page.getByRole('button', { name: 'Heading' }).first();
-  await paletteItem.scrollIntoViewIfNeeded();
-  const from = (await paletteItem.boundingBox())!;
-  const canvas = page.locator('.viewport-canvas').first();
-  const to = (await canvas.boundingBox())!;
-  // Drop on empty frame space (below any content): must land inside the
-  // page root, not be rejected for missing a node target (post-M6 fix).
-  const dropX = to.x + 80;
-  const dropY = Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120);
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(dropX, dropY, { steps: 12 });
-  // The drag ghost tracks the cursor mid-drag (real-pointer feedback).
-  await expect(page.locator('.drag-ghost')).toHaveText('Heading');
-  await page.mouse.up();
-  await expect(canvas.getByText('A clear heading')).toBeVisible();
+  await page.getByRole('button', { name: 'Add element or component' }).click();
+  await page.getByRole('button', { name: 'Heading', exact: true }).first().click();
+  await expect(page.locator('.viewport-canvas').first().getByText('A clear heading')).toBeVisible();
 });
 
-test('component drag inserts an instance onto the canvas', async ({ page }) => {
+test('component menu inserts an instance onto the canvas', async ({ page }) => {
   const defRoot = {
     ...createNode('stack', { name: 'HeroCard' }),
     children: [{ ...createNode('heading'), props: { ...createNode('heading').props, text: 'Component hero' } }],
@@ -71,16 +58,9 @@ test('component drag inserts an instance onto the canvas', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Website Builder', { exact: true })).toBeVisible();
 
-  const insert = page.getByRole('button', { name: 'Insert' }).first();
-  await insert.scrollIntoViewIfNeeded();
-  const from = (await insert.boundingBox())!;
   const canvas = page.locator('.viewport-canvas').first();
-  const to = (await canvas.boundingBox())!;
-  await dragMouse(
-    page,
-    { x: from.x + from.width / 2, y: from.y + from.height / 2 },
-    { x: to.x + 80, y: Math.min(to.y + to.height - 40, (page.viewportSize()?.height ?? 720) - 120) },
-  );
+  await page.getByRole('button', { name: 'Add element or component' }).click();
+  await page.getByRole('button', { name: /HeroCard/ }).click();
   await expect(canvas.getByText('Component hero')).toBeVisible();
 });
 
