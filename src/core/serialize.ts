@@ -327,6 +327,8 @@ function parseProjectData(value: unknown): ProjectFile {
   if (baseUrl !== undefined) settings.baseUrl = baseUrl;
   const favicon = optString(settingsRaw, 'favicon', 'project.settings');
   if (favicon !== undefined) settings.favicon = favicon;
+  const description = optString(settingsRaw, 'description', 'project.settings');
+  if (description !== undefined) settings.description = description;
 
   const pages: PageEntry[] = reqArray(value, 'pages', 'project').map((entry, i) => {
     if (!isRecord(entry)) fail(`project.pages[${i}]: must be an object.`);

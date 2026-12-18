@@ -225,6 +225,8 @@ export interface PageEntry {
 export interface ProjectSettings {
   baseUrl?: string;
   favicon?: string;
+  /** Site-wide meta description fallback for pages without one (SPEC-0006 R8). */
+  description?: string;
   language: string; // "en"
 }
 

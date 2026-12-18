@@ -274,3 +274,69 @@ describe('typed link destinations (M7 SPEC-0006 R1/R2)', () => {
     expect(warnings).toEqual([]);
   });
 });
+
+describe('export safety parity + head depth (M7.1)', () => {
+  it('relativises srcset candidates and drops unsafe ones with a warning', () => {
+    const { project, pages, assets } = sampleProject();
+    const img = {
+      ...createNode('image'),
+      props: {
+        ...createNode('image').props,
+        src: 'assets/hero.jpg',
+        srcset: 'assets/hero.jpg 1x, assets/hero.jpg 2x, javascript:alert(1) 3x',
+      },
+    };
+    pages.about.root.children = [heading('About page'), img];
+    const { files, warnings } = exportSite(project, pages, assets);
+    const about = files['about/index.html'] as string;
+    expect(about).toContain('srcset="../assets/hero.jpg 1x, ../assets/hero.jpg 2x"');
+    expect(about).not.toContain('javascript:');
+    expect(warnings.some((w) => w.includes('srcset candidate'))).toBe(true);
+  });
+
+  it('gates data: URLs by tag: SVG allowed as img, blocked on embed', () => {
+    const { project, pages, assets } = sampleProject();
+    const svg = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';
+    const img = { ...createNode('image'), props: { ...createNode('image').props, src: svg, alt: 'Icon' } };
+    const embed = { ...createNode('embed'), props: { ...createNode('embed').props, src: svg } };
+    pages.home.root.children = [img, embed];
+    const { files, warnings } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+    expect(home).toContain(`src="${svg}"`);
+    expect(home).toContain('src="#"');
+    expect(warnings.some((w) => w.includes('Dropped unsafe URL'))).toBe(true);
+  });
+
+  it('relativises navigate-to-asset URLs from the page depth', () => {
+    const { project, pages, assets } = sampleProject();
+    const button = {
+      ...createNode('button'),
+      actions: [{ id: 'a1', trigger: 'click' as const, kind: 'navigate' as const, url: 'assets/hero.jpg' }],
+    };
+    pages.about.root.children = [heading('About page'), button];
+    const { files } = exportSite(project, pages, assets);
+    expect(files['runtime.js'] as string).toContain('"href":"../assets/hero.jpg"');
+  });
+
+  it('emits canonical/OG head tags, trims title fallback, suppresses 404 copy', () => {
+    const { project, pages, assets } = sampleProject();
+    project.settings.description = 'Site-wide description';
+    project.settings.favicon = 'javascript:alert(1)';
+    pages.home.title = '';
+    const { files } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+    expect(home).toContain('<title>Home</title>');
+    expect(home).toContain('<link rel="canonical" href="https://example.com/" />');
+    expect(home).toContain('<meta property="og:title" content="Home" />');
+    expect(home).toContain('<meta property="og:type" content="website" />');
+    expect(home).toContain('<meta property="og:url" content="https://example.com/" />');
+    expect(home).not.toContain('rel="icon"');
+    const about = files['about/index.html'] as string;
+    expect(about).toContain('<link rel="canonical" href="https://example.com/about/" />');
+    expect(about).toContain('<meta name="description" content="Site-wide description" />');
+    const notFound = files['404.html'] as string;
+    expect(notFound).toContain('<meta name="robots" content="noindex" />');
+    expect(notFound).not.toContain('rel="canonical"');
+    expect(notFound).not.toContain('Home desc');
+  });
+});
