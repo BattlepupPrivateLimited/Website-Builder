@@ -1,4 +1,13 @@
-import type { PropertyValue, SceneNode, Token, TokenGroup, TokenRef } from './types';
+import type {
+  InteractiveState,
+  PageFile,
+  ProjectFile,
+  PropertyValue,
+  SceneNode,
+  Token,
+  TokenGroup,
+  TokenRef,
+} from './types';
 
 /**
  * Design tokens (SPEC-0001 req 4): grouped CSS custom properties shared
@@ -115,35 +124,150 @@ export function removeToken(
     .filter((group) => group.tokens.length > 0);
 }
 
+/** Where one TokenRef use sits (SPEC-0007 R10): how it bound, and where. */
+export type TokenUsageKind = 'prop' | 'breakpoint-override' | 'state-prop' | 'component-override';
+
+export interface TokenUsageEntry {
+  tokenId: string;
+  /** Set for page-attributed uses (authored tree of that page). */
+  pageId?: string;
+  pageName?: string;
+  /** Set for uses inside a component definition root (not per-instance). */
+  componentId?: string;
+  componentName?: string;
+  nodeId: string;
+  nodeName: string;
+  nodeType: string;
+  /** Decoded property name (scoped override keys decoded, see below). */
+  property: string;
+  kind: TokenUsageKind;
+  breakpointId?: string;
+  state?: InteractiveState;
+  pseudo?: 'before' | 'after';
+  /** Slot the node was supplied through, when inside instance slot children. */
+  slotName?: string;
+}
+
+interface UsageSource {
+  pageId?: string;
+  pageName?: string;
+  componentId?: string;
+  componentName?: string;
+}
+
 /**
- * Count TokenRef uses of one token across scene trees (base props,
- * per-breakpoint overrides, instance overrides, slot children included).
- * Drives the token editor's delete warning.
+ * Mirror of `decodeScopedOverrideKey` (components.ts) kept local so tokens.ts
+ * stays dependency-free of components.ts: `state:<s>:<prop>` and
+ * `pseudo:<b|a>:<prop>` instance override keys decode to their prop name.
  */
-export function countTokenRefs(roots: readonly SceneNode[], tokenId: string): number {
-  let count = 0;
-  const check = (value: PropertyValue | undefined) => {
-    if (isTokenRef(value) && value.token === tokenId) count++;
+function decodeScopedKey(
+  key: string,
+): { scope: 'state' | 'pseudo'; state?: InteractiveState; pseudo?: 'before' | 'after'; property: string } | null {
+  const stateMatch = key.match(/^state:(hover|focus|active):(.+)$/);
+  if (stateMatch) return { scope: 'state', state: stateMatch[1] as InteractiveState, property: stateMatch[2] };
+  const pseudoMatch = key.match(/^pseudo:(before|after):(.+)$/);
+  if (pseudoMatch) return { scope: 'pseudo', pseudo: pseudoMatch[1] as 'before' | 'after', property: pseudoMatch[2] };
+  return null;
+}
+
+function collectFromRoots(
+  roots: readonly SceneNode[],
+  source: UsageSource,
+): Map<string, TokenUsageEntry[]> {
+  const usages = new Map<string, TokenUsageEntry[]>();
+  const add = (node: SceneNode, value: PropertyValue | undefined, partial: Partial<TokenUsageEntry>) => {
+    if (!isTokenRef(value)) return;
+    const entry: TokenUsageEntry = {
+      tokenId: value.token,
+      ...source,
+      nodeId: node.id,
+      nodeName: node.name,
+      nodeType: node.type,
+      ...partial,
+    } as TokenUsageEntry;
+    const list = usages.get(value.token);
+    if (list) list.push(entry);
+    else usages.set(value.token, [entry]);
   };
-  const walk = (node: SceneNode): void => {
-    for (const value of Object.values(node.props)) check(value);
+  const walk = (node: SceneNode, slotName?: string): void => {
+    for (const [property, value] of Object.entries(node.props)) {
+      add(node, value, { property, kind: 'prop', slotName });
+    }
     if (node.overrides) {
-      for (const values of Object.values(node.overrides)) {
-        for (const value of Object.values(values)) check(value);
+      for (const [breakpointId, values] of Object.entries(node.overrides)) {
+        for (const [property, value] of Object.entries(values)) {
+          add(node, value, { property, kind: 'breakpoint-override', breakpointId, slotName });
+        }
+      }
+    }
+    if (node.stateProps) {
+      for (const [state, values] of Object.entries(node.stateProps)) {
+        if (!values) continue;
+        for (const [property, value] of Object.entries(values)) {
+          add(node, value, { property, kind: 'state-prop', state: state as InteractiveState, slotName });
+        }
       }
     }
     if (node.component?.overrides) {
-      for (const value of Object.values(node.component.overrides)) check(value);
+      for (const [key, value] of Object.entries(node.component.overrides)) {
+        const decoded = decodeScopedKey(key);
+        add(node, value, {
+          property: decoded?.property ?? key,
+          kind: 'component-override',
+          state: decoded?.scope === 'state' ? decoded.state : undefined,
+          pseudo: decoded?.scope === 'pseudo' ? decoded.pseudo : undefined,
+          slotName,
+        });
+      }
     }
-    for (const child of node.children) walk(child);
+    for (const child of node.children) walk(child, slotName);
     if (node.component?.slots) {
-      for (const slotChildren of Object.values(node.component.slots)) {
-        for (const child of slotChildren) walk(child);
+      for (const [name, slotChildren] of Object.entries(node.component.slots)) {
+        for (const child of slotChildren) walk(child, name);
       }
     }
   };
   for (const root of roots) walk(root);
-  return count;
+  return usages;
+}
+
+/**
+ * Every TokenRef use in the project, keyed by token id (SPEC-0007 R10):
+ * page order first (authored page trees), then component definition roots.
+ * Instances are not expanded — uses attribute to where they were authored
+ * (a definition root or a page), so dangling ids (deleted tokens) appear as
+ * keys too. Includes stateProps uses the old counter missed.
+ */
+export function collectTokenUsages(
+  project: ProjectFile,
+  pages: Record<string, PageFile>,
+): Map<string, TokenUsageEntry[]> {
+  const usages = new Map<string, TokenUsageEntry[]>();
+  const append = (from: Map<string, TokenUsageEntry[]>) => {
+    for (const [tokenId, entries] of from) {
+      const list = usages.get(tokenId);
+      if (list) list.push(...entries);
+      else usages.set(tokenId, [...entries]);
+    }
+  };
+  for (const entry of project.pages) {
+    const page = pages[entry.id];
+    if (!page) continue;
+    append(collectFromRoots([page.root], { pageId: entry.id, pageName: page.name }));
+  }
+  for (const def of project.components) {
+    append(collectFromRoots([def.root], { componentId: def.id, componentName: def.name }));
+  }
+  return usages;
+}
+
+/**
+ * Count TokenRef uses of one token across scene trees (base props,
+ * per-breakpoint overrides, state props, instance overrides, slot children
+ * included). Drives the token editor's delete warning.
+ */
+export function countTokenRefs(roots: readonly SceneNode[], tokenId: string): number {
+  return collectFromRoots(roots, {}).get(tokenId)?.length ?? 0;
 }
 
 /** Export tokens as a `:root` custom-property block, or '' when empty. */
