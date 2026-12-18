@@ -77,6 +77,10 @@
   first release `website-builder-v0.2.0` published via release PR #33.
 - CI (build + Conventional PR title), release-please, issue forms, PR template.
 - Labels, `M0 - Foundation` milestone, and a `main` ruleset requiring PR + green checks.
+- M8 S1 bottom drawer (SPEC-0007): Tokens/Assets moved from the left panel
+  into a Godot-style folded tab drawer under the canvas (sash drag/keyboard
+  resize, maximize, persisted layout); hierarchy owns the full-height left
+  panel with its own scroll. 315 Vitest tests green.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

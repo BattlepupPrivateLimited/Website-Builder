@@ -5,6 +5,8 @@ import { slugify } from '../lib/download';
 import { CollapsibleSection } from './CollapsibleSection';
 
 interface TokenPanelProps {
+  /** Bottom-drawer mount (SPEC-0007): render without the section chrome. */
+  bare?: boolean;
   groups: readonly TokenGroup[];
   /** Upsert a token into a group. Throwing rejects the edit (shown inline). */
   onUpsert: (groupId: string, token: Token) => void;
@@ -131,7 +133,7 @@ function TokenRow({
  * group is existing-or-new; type is a select; invalid values surface the
  * core validation error inline.
  */
-export function TokenPanel({ groups, onUpsert, onRemove, usageFor }: TokenPanelProps) {
+export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usageFor }: TokenPanelProps) {
   const [name, setName] = useState('');
   const [groupChoice, setGroupChoice] = useState('');
   const [newGroup, setNewGroup] = useState('');
@@ -161,8 +163,8 @@ export function TokenPanel({ groups, onUpsert, onRemove, usageFor }: TokenPanelP
     }
   };
 
-  return (
-    <CollapsibleSection id="tokens" title="Design tokens" className="token-panel" ariaLabel="Design tokens">
+  const content = (
+    <>
       {groups.length === 0 && (
         <p className="panel-hint">No tokens yet. Add your first below — properties can then reference it instead of repeating raw values.</p>
       )}
@@ -242,6 +244,15 @@ export function TokenPanel({ groups, onUpsert, onRemove, usageFor }: TokenPanelP
         {error && <p className="field-error" role="alert">{error}</p>}
         <button type="submit" className="button ghost token-add-button">Add token</button>
       </form>
+    </>
+  );
+
+  if (bare) {
+    return <div className="token-panel">{content}</div>;
+  }
+  return (
+    <CollapsibleSection id="tokens" title="Design tokens" className="token-panel" ariaLabel="Design tokens">
+      {content}
     </CollapsibleSection>
   );
 }

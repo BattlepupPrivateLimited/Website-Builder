@@ -12,7 +12,8 @@ beforeEach(() => localStorage.clear());
 describe('App shell (M3 smoke)', () => {
   it('renders the editor with starter tokens and hierarchy menus', async () => {
     render(<App />);
-    expect(await screen.findByText('Design tokens')).toBeTruthy();
+    // Tokens live in the bottom drawer now (SPEC-0007 S1): folded behind its tab.
+    fireEvent.click(await screen.findByRole('tab', { name: /Tokens/ }));
     // Starter palette from SPEC-0002 Q6 is present for a fresh project.
     expect(screen.getByText('color/primary')).toBeTruthy();
     // Elements/Components drawers are gone; the hierarchy header owns them.
@@ -27,7 +28,8 @@ describe('App shell (M3 smoke)', () => {
 describe('App shell (M4 project IO)', () => {
   it('shows the assets panel, page metadata, and the dirty indicator after boot', async () => {
     render(<App />);
-    expect(await screen.findByText('Assets')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('tab', { name: /Assets/ }));
+    expect(screen.getByText('No assets yet. Import images or media to use them from the inspector.')).toBeTruthy();
     // Page/project metadata lives in the settings dialog now, not the panel.
     expect(screen.queryByText('Title (browser tab)')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Page and project settings' }));
@@ -46,7 +48,7 @@ describe('App shell (M4 project IO)', () => {
 describe('App shell (arrange)', () => {
   it('makes arrange commands undoable history entries', async () => {
     render(<App />);
-    await screen.findByText('Design tokens');
+    await screen.findByRole('tab', { name: /Tokens/ });
     // Select the Body root row in the hierarchy.
     const row = document.querySelector('[data-tree-id]');
     if (!row) throw new Error('hierarchy row not found');

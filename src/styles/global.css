@@ -113,6 +113,19 @@ textarea {
 
 .panel-left {
   border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.panel-left .hierarchy {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.panel-left .page-list {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow-y: auto;
 }
 
 .panel-right {
@@ -120,11 +133,145 @@ textarea {
 }
 
 .workspace {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   background: var(--bg);
+}
+
+/* ---------------------------------------------------------- bottom drawer */
+
+.bottom-drawer {
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+
+.bottom-drawer.is-maximized {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+}
+
+.bottom-drawer-sash {
+  position: relative;
+  height: 4px;
+  background: var(--border);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.bottom-drawer-sash::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.bottom-drawer-sash:hover,
+.bottom-drawer-sash:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+
+.bottom-drawer-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px;
+}
+
+.bottom-drawer.is-open .bottom-drawer-bar {
+  border-bottom: 1px solid var(--border);
+}
+
+.bottom-drawer-tab {
+  height: 24px;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bottom-drawer-tab:hover {
+  color: var(--text);
+}
+
+.bottom-drawer-tab.is-active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.bottom-drawer-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.bottom-drawer-count {
+  color: var(--muted);
+}
+
+.bottom-drawer-spacer {
+  flex: 1;
+}
+
+.bottom-drawer-icon-button {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+}
+
+.drawer-action {
+  height: 24px;
+}
+
+.bottom-drawer-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bottom-drawer-body[hidden] {
+  display: none;
+}
+
+.bottom-drawer.is-maximized .bottom-drawer-body {
+  flex: 1;
+}
+
+.bottom-drawer-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+
+.bottom-drawer-pane[hidden] {
+  display: none;
+}
+
+.bottom-drawer .token-panel {
+  max-width: 760px;
+}
+
+.bottom-drawer .asset-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+}
+
+.bottom-drawer .asset-row {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px;
 }
 
 /* -------------------------------------------------------------- toolbar */
@@ -2011,8 +2158,13 @@ a:focus-visible,
     overflow-y: auto;
   }
 
-  .panel-resizer {
+  .panel-resizer,
+  .bottom-drawer-sash {
     display: none;
+  }
+
+  .bottom-drawer-body {
+    max-height: min(40vh, 320px);
   }
 
   .panel {
