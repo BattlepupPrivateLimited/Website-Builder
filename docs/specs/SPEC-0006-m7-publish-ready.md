@@ -1,9 +1,9 @@
 # SPEC-0006: M7 publish-ready sites + Godot workflow parity
 
-- **Status**: draft
-- **Owner**: user (product decisions in Open questions), maintainer (milestone)
-- **Milestone**: M7 - Publish-ready sites (proposed; GitHub milestone not yet created)
-- **Issues**: none yet - creation proposed with this spec (see Implementation notes)
+- **Status**: accepted
+- **Owner**: user (product decisions recorded below), maintainer (milestone)
+- **Milestone**: M7 - Publish-ready sites (GitHub milestone #8)
+- **Issues**: #70 (tracking, milestone #8)
 - **Supersedes / superseded by**: extends SPEC-0003 (export) and SPEC-0005 (editor completeness)
 
 ## Summary
@@ -34,6 +34,19 @@ cited inline as file lines in the audit reports; the load-bearing ones:
 - Site export is ZIP-only; the project-folder writer prunes `pages/` and `assets/`,
   so it must never be reused for site export (`src/lib/project-fs.ts:144-186`).
 - JS bundle is over budget: 137.8 kB gzip vs 130 kB (`npm run budget`, warn-only).
+
+**Decisions recorded (owner-confirmed 2026-12-18):** first tranche is typed
+link destinations (R1/R2/R3), then chrome/nav built on them; signals stay
+presentation-only (Q1a - Connect mode, Connections dialog, badges; no
+`NodeAction` model change); rich text is stored as **nested inline nodes**
+(Q2b - owner chose this over the BBCode recommendation); deep component
+exposing is approved but sequenced after links/signals (Q3b); Q4 defaults
+adopted (groups editor-only in v1, `%` unique per page, editor-internal
+addressing); Q5 adopted (per-element-type style presets beside tokens);
+custom code remains ADR-gated before R22; collections deferred to an M8
+candidate; focus basics only (no neighbour graph in M7); fractional anchors
+confirmed non-goal. GitHub: milestone #8 "M7 - Publish-ready sites" created
+with tracking issue #70; stray M4 milestone #5 closed.
 
 ## Goals
 
@@ -160,10 +173,12 @@ Godot-parity track:
 18. (S) **Style presets** *(gated by Q5)*. Named per-element-type Appearance +
     state bundles stored beside tokens; apply writes ordinary props (TokenRefs
     stay token-bound), with Unlink and "Update preset from node".
-19. (C) **Rich text** *(gated by Q2)*. BBCode-lite (`[b] [i] [u] [s] [url=]
-    [color=] [br] [code]`) in multiline Text fields, parsed to semantic inline
-    elements at render/export - never stored or emitted as raw HTML; parse
-    errors surface inline.
+19. (C) **Rich text as nested inline nodes** *(owner decision Q2b)*. Inline
+    formatting is stored as nested phrasing nodes (Strong/Em/Link/Span/Code
+    children) under text containers; a canvas selection toolbar wraps/unwraps
+    runs into those nodes. This slice must first define and test mixed-content
+    semantics (parent `text` prop plus children) so runs render once, in
+    order, in canvas, Preview and export.
 20. (S) **Focus order basics.** Advanced-folded Focus & order group for
     focusable types: focusable enum (`tabindex=-1` opt-out) and tab-order
     number with inline WCAG warning for positive values. Neighbour-graph wiring
@@ -230,7 +245,7 @@ Godot-parity track:
 - [ ] `npm run budget:strict` passes; 300+ Vitest and Playwright golden flows
       green, including new M7 flows (link picker, chrome, folder export, forms).
 
-## Open questions (owner decisions needed before tickets are cut)
+## Open questions (decided 2026-12-18 - see Decisions recorded under Summary; kept for rationale)
 
 - **Q1 Signals scope.** (a) Presentation only: Connect mode, Connections dialog,
   badges, vocabulary hints; model unchanged. (b) Extend `NodeAction` now

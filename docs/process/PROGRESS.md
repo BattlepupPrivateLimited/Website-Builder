@@ -6,12 +6,12 @@
 
 ## Now
 
-- **Milestone**: M7 - Publish-ready sites (proposed) — draft SPEC-0006 on
-  branch `docs/spec-0006-m7-publish-ready`; owner decisions pending (signals
-  scope, rich-text storage, inheritance depth, groups/% semantics, style
-  presets, custom-code ADR). GitHub M7 milestone not yet created (would be
-  #8); stray M4 milestone #5 still open with zero issues (maintainer audit
-  2026-12-18; closing it pending owner go-ahead).
+- **Milestone**: M7 - Publish-ready sites (GitHub milestone #8) — SPEC-0006
+  accepted 2026-12-18 on branch `docs/spec-0006-m7-publish-ready`. Owner
+  decisions: links first; signals presentation-only; rich text as nested
+  inline nodes; deep exposing sequenced; groups/`%` + style-preset defaults
+  adopted; custom code ADR-gated. Tracking issue #70; stray M4 milestone #5
+  closed.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
   v1.2.0 (#53), v1.3.0 (#58) published; release PR #69 (v1.4.0) open.
   Post-M6 editor work #52–#68 shipped without milestone assignment.
@@ -80,8 +80,7 @@
 
 ## Blocked / open
 
-- SPEC-0006 decisions Q1–Q5 (signals scope, rich-text storage, inheritance
-  depth, groups/`%` semantics, style presets) - recommendations recorded in
-  the spec, awaiting owner confirmation.
-- Custom-code snippets (SPEC-0006 R22) blocked on a security ADR.
-- Stray M4 milestone #5 open with zero issues; close pending owner go-ahead.
+- Custom-code snippets (SPEC-0006 R22) blocked on a security ADR (deferred
+  by design; does not block other M7 slices).
+- First tranche: M7.3 typed link destinations (core + picker), confirmed
+  2026-12-18; then chrome/nav (M7.5) built on rename-safe page links.
