@@ -363,6 +363,7 @@ export function Inspector({
           badgeText={stateValue !== undefined ? `Set in ${stateTab} state` : undefined}
           badgeTone="accent"
           tokenGroups={tokenGroups}
+          pages={pages}
           onChange={(value) => onStateChange?.(stateTab, property.name, value)}
         />
       );
@@ -377,6 +378,7 @@ export function Inspector({
         badgeText={badge?.text}
         badgeTone={badge?.tone}
         tokenGroups={tokenGroups}
+        pages={pages}
         focusSignal={
           focusProperty?.property === property.name ? focusProperty.signal : undefined
         }

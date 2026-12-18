@@ -272,6 +272,34 @@ interface RenderContext {
   assetPaths: ReadonlySet<string>;
   warnings: string[];
   warnedRefs: Set<string>;
+  /** Project page id -> slug, for typed link destinations (SPEC-0006 R1). */
+  slugByPageId: ReadonlyMap<string, string>;
+  /** Page slug -> element HTML ids present on that page (fragment checks). */
+  idsBySlug: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+function stringProp(node: SceneNode, name: string): string {
+  const value = node.props[name];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function warnOnce(ctx: RenderContext, key: string, message: string): void {
+  if (ctx.warnedRefs.has(key)) return;
+  ctx.warnedRefs.add(key);
+  ctx.warnings.push(message);
+}
+
+/** Warn when a link fragment matches no element id on the target page. */
+function validateFragment(ctx: RenderContext, targetSlug: string, fragment: string): void {
+  if (!fragment) return;
+  const ids = ctx.idsBySlug.get(targetSlug);
+  if (ids && !ids.has(fragment)) {
+    warnOnce(
+      ctx,
+      `frag:${targetSlug}#${fragment}`,
+      `Link fragment "#${fragment}" matches no element id on page "${targetSlug || 'home'}".`,
+    );
+  }
 }
 
 function rewriteAssetAttr(name: string, value: string, ctx: RenderContext): string {
@@ -305,10 +333,47 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string
   const attributes = resolveAttributes(def, node);
   const content = resolveContent(def, node);
 
+  // Typed link destination (SPEC-0006 R1): a consumed page-id prop resolves
+  // to a depth-correct href here; the authored href string stays the
+  // external/asset fallback. A fragment without a page targets this page.
+  const linkPageId = stringProp(node, 'href-page-id');
+  const linkFragment = stringProp(node, 'href-fragment');
+  let overrideHref: string | null = null;
+  let isCurrentPageLink = false;
+  if (linkPageId) {
+    const targetSlug = ctx.slugByPageId.get(linkPageId);
+    if (targetSlug !== undefined) {
+      overrideHref = pageHref(ctx.slug, targetSlug);
+      if (linkFragment) overrideHref += `#${linkFragment}`;
+      validateFragment(ctx, targetSlug, linkFragment);
+      isCurrentPageLink = targetSlug === ctx.slug;
+    } else {
+      warnOnce(
+        ctx,
+        `page:${linkPageId}`,
+        `Link points to missing page "${linkPageId}" (it will link to "#" in the exported site).`,
+      );
+      overrideHref = '#';
+    }
+  } else if (linkFragment) {
+    overrideHref = `#${linkFragment}`;
+    validateFragment(ctx, ctx.slug, linkFragment);
+    isCurrentPageLink = true;
+  }
+
   const attrParts = [`class="${escapeAttr(className)}"`];
   for (const [name, value] of Object.entries(attributes)) {
-    attrParts.push(`${name}="${escapeAttr(rewriteAssetAttr(name, value, ctx))}"`);
+    if (name === 'href' && overrideHref === null && value.startsWith('#') && value.length > 1) {
+      validateFragment(ctx, ctx.slug, value.slice(1));
+    }
+    const rendered =
+      name === 'href' && overrideHref !== null ? overrideHref : rewriteAssetAttr(name, value, ctx);
+    attrParts.push(`${name}="${escapeAttr(rendered)}"`);
   }
+  if (overrideHref !== null && !('href' in attributes)) {
+    attrParts.push(`href="${escapeAttr(overrideHref)}"`);
+  }
+  if (isCurrentPageLink && !('aria-current' in attributes)) attrParts.push('aria-current="page"');
   if (def.tag === 'iframe' && !('sandbox' in attributes)) attrParts.push('sandbox=""');
   const open = `<${def.tag} ${attrParts.join(' ')}`;
   if (VOID_TAGS.has(def.tag)) return `${pad}${open} />`;
@@ -514,6 +579,19 @@ export function exportSite(
 
   const expanded = orderedPages.map((page) => expandPage(project, page, warnings));
 
+  // Typed link destinations (SPEC-0006 R1/R2): page id -> slug resolution and
+  // per-page element ids for fragment validation, over the expanded trees.
+  const slugByPageId = new Map(project.pages.map((entry) => [entry.id, entry.slug]));
+  const idsBySlug = new Map<string, ReadonlySet<string>>();
+  for (const exp of expanded) {
+    const ids = new Set<string>();
+    walkNodes(exp.baseRoot, (node) => {
+      const id = stringProp(node, 'id');
+      if (id) ids.add(id);
+    });
+    idsBySlug.set(exp.page.slug, ids);
+  }
+
   // Sanitized class names must stay unique across the shared stylesheet
   // (slugs a-b vs a/b, ids with separators) — fail loudly instead of
   // silently merging unrelated rules (review fix #13).
@@ -552,6 +630,8 @@ export function exportSite(
       assetPaths: manifestPaths,
       warnings,
       warnedRefs,
+      slugByPageId,
+      idsBySlug,
     };
     files[pageOutputPath(exp.page.slug)] = renderPageHtml(project, exp, ctx, {
       runtimeKey: (runtimeEntries[exp.page.slug]?.length ?? 0) > 0 ? exp.page.slug : undefined,
@@ -575,6 +655,11 @@ export function exportSite(
     }
   }
   const rootExp: ExpandedPage = { ...homeExpanded, page: { ...homePage, slug: '' }, classByNodeId: rootClasses };
+  // The root alias shares the home tree, so its fragment targets are the
+  // home page's ids under the '' key (SPEC-0006 R1 alias safety).
+  if (homePage.slug !== '' && !idsBySlug.has('')) {
+    idsBySlug.set('', idsBySlug.get(homePage.slug) ?? new Set<string>());
+  }
   const rootCtx: RenderContext = {
     slug: '',
     depth: 0,
@@ -582,6 +667,8 @@ export function exportSite(
     assetPaths: manifestPaths,
     warnings,
     warnedRefs,
+    slugByPageId,
+    idsBySlug,
   };
   // The root alias renders home classes under the `home` prefix, so its
   // runtime entries get their own key and selectors.

@@ -202,3 +202,75 @@ describe('static site export (M4)', () => {
     expect(files['robots.txt']).not.toContain('Sitemap:');
   });
 });
+
+describe('typed link destinations (M7 SPEC-0006 R1/R2)', () => {
+  function linkNode(extra: Record<string, string> = {}): SceneNode {
+    const node = createNode('link');
+    return { ...node, props: { ...node.props, ...extra } };
+  }
+
+  it('resolves page-id links depth-correctly and survives slug renames', () => {
+    const { project, pages, assets } = sampleProject();
+    const post = createPage({ id: 'post', name: 'Post', slug: 'blog/post', title: 'Post' });
+    post.root.children = [linkNode({ 'href-page-id': 'about' }), linkNode({ 'href-page-id': 'home' })];
+    pages.home.root.children = [linkNode({ 'href-page-id': 'about' })];
+    project.pages.push({ id: 'post', slug: 'blog/post' });
+    // Rename-safe: the stored value is the page id, so a slug change in both
+    // the entry and the page file re-resolves at export with no link edits.
+    project.pages[1].slug = 'company';
+    pages.about.slug = 'company';
+    const allPages = { ...pages, post };
+    const { files, warnings } = exportSite(project, allPages, assets);
+    expect(warnings).toEqual([]);
+    expect(files['index.html'] as string).toContain('href="company/index.html"');
+    const postHtml = files['blog/post/index.html'] as string;
+    expect(postHtml).toContain('href="../../company/index.html"');
+    expect(postHtml).toContain('href="../../index.html"');
+  });
+
+  it('emits element ids, resolves fragments and warns on missing targets', () => {
+    const { project, pages, assets } = sampleProject();
+    const section = {
+      ...createNode('section'),
+      props: { ...createNode('section').props, id: 'team' },
+      children: [heading('Team')],
+    };
+    pages.home.root.children = [
+      section,
+      linkNode({ 'href-page-id': 'about', 'href-fragment': 'crew' }),
+      linkNode({ 'href-fragment': 'team' }),
+      linkNode({ 'href-page-id': 'about', 'href-fragment': 'missing' }),
+    ];
+    pages.about.root.children = [heading('About page', { id: 'crew' })];
+    const { files, warnings } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+    expect(home).toContain('id="team"');
+    expect(home).toContain('href="about/index.html#crew"');
+    expect(home).toContain('href="#team"');
+    expect(home).toContain('href="about/index.html#missing"');
+    expect(warnings.some((w) => w.includes('"#missing"') && w.includes('about'))).toBe(true);
+    expect(files['about/index.html'] as string).toContain('id="crew"');
+  });
+
+  it('warns and falls back to "#" for a missing target page', () => {
+    const { project, pages, assets } = sampleProject();
+    pages.home.root.children = [linkNode({ 'href-page-id': 'ghost' })];
+    const { files, warnings } = exportSite(project, pages, assets);
+    expect(files['index.html'] as string).toContain('href="#"');
+    expect(warnings.some((w) => w.includes('missing page "ghost"'))).toBe(true);
+  });
+
+  it('marks self-links aria-current and leaves legacy external hrefs verbatim', () => {
+    const { project, pages, assets } = sampleProject();
+    pages.about.root.children = [
+      heading('About page'),
+      linkNode({ 'href-page-id': 'about' }),
+      linkNode({ href: 'https://example.com/x' }),
+    ];
+    const { files, warnings } = exportSite(project, pages, assets);
+    const about = files['about/index.html'] as string;
+    expect(about).toContain('aria-current="page"');
+    expect(about).toContain('href="https://example.com/x"');
+    expect(warnings).toEqual([]);
+  });
+});

@@ -47,6 +47,8 @@ interface NodeViewProps {
   /** Preview mode (M6 #44): clicks/hover/submit fire actions instead of selecting. */
   previewMode?: boolean;
   onPreviewEvent?: (nodeId: string, trigger: 'click' | 'hover' | 'submit') => void;
+  /** Preview: a typed page-destination link was clicked (SPEC-0006 R1). */
+  onPreviewLinkPage?: (pageId: string, fragment: string) => void;
   /** Canvas body-drag start (M6 #39/#41), suppressed in preview mode. */
   onNodePointerDown?: (nodeId: string, event: ReactPointerEvent) => void;
   /** Live drop indicator (M6 #39): model node id + zone. */
@@ -75,7 +77,7 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onPreviewLinkPage, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
   const [editingContent, setEditingContent] = useState(false);
   const contentEditRef = useRef<HTMLElement | null>(null);
   const cancelContentEditRef = useRef(false);
@@ -250,6 +252,12 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
     props.onClick = (event: MouseEvent) => {
       if (previewMode) {
         firePreview(event, 'click');
+        // Typed page destination (SPEC-0006 R1): switch pages like a
+        // navigate action; actions on the same node already fired above.
+        const effective = effectivePropsById?.get(node.id) ?? node.props;
+        const pageId = typeof effective['href-page-id'] === 'string' ? effective['href-page-id'] : '';
+        const fragment = typeof effective['href-fragment'] === 'string' ? effective['href-fragment'] : '';
+        if (pageId) onPreviewLinkPage?.(pageId, fragment);
         return;
       }
       event.preventDefault();
@@ -327,6 +335,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
         assetUrlForPath={assetUrlForPath}
         previewMode={previewMode}
         onPreviewEvent={onPreviewEvent}
+        onPreviewLinkPage={onPreviewLinkPage}
         onNodePointerDown={onNodePointerDown}
         dropTarget={dropTarget}
         onContentChange={onContentChange}
