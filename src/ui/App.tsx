@@ -72,7 +72,7 @@ import {
   undoSession,
   type EditorSession,
 } from '../core/session';
-import { countTokenRefs, removeToken, upsertToken } from '../core/tokens';
+import { collectTokenUsages, removeToken, upsertToken } from '../core/tokens';
 import {
   isPseudoType,
   type AssetEntry,
@@ -460,16 +460,12 @@ export function App() {
     return counts;
   }, [snapshot, project]);
 
+  // One memoized usage walk per document change (SPEC-0007 S2), replacing
+  // per-token full-tree walks on every render; counts include stateProps.
+  const tokenUsages = useMemo(() => collectTokenUsages(project, snapshot.pages), [project, snapshot.pages]);
   const tokenUsageFor = useCallback(
-    (tokenId: string) =>
-      countTokenRefs(
-        [
-          ...Object.values(sessionRef.current.history.present.pages).map((p) => p.root),
-          ...sessionRef.current.history.present.project.components.map((def) => def.root),
-        ],
-        tokenId,
-      ),
-    [],
+    (tokenId: string) => tokenUsages.get(tokenId)?.length ?? 0,
+    [tokenUsages],
   );
 
   // -- M4 IO derivations -------------------------------------------------------

@@ -81,6 +81,11 @@
   into a Godot-style folded tab drawer under the canvas (sash drag/keyboard
   resize, maximize, persisted layout); hierarchy owns the full-height left
   panel with its own scroll. 315 Vitest tests green.
+- M8 S2 token dependency core (SPEC-0007 R10): `collectTokenUsages` in
+  `src/core/tokens.ts` with per-entry provenance (page/component, node,
+  property, kind/breakpoint/state/slot); `countTokenRefs` now delegates to
+  it, fixing stateProps undercounting; App memoizes one walk per document
+  change instead of O(tokens × nodes) per render.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
