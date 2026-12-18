@@ -27,5 +27,6 @@ it into code. Issues implement specs; ADRs record architectural decisions made a
 | [SPEC-0005](SPEC-0005-m6-editor-completeness.md) | M6 editor completeness (viewport/drag/layout/pseudos/actions/e2e) | implemented |
 | [SPEC-0006](SPEC-0006-m7-publish-ready.md) | M7 publish-ready sites + Godot workflow parity (links, chrome, forms, folder export, signals/groups/presets) | accepted |
 | [SPEC-0007](SPEC-0007-drawer-print-tokens.md) | Editor layout v2: bottom drawer, print designs (A4/Letter HTML), token resources + dependency map | accepted |
+| [SPEC-0008](SPEC-0008-animations-radial.md) | Radial container, animation clips & timeline editor (CSS-first export) | accepted |
 
 Template: [SPEC-0000-template.md](SPEC-0000-template.md).

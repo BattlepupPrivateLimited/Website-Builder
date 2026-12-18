@@ -12,6 +12,10 @@
   inline nodes; deep exposing sequenced; groups/`%` + style-preset defaults
   adopted; custom code ADR-gated. Tracking issue #70; stray M4 milestone #5
   closed.
+- **SPEC-0008 (proposed M9)**: radial container + animation clips/timeline
+  accepted agent-side per owner directive 2026-12-18 (autonomous,
+  industry-practice-led; final styling pass last). Research: MDN CSS
+  Animations/WAAPI, Godot AnimationPlayer.
 - **SPEC-0007 / M8 (GitHub milestone #9, tracking #77)**: bottom drawer /
   print formats / token-resource editor accepted 2026-12-18. Decisions:
   Godot-style folded drawer, centre-column (hierarchy owns the left panel),

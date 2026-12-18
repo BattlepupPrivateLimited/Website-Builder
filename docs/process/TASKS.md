@@ -92,4 +92,15 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [ ] S4 Print model (`kind`/`printFormat`) + parser/validator + create dialog + PageList groups + settings
 - [ ] S5 PrintFrame canvas (true-size, clipped, safe-area/overflow) + inspector scope note
 - [ ] S6 Print standalone HTML export + inline warnings
-- [ ] S7 Dependency graph (phase 2, only if owner promotes it)
+- [ ] S7 Dependency graph polish (transitive blast radius; graph itself ships in S3 per Q5)
+
+## M9 - Motion & radial layout (SPEC-0008)
+
+- [ ] A1 Bundle recovery to strict budget (JS ≤130 kB gzip; prerequisite)
+- [ ] A2 Radial container def/props + shared placement + canvas/export + arrange-as-radial
+- [ ] A3 Animation model + parser + sampling core + unit tests
+- [ ] A4 Timeline editor (drawer Animation tab, transport/scrub/keyframes)
+- [ ] A5 CSS keyframe export + reduced-motion override
+- [ ] A6 `play-animation` action kind (WAAPI runtime) + Preview parity
+- [ ] A7 Inspector Animate affordances
+- [ ] A8 Final styling pass (editor chrome polish, README/hero refresh)
