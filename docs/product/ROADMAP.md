@@ -66,3 +66,18 @@ tickets #35–#45): 255 Vitest tests + 7 Playwright golden flows green,
 
 **Exit:** designer builds, drags, previews interactions and exports a working
 interactive page without code; e2e golden flows green. — Met.
+
+## M7 - Publish-ready sites (proposed, SPEC-0006 draft)
+
+Typed link destinations + anchor targets, shared page chrome and nav derived
+from pages, publish-ready static-host forms, export-to-folder, SEO/head depth,
+export-safety parity (srcset/scheme gating), a functional carousel, bundle
+budget recovery, and the top Godot-parity workflows (pointer events, container
+sizing vocabulary, per-edge anchor offsets, signals Connect mode, groups/`%`
+unique names, style presets, rich text, focus basics). Custom-code snippets
+gated on a security ADR; CMS collections deferred to an M8 candidate.
+
+**Exit:** a multi-page site with shared chrome, working links/anchors/forms and
+a functional carousel exports to a folder and renders correctly standalone on
+any static host; e2e golden flows cover the publish paths. — Owner decisions
+confirmed 2026-12-18 (links first tranche); GitHub milestone #8, issue #70.

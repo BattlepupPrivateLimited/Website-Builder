@@ -21,7 +21,7 @@
 - One milestone per roadmap phase, created on GitHub when the phase starts, with a
   tracking issue: a milestone with zero issues never auto-closes (M0 stayed open
   after its PRs merged for exactly this reason). As of 2026-12-14: M0-M3 closed
-  (M3 merged #24), M4 (`milestone/5`) implemented per SPEC-0003, M5 (`milestone/6`) next.
+  (M3 merged #24), M4 (`milestone/5`) implemented per SPEC-0003, M5 (`milestone/6`) closed, M6 (`milestone/7`) implemented per SPEC-0005; M7 proposed in SPEC-0006 (milestone not yet created).
 - Specs live in `docs/specs/SPEC-NNNN-*.md`; issues implement them.
 
 ## Code

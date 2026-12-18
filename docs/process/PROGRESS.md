@@ -6,24 +6,18 @@
 
 ## Now
 
-- **Milestone**: M6 editor completeness (GitHub milestone #7) - implemented
-  per SPEC-0005 (tickets #35-#45), merged as #47 (milestone #7 closed;
-  post-merge Release run on `main` green under the org read-only default,
-  release PR #48 opened):
-  infra + 1.0.0, viewport pan/aspect/rulers/grid/snap, collapsible panels,
-  hybrid nesting constraints + grandfather warnings, legacy export retired,
-  full drag suite (palette/hierarchy/canvas) + reorder + Ctrl+G grouping,
-  universal layout surface + unit dropdowns, positioning system
-  (anchors/inset, pixel drag, z-order, overflow, align/distribute,
-  transforms), ::before/::after pseudo nodes + Hover/Focus/Active states +
-  scoped exposing, Card/Hero/Modal/Carousel presets, node actions +
-  Preview mode + export runtime, Playwright golden flows. Evidence:
-  255 Vitest tests + 7 Playwright tests green locally and in CI (build,
-  e2e, lighthouse, pr-title all green on #47), `npm run build` green,
-  bundle JS 129.3 kB gzip / CSS 4.6 kB gzip (within budget). Org read-only
-  + ruleset bypass verified post-merge (see DEPLOYMENT.md).
-- **State**: M5 merged (#31, squash `367b664`); `website-builder-v0.2.0`
-  published. Version bumped to **1.0.0** for MVP (M6 #35).
+- **Milestone**: M7 - Publish-ready sites (GitHub milestone #8) — SPEC-0006
+  accepted 2026-12-18 on branch `docs/spec-0006-m7-publish-ready`. Owner
+  decisions: links first; signals presentation-only; rich text as nested
+  inline nodes; deep exposing sequenced; groups/`%` + style-preset defaults
+  adopted; custom code ADR-gated. Tracking issue #70; stray M4 milestone #5
+  closed.
+- **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
+  v1.2.0 (#53), v1.3.0 (#58) published; release PR #69 (v1.4.0) open.
+  Post-M6 editor work #52–#68 shipped without milestone assignment.
+  Baseline verified 2026-12-18: 300 Vitest tests + 9 Playwright golden
+  flows green, `npm run build` green; JS bundle 137.8 kB gzip over the
+  130 kB budget (warn-only, see SPEC-0006 R11).
 
 ## Done
 
@@ -77,12 +71,16 @@
 
 ## Next
 
-1. Done: release PR #48 merged (admin bypass, no empty-commit ritual);
-   `website-builder-v1.1.0` published with main CI/Deploy/Release green.
-   M6 merged as #47, milestone #7 closed.
-2. Follow-up (post-M6 candidates): functional carousel, raw-JS Advanced,
-   export-to-folder (`dist-site/`).
+1. Owner decisions on SPEC-0006 Open questions (Q1–Q5, custom-code ADR,
+   collections deferral, GitHub milestone housekeeping); then accept the spec
+   and cut M7 tickets (M7.0).
+2. First implementation tranche per owner confirmation (links vs quick wins
+   vs chrome vs publish flow - see SPEC-0006 Implementation notes).
+3. Release PR #69 (v1.4.0) still open on the release-please branch.
 
 ## Blocked / open
 
-- Component/state-store choice (ADR needed).
+- Custom-code snippets (SPEC-0006 R22) blocked on a security ADR (deferred
+  by design; does not block other M7 slices).
+- First tranche: M7.3 typed link destinations (core + picker), confirmed
+  2026-12-18; then chrome/nav (M7.5) built on rename-safe page links.
