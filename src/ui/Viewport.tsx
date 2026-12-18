@@ -512,6 +512,12 @@ const BreakpointFrame = memo(function BreakpointFrame({
     return new Map([[target.dataset.nodeId, override]]);
   }, [preview, box, selectedId, instanceIds]);
 
+  // Typed link destinations (SPEC-0006 R1): preview clicks on links with a
+  // page destination switch pages through the same navigate path as actions.
+  const previewLinkPage = (pageId: string) => {
+    onPreviewNavigate?.({ id: `preview-link-${pageId}`, trigger: 'click', kind: 'navigate', pageId });
+  };
+
   const performAction = (action: NodeAction) => {
     if (action.kind === 'navigate') {
       onPreviewNavigate?.(action);
@@ -620,6 +626,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 assetUrlForPath={assetUrlForPath}
                 previewMode={previewMode}
                 onPreviewEvent={(id, trigger) => fireActions(id, trigger)}
+                onPreviewLinkPage={previewLinkPage}
                 onNodePointerDown={onCanvasNodePointerDown}
                 dropTarget={dropTarget}
                 onContentChange={onContentChange}

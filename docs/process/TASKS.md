@@ -73,7 +73,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] M7.0 Accept SPEC-0006 (owner decisions 2026-12-18); GitHub milestone #8 + tracking issue #70 created, stray M4 #5 closed (custom-code ADR still gates M7.11)
 - [ ] M7.1 Export-safety parity (srcset, data: gating, navigate relativise) + head/SEO depth + form prop additions
 - [ ] M7.2 Bundle split back under strict budget (JS 137.8 > 130 kB gzip)
-- [ ] M7.3 Typed link destinations + anchor targets + destination picker
+- [x] M7.3 Typed link destinations + anchor targets + destination picker (#72)
 - [ ] M7.4 Export site to folder (`dist-site/`, managed cleanup, ZIP fallback)
 - [ ] M7.5 Shared chrome (project header/footer components + per-page opt-out) + nav fields/aria
 - [ ] M7.6 Functional carousel (runtime index state + preset rewiring)

@@ -38,6 +38,9 @@ describe('built-in element library', () => {
         // The component-slot `slot` prop is consumed by component expansion
         // (slotNameOf), not by style/attribute resolution.
         if (def.type === 'component-slot' && property.name === 'slot') continue;
+        // Typed link destinations are consumed by the site renderer
+        // (SPEC-0006 R1), not by style/attribute resolution.
+        if (property.name === 'href-page-id' || property.name === 'href-fragment') continue;
         // Pseudo content becomes the CSS `content` declaration (M6 #42).
         if ((def.type === 'pseudo-before' || def.type === 'pseudo-after') && property.name === 'content') continue;
         expect(

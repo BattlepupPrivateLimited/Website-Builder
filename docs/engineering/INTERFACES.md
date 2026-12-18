@@ -31,7 +31,13 @@ interface PropertyDef<T = unknown> {
 ```
 
 Adding a new widget means extending `ValueType`/`PropertyHint` and the inspector switch - not
-special-casing a node.
+special-casing a node. `PropertyHint.PageLink` (SPEC-0006 R1) is the page
+destination picker: `InspectorField` receives project `pages` (id/name/slug)
+from `Inspector` and renders a select storing the page id rename-safely;
+PageLink fields are excluded from token binding. Consumed props with no
+css/attr/content mapping (link `href-page-id`/`href-fragment`, like
+`component-slot`'s `slot`) are resolved by their consumer (site renderer)
+and exempted by name in the element-library invariant test.
 
 ## Document commands (`src/core/document.ts`)
 

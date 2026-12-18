@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BREAKPOINTS } from '../core/breakpoints';
 import { exportedProp } from '../core/properties';
 import { registerNode } from '../core/registry';
-import { PropertyUsage, type Breakpoint, type PropertyDef, type SceneNode } from '../core/types';
+import { PropertyHint, PropertyUsage, type Breakpoint, type PropertyDef, type SceneNode } from '../core/types';
 import { Inspector, isContextuallyVisible } from './Inspector';
+import { InspectorField } from './InspectorField';
 
 registerNode({
   type: 'test/heading',
@@ -160,5 +161,37 @@ describe('Inspector breakpoint editing', () => {
     fireEvent.change(screen.getByLabelText('Font Size'), { target: { value: '18px' } });
     expect(handlers.onChange).toHaveBeenCalledWith('font-size', '18px');
     expect(handlers.onChangeAtBreakpoint).not.toHaveBeenCalled();
+  });
+});
+
+describe('PageLink destination picker (SPEC-0006 R1)', () => {
+  const pageProp = exportedProp({
+    name: 'href-page-id',
+    label: 'Link Page',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.PageLink,
+  });
+  const pages = [
+    { id: 'home', name: 'Home', slug: '' },
+    { id: 'about', name: 'About', slug: 'about' },
+  ];
+
+  afterEach(() => cleanup());
+
+  it('lists project pages and writes the page id (rename-safe)', () => {
+    const onChange = vi.fn();
+    render(<InspectorField property={pageProp} value="" pages={pages} onChange={onChange} />);
+    const select = screen.getByLabelText('Link Page') as HTMLSelectElement;
+    expect(select.tagName).toBe('SELECT');
+    expect(screen.getByRole('option', { name: 'Not set (use Destination URL)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'About (about)' })).toBeTruthy();
+    fireEvent.change(select, { target: { value: 'about' } });
+    expect(onChange).toHaveBeenCalledWith('about');
+  });
+
+  it('shows a missing-page option for a dangling stored id', () => {
+    render(<InspectorField property={pageProp} value="ghost" pages={pages} onChange={() => undefined} />);
+    expect(screen.getByRole('option', { name: 'ghost (missing page)' })).toBeTruthy();
   });
 });

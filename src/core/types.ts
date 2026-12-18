@@ -25,6 +25,8 @@ export enum PropertyHint {
   Multiline = 'multiline',
   /** URL / file path. */
   Url = 'url',
+  /** Internal page picker (options supplied by the inspector page context). */
+  PageLink = 'page-link',
 }
 
 /** Godot-style usage flags. Combine with bitwise OR. */

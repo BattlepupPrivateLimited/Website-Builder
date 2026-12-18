@@ -10,10 +10,19 @@ import {
 import { findToken, formatPropertyValue, isTokenRef, tokenRef } from '../core/tokens';
 import { PropertyHint, PropertyUsage, type PropertyDef, type TokenGroup } from '../core/types';
 
+/** Page option for PageLink fields (SPEC-0006 R1); supplied by the inspector. */
+export interface InspectorPageOptionRef {
+  id: string;
+  name: string;
+  slug: string;
+}
+
 interface InspectorFieldProps {
   property: PropertyDef;
   value: unknown;
   onChange: (value: unknown) => void;
+  /** Project pages for PageLink (page destination) fields. */
+  pages?: readonly InspectorPageOptionRef[];
   /** Override status shown under the control, e.g. "Overridden here". */
   badgeText?: string;
   badgeTone?: 'accent' | 'muted';
@@ -31,14 +40,15 @@ interface InspectorFieldProps {
  */
 export function isTokenEligible(property: PropertyDef): boolean {
   return (
-    property.type === 'string' ||
-    property.type === 'color' ||
-    property.hint === PropertyHint.CssLength
+    property.hint !== PropertyHint.PageLink &&
+    (property.type === 'string' ||
+      property.type === 'color' ||
+      property.hint === PropertyHint.CssLength)
   );
 }
 
 /** One Godot-style property row: label + widget chosen from type/hint. */
-export function InspectorField({ property, value, onChange, badgeText, badgeTone, onReset, tokenGroups, focusSignal }: InspectorFieldProps) {
+export function InspectorField({ property, value, onChange, pages, badgeText, badgeTone, onReset, tokenGroups, focusSignal }: InspectorFieldProps) {
   const id = `prop-${property.name}`;
   useEffect(() => {
     if (focusSignal === undefined) return;
@@ -168,6 +178,29 @@ export function InspectorField({ property, value, onChange, badgeText, badgeTone
       break;
 
     default: {
+      // Page destination picker (SPEC-0006 R1): stores the page id, resolved
+      // to a depth-correct href at export; empty = use the Destination URL.
+      if (property.hint === PropertyHint.PageLink) {
+        const current = String(displayValue ?? '');
+        const known = (pages ?? []).some((page) => page.id === current);
+        control = (
+          <select
+            id={id}
+            value={current}
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
+          >
+            <option value="">Not set (use Destination URL)</option>
+            {(pages ?? []).map((page) => (
+              <option key={page.id} value={page.id}>
+                {page.name} ({page.slug || 'home'})
+              </option>
+            ))}
+            {current !== '' && !known && <option value={current}>{current} (missing page)</option>}
+          </select>
+        );
+        break;
+      }
       // CssLength unit dropdown (SPEC-0005 Req 21): simple "<number><unit>"
       // values edit as numeric + unit select; keywords and freeform
       // multi-value strings keep the plain text editor.

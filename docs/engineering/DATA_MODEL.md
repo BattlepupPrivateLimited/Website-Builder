@@ -130,6 +130,16 @@ Nesting is structurally free except hard parent rules on defs
 (`allowedParentTypes`: li, table parts, option, figcaption) enforced in
 core tree ops; pre-existing violations load with warnings (grandfathered).
 
+M7 typed link destinations (SPEC-0006 R1/R2): `link`/`area` nodes may carry
+consumed string props `href-page-id` (a project page id) and `href-fragment`
+(an anchor id without `#`). The site renderer resolves them at export to
+depth-correct hrefs (`pageHref`, root-alias-safe); a set page id wins over the
+legacy `href` string, a fragment alone targets the same page, and a missing
+page or unmatched fragment warns and falls back. A universal `id` prop on
+every built-in def emits the HTML `id` attribute when set (omitted when
+empty) so fragments have targets. All additive on format v1: older files lack
+the props and export unchanged.
+
 Override resolution (mobile-first): for breakpoint B, the effective value of a property is the
 value from the nearest enabled breakpoint with width <= B.width, falling back to the base.
 Disabled breakpoints are skipped (overrides retained); removing a breakpoint drops its

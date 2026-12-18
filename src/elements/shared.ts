@@ -568,6 +568,18 @@ export const universalProps: PropertyDef[] = [
   ...boxPerSideProps,
   ...positioningProps,
   ...transformProps,
+  // Anchor target (SPEC-0006 R2): emitted as the HTML id when set; omitted
+  // when empty so existing exports stay byte-identical. Defs that already
+  // declare `id` (button/input/textarea/select) keep their own prop.
+  exportedProp({
+    name: 'id',
+    label: 'HTML ID',
+    type: 'string',
+    default: '',
+    group: 'Content',
+    attr: 'id',
+    tooltip: 'Anchor target emitted on this element, e.g. team. Link Fragment fields can point here.',
+  }),
 ];
 
 /** Property names consumed directly by `resolveStyle` (no own css slot). */

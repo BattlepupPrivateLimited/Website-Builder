@@ -280,6 +280,26 @@ const coreNodeDefs: NodeDef[] = [
         hint: PropertyHint.Url,
         group: 'Content',
         attr: 'href',
+        tooltip: 'External URL, email, phone or asset path. Ignored when Link Page is set.',
+      }),
+      // SPEC-0006 R1: consumed (no attr) - resolved to a depth-correct page
+      // href at export via pageHref, rename-safe because it stores the page id.
+      exportedProp({
+        name: 'href-page-id',
+        label: 'Link Page',
+        type: 'string',
+        default: '',
+        hint: PropertyHint.PageLink,
+        group: 'Content',
+        tooltip: 'Internal page this link opens. Overrides Destination URL when set.',
+      }),
+      exportedProp({
+        name: 'href-fragment',
+        label: 'Fragment',
+        type: 'string',
+        default: '',
+        group: 'Content',
+        tooltip: 'Anchor id on the target page, without #, e.g. team.',
       }),
       exportedProp({
         name: 'text-decoration',
@@ -1178,6 +1198,24 @@ const extendedNodeDefs: NodeDef[] = [
       stringAttrProp('coords', 'Coordinates'),
       stringAttrProp('shape', 'Shape'),
       stringAttrProp('href', 'Destination', { hint: PropertyHint.Url }),
+      // SPEC-0006 R1: consumed page destination, resolved at export.
+      exportedProp({
+        name: 'href-page-id',
+        label: 'Link Page',
+        type: 'string',
+        default: '',
+        hint: PropertyHint.PageLink,
+        group: 'Content',
+        tooltip: 'Internal page this area opens. Overrides Destination URL when set.',
+      }),
+      exportedProp({
+        name: 'href-fragment',
+        label: 'Fragment',
+        type: 'string',
+        default: '',
+        group: 'Content',
+        tooltip: 'Anchor id on the target page, without #, e.g. team.',
+      }),
     ],
   },
   {
