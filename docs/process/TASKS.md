@@ -67,3 +67,19 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Presets: Card, Hero, Modal, Carousel shell (#43)
 - [x] Node actions + Preview mode + export runtime (#44)
 - [x] Playwright e2e golden flows + closeout (#45)
+
+## M7 - Publish-ready sites (SPEC-0006 draft, decisions pending)
+
+- [ ] M7.0 Accept SPEC-0006 + ADRs (link destination shape, custom-code go/no-go); create GitHub milestone + tracking issue
+- [ ] M7.1 Export-safety parity (srcset, data: gating, navigate relativise) + head/SEO depth + form prop additions
+- [ ] M7.2 Bundle split back under strict budget (JS 137.8 > 130 kB gzip)
+- [ ] M7.3 Typed link destinations + anchor targets + destination picker
+- [ ] M7.4 Export site to folder (`dist-site/`, managed cleanup, ZIP fallback)
+- [ ] M7.5 Shared chrome (project header/footer components + per-page opt-out) + nav fields/aria
+- [ ] M7.6 Functional carousel (runtime index state + preset rewiring)
+- [ ] M7.7 Form provider presets (Netlify/Formspree/generic) + publish warnings + Preview testability
+- [ ] M7.8 Godot quick wins: honest eye toggle, pointer events, Fill/Expand chips + min/max sizes, anchor per-edge offsets/grid
+- [ ] M7.9 Signals presentation / groups + `%` names / style presets / focus basics (per Q1/Q4/Q5)
+- [ ] M7.10 Rich text (BBCode-lite) / deep component exposing (per Q2/Q3)
+- [ ] M7.11 Custom-code snippets (only after security ADR)
+- [ ] M7.12 Playwright golden flows for M7 publish paths + docs closeout
