@@ -81,3 +81,15 @@ gated on a security ADR; CMS collections deferred to an M8 candidate.
 a functional carousel exports to a folder and renders correctly standalone on
 any static host; e2e golden flows cover the publish paths. — Owner decisions
 confirmed 2026-12-18 (links first tranche); GitHub milestone #8, issue #70.
+
+## M8 - Editor layout, print & tokens (proposed, SPEC-0007 draft)
+
+Godot-style bottom drawer for tokens/assets (hierarchy owns the left panel),
+print designs as single-layout A4/Letter/custom HTML sheets, and a
+resource-style token editor with a where-used dependency map. Researched
+against Godot 4, Figma variables and MDN Paged Media; decisions pending.
+
+**Exit:** tokens/assets edited in the bottom drawer; a flyer builds on a
+true-size clipped A4 sheet and exports as one print-true HTML file; every
+token shows its usages and jumps to them. — Pending owner decisions in
+SPEC-0007 (Q1–Q6) and GitHub milestone creation.

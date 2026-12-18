@@ -12,6 +12,11 @@
   inline nodes; deep exposing sequenced; groups/`%` + style-preset defaults
   adopted; custom code ADR-gated. Tracking issue #70; stray M4 milestone #5
   closed.
+- **SPEC-0007 / M8 (GitHub milestone #9, tracking #77)**: bottom drawer /
+  print formats / token-resource editor accepted 2026-12-18. Decisions:
+  Godot-style folded drawer, centre-column (hierarchy owns the left panel),
+  print = PageFile kind + standalone HTML, margin-only v1, token dependency
+  graph now (list retained), token IDs immutable v1. First slice S1 drawer.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
   v1.2.0 (#53), v1.3.0 (#58) published; release PR #69 (v1.4.0) open.
   Post-M6 editor work #52–#68 shipped without milestone assignment.
