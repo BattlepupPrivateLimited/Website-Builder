@@ -86,7 +86,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## M8 - Editor layout, print & tokens (SPEC-0007 draft, decisions pending)
 
-- [ ] S1 Bottom drawer shell (tabs/sash/maximize, persisted) + bare Tokens/Assets panels + hierarchy full-height left panel
+- [x] S1 Bottom drawer shell (tabs/sash/maximize, persisted) + bare Tokens/Assets panels + hierarchy full-height left panel
 - [ ] S2 `collectTokenUsages` core (incl. stateProps fix) + tests
 - [ ] S3 Token resource editor: searchable list, one-token inspector, where-used pane + jumps
 - [ ] S4 Print model (`kind`/`printFormat`) + parser/validator + create dialog + PageList groups + settings

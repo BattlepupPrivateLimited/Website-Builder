@@ -98,6 +98,7 @@ import { loadEditorData, saveEditorData } from '../lib/storage';
 import { downloadBytes, MAX_ZIP_TOTAL_BYTES, unzipBytes, zipFiles } from '../lib/zip';
 import { exportSite } from '../render/site';
 import { AssetsPanel } from './AssetsPanel';
+import { BottomDrawer } from './BottomDrawer';
 import { ComponentInspector } from './ComponentInspector';
 import { ComponentsPanel } from './ComponentsPanel';
 import { HierarchyMenus } from './HierarchyMenus';
@@ -2326,21 +2327,6 @@ export function App() {
             onAdd={handleAddPage}
             onDelete={handleDeletePage}
           />
-          <TokenPanel
-            groups={project.tokens}
-            onUpsert={handleUpsertToken}
-            onRemove={handleRemoveToken}
-            usageFor={tokenUsageFor}
-          />
-          <AssetsPanel
-            assets={project.assets ?? []}
-            presentPaths={presentAssetPaths}
-            refCounts={assetRefCounts}
-            canApply={canApplyAsset}
-            onImport={(files) => void handleImportAssets(files)}
-            onApply={handleApplyAsset}
-            onDelete={handleDeleteAsset}
-          />
         </aside>
 
         <PanelResizer side="left" width={leftPanelWidth} onResize={setLeftPanelWidth} />
@@ -2376,6 +2362,55 @@ export function App() {
             onContentChange={setNodeContent}
             onRequestFieldEdit={requestFieldEdit}
             onNodeContextMenu={openNodeContextMenu}
+          />
+          <BottomDrawer
+            tokenCount={project.tokens.reduce((count, group) => count + group.tokens.length, 0)}
+            assetCount={(project.assets ?? []).length}
+            tokensAction={
+              <button
+                type="button"
+                className="button ghost drawer-action"
+                onClick={() => document.getElementById('new-token-name')?.focus()}
+              >
+                + New token
+              </button>
+            }
+            assetsAction={
+              <label className="button ghost page-add-button file-button">
+                Import
+                <input
+                  type="file"
+                  multiple
+                  aria-label="Import asset files"
+                  onChange={(event) => {
+                    const files = [...(event.target.files ?? [])];
+                    if (files.length > 0) void handleImportAssets(files);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+            }
+            tokens={
+              <TokenPanel
+                bare
+                groups={project.tokens}
+                onUpsert={handleUpsertToken}
+                onRemove={handleRemoveToken}
+                usageFor={tokenUsageFor}
+              />
+            }
+            assets={
+              <AssetsPanel
+                bare
+                assets={project.assets ?? []}
+                presentPaths={presentAssetPaths}
+                refCounts={assetRefCounts}
+                canApply={canApplyAsset}
+                onImport={(files) => void handleImportAssets(files)}
+                onApply={handleApplyAsset}
+                onDelete={handleDeleteAsset}
+              />
+            }
           />
         </main>
 

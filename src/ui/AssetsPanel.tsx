@@ -2,6 +2,8 @@ import type { AssetEntry } from '../core/types';
 import { CollapsibleSection } from './CollapsibleSection';
 
 interface AssetsPanelProps {
+  /** Bottom-drawer mount (SPEC-0007): no section chrome; Import lives in the drawer bar. */
+  bare?: boolean;
   assets: readonly AssetEntry[];
   /** Manifest paths whose bytes are loaded in this session. */
   presentPaths: ReadonlySet<string>;
@@ -22,29 +24,9 @@ function formatSize(size?: number): string {
 }
 
 /** Project assets (M4): import with dedupe, apply to the selected media node, guarded delete. */
-export function AssetsPanel({ assets, presentPaths, refCounts, canApply, onImport, onApply, onDelete }: AssetsPanelProps) {
-  return (
-    <CollapsibleSection
-      id="assets"
-      title="Assets"
-      className="assets-panel"
-      ariaLabel="Project assets"
-      headerActions={
-        <label className="button ghost page-add-button file-button">
-          Import
-          <input
-            type="file"
-            multiple
-            aria-label="Import asset files"
-            onChange={(event) => {
-              const files = [...(event.target.files ?? [])];
-              if (files.length > 0) onImport(files);
-              event.target.value = '';
-            }}
-          />
-        </label>
-      }
-    >
+export function AssetsPanel({ bare = false, assets, presentPaths, refCounts, canApply, onImport, onApply, onDelete }: AssetsPanelProps) {
+  const content = (
+    <>
       {assets.length === 0 ? (
         <p className="panel-empty">No assets yet. Import images or media to use them from the inspector.</p>
       ) : (
@@ -96,6 +78,34 @@ export function AssetsPanel({ assets, presentPaths, refCounts, canApply, onImpor
           })}
         </ul>
       )}
+    </>
+  );
+  if (bare) {
+    return <div className="assets-panel">{content}</div>;
+  }
+  return (
+    <CollapsibleSection
+      id="assets"
+      title="Assets"
+      className="assets-panel"
+      ariaLabel="Project assets"
+      headerActions={
+        <label className="button ghost page-add-button file-button">
+          Import
+          <input
+            type="file"
+            multiple
+            aria-label="Import asset files"
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              if (files.length > 0) onImport(files);
+              event.target.value = '';
+            }}
+          />
+        </label>
+      }
+    >
+      {content}
     </CollapsibleSection>
   );
 }
