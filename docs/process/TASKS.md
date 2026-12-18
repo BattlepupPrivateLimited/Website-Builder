@@ -83,3 +83,13 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [ ] M7.10 Rich text (BBCode-lite) / deep component exposing (per Q2/Q3)
 - [ ] M7.11 Custom-code snippets (only after security ADR)
 - [ ] M7.12 Playwright golden flows for M7 publish paths + docs closeout
+
+## M8 - Editor layout, print & tokens (SPEC-0007 draft, decisions pending)
+
+- [ ] S1 Bottom drawer shell (tabs/sash/maximize, persisted) + bare Tokens/Assets panels + hierarchy full-height left panel
+- [ ] S2 `collectTokenUsages` core (incl. stateProps fix) + tests
+- [ ] S3 Token resource editor: searchable list, one-token inspector, where-used pane + jumps
+- [ ] S4 Print model (`kind`/`printFormat`) + parser/validator + create dialog + PageList groups + settings
+- [ ] S5 PrintFrame canvas (true-size, clipped, safe-area/overflow) + inspector scope note
+- [ ] S6 Print standalone HTML export + inline warnings
+- [ ] S7 Dependency graph (phase 2, only if owner promotes it)
