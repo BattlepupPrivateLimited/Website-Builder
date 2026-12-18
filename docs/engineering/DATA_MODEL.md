@@ -27,6 +27,7 @@ interface ProjectFile {
   settings: {
     baseUrl?: string;
     favicon?: string;
+    description?: string; // site-wide meta description fallback (M7 R8)
     language: string; // "en"
   };
   breakpoints: Breakpoint[];      // sorted ascending by width
@@ -199,7 +200,7 @@ Exported as `:root { --color-primary: #7b6cf6; }`. Token ids become custom prope
 | 404 | `404.html` = home content at root depth, title `404 — <project>` |
 | Actions (M6) | `runtime.js` + per-page `<script data-page>` **only when a page has actions**; action-free sites ship zero JS |
 | Pseudo/state (M6) | `.class::before/::after` and `.class:hover/:focus/:active` rules in `styles.css` (per-breakpoint diffs like base rules) |
-| SEO | `robots.txt` always; `sitemap.xml` only with a valid http(s) `baseUrl` |
+| SEO | `robots.txt` always; `sitemap.xml` only with a valid http(s) `baseUrl`; canonical + `og:title/description/url/type` when baseUrl set (404 is `noindex`, no canonical/copy) |
 
 ## Draft storage (M4, ADR-0006)
 

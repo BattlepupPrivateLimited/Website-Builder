@@ -206,6 +206,7 @@ const coreNodeDefs: NodeDef[] = [
         group: 'Content',
         attr: 'alt',
       }),
+      stringAttrProp('srcset', 'Responsive Sources', { hint: PropertyHint.Url }),
       exportedProp({
         name: 'object-fit',
         label: 'Fit',
@@ -1163,7 +1164,7 @@ const extendedNodeDefs: NodeDef[] = [
     allowedParentTypes: ['picture', 'video', 'audio'],
     properties: [
       stringAttrProp('src', 'Source URL', { hint: PropertyHint.Url }),
-      stringAttrProp('srcset', 'Source Set'),
+      stringAttrProp('srcset', 'Source Set', { hint: PropertyHint.Url }),
       stringAttrProp('type', 'Media Type'),
       stringAttrProp('media', 'Media Query'),
       stringAttrProp('sizes', 'Sizes'),

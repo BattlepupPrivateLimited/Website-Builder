@@ -24,4 +24,4 @@ export function sanitizeUrl(value: string, options: { allowDataMedia?: boolean }
 }
 
 /** Attribute names whose values are URLs in exported/canvas HTML. */
-export const URL_ATTRIBUTE_NAMES = new Set(['src', 'href', 'action', 'poster', 'cite', 'formaction']);
+export const URL_ATTRIBUTE_NAMES = new Set(['src', 'href', 'action', 'poster', 'cite', 'formaction', 'srcset']);

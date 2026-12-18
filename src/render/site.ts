@@ -283,7 +283,7 @@ function stringProp(node: SceneNode, name: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function warnOnce(ctx: RenderContext, key: string, message: string): void {
+function warnOnce(ctx: Pick<RenderContext, 'warnings' | 'warnedRefs'>, key: string, message: string): void {
   if (ctx.warnedRefs.has(key)) return;
   ctx.warnedRefs.add(key);
   ctx.warnings.push(message);
@@ -302,7 +302,13 @@ function validateFragment(ctx: RenderContext, targetSlug: string, fragment: stri
   }
 }
 
-function rewriteAssetAttr(name: string, value: string, ctx: RenderContext): string {
+/** Tags whose `src` may carry data: media (image contexts are inert). */
+const DATA_MEDIA_TAGS = new Set(['img', 'source', 'video', 'audio']);
+/** Tags where data:image/svg is inert (loaded as an image, never a document). */
+const SVG_DATA_TAGS = new Set(['img', 'source']);
+
+function rewriteAssetAttr(name: string, value: string, ctx: RenderContext, tag: string): string {
+  if (name === 'srcset') return rewriteSrcset(value, ctx);
   if (!URL_ATTRIBUTE_NAMES.has(name)) return value;
   const path = normalizeAssetRef(value);
   if (path) {
@@ -313,17 +319,73 @@ function rewriteAssetAttr(name: string, value: string, ctx: RenderContext): stri
     return relativizeAssetRef(path, ctx.depth);
   }
   // Scheme allowlist for everything else (review fix #4): javascript: etc.
-  // never ship in exported HTML.
-  const safe = sanitizeUrl(value, { allowDataMedia: name === 'src' || name === 'poster' });
-  if (safe === null) {
-    const key = `url:${value.slice(0, 60)}`;
-    if (!ctx.warnedRefs.has(key)) {
-      ctx.warnedRefs.add(key);
-      ctx.warnings.push(`Dropped unsafe URL "${value.slice(0, 60)}" in attribute ${name} during export.`);
-    }
+  // never ship in exported HTML. data: media is gated by tag (SPEC-0006 R9):
+  // iframe/embed documents must not receive data: URLs, and SVG data is
+  // allowed only in inert image contexts (the favicon path opts in itself).
+  const safe = sanitizeUrl(value, {
+    allowDataMedia: name === 'poster' || DATA_MEDIA_TAGS.has(tag),
+  });
+  const svgBlocked =
+    safe !== null && /^data:image\/svg/i.test(safe) && name !== 'poster' && !SVG_DATA_TAGS.has(tag);
+  if (safe === null || svgBlocked) {
+    warnOnce(
+      ctx,
+      `url:${value.slice(0, 60)}`,
+      `Dropped unsafe URL "${value.slice(0, 60)}" in attribute ${name} during export.`,
+    );
     return '#';
   }
   return safe;
+}
+
+/**
+ * Rewrite a srcset candidate list (SPEC-0006 R9): whitespace tokenisation
+ * (data URIs contain commas but no spaces), each URL asset-relativised or
+ * scheme-sanitised like `src`, unsafe candidates dropped with a warning.
+ */
+function rewriteSrcset(value: string, ctx: RenderContext): string {
+  const tokens = value.split(/\s+/).filter(Boolean);
+  const candidates: string[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    let url = tokens[i++];
+    const descriptors: string[] = [];
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+    } else {
+      while (i < tokens.length) {
+        const token = tokens[i++];
+        if (token.endsWith(',')) {
+          const descriptor = token.replace(/,+$/, '');
+          if (descriptor) descriptors.push(descriptor);
+          break;
+        }
+        descriptors.push(token);
+      }
+    }
+    if (!url) continue;
+    const path = normalizeAssetRef(url);
+    let rewritten: string;
+    if (path) {
+      if (!ctx.assetPaths.has(path)) {
+        warnOnce(ctx, path, `Referenced asset "${path}" is not in the project (it will 404 in the exported site).`);
+      }
+      rewritten = relativizeAssetRef(path, ctx.depth);
+    } else {
+      const safe = sanitizeUrl(url, { allowDataMedia: true });
+      if (!safe) {
+        warnOnce(
+          ctx,
+          `srcset:${url.slice(0, 60)}`,
+          `Dropped unsafe srcset candidate "${url.slice(0, 60)}" during export.`,
+        );
+        continue;
+      }
+      rewritten = safe;
+    }
+    candidates.push(descriptors.length ? `${rewritten} ${descriptors.join(' ')}` : rewritten);
+  }
+  return candidates.join(', ');
 }
 
 function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string {
@@ -367,7 +429,7 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string
       validateFragment(ctx, ctx.slug, value.slice(1));
     }
     const rendered =
-      name === 'href' && overrideHref !== null ? overrideHref : rewriteAssetAttr(name, value, ctx);
+      name === 'href' && overrideHref !== null ? overrideHref : rewriteAssetAttr(name, value, ctx, def.tag);
     attrParts.push(`${name}="${escapeAttr(rendered)}"`);
   }
   if (overrideHref !== null && !('href' in attributes)) {
@@ -416,7 +478,8 @@ function socialImageUrl(project: ProjectFile, value: string, depth: number): str
     const base = settingsBaseUrl(project);
     return base ? `${base}/${encoded}` : relativizeAssetRef(assetPath, depth);
   }
-  const safe = sanitizeUrl(value) ?? '';
+  const safe = sanitizeUrl(value);
+  if (!safe) return '';
   if (/^https?:\/\//i.test(safe)) return safe;
   const base = settingsBaseUrl(project);
   return base ? `${base}/${safe.replace(/^\/+/, '')}` : relFromPage(safe, depth);
@@ -426,6 +489,10 @@ interface PageHtmlOptions {
   titleOverride?: string;
   /** Runtime key (`data-page`) when this page ships interaction actions. */
   runtimeKey?: string;
+  /** 404 page: robots noindex, no canonical/description/og copy (SPEC-0006 R8). */
+  noindex?: boolean;
+  /** Slug canonical/og:url point at (root alias points at the real home slug). */
+  canonicalSlug?: string;
 }
 
 const INLINE_TAGS = new Set(['span', 'a', 'code', 'label', 'em', 'strong', 'img', 'video', 'audio', 'input', 'select', 'textarea', 'button', 'iframe', 'br']);
@@ -455,6 +522,7 @@ function collectRuntimeEntries(
   project: ProjectFile,
   expanded: ExpandedPage,
   depthSlug: string,
+  warnCtx?: Pick<RenderContext, 'warnings' | 'warnedRefs' | 'assetPaths'>,
 ): RuntimeActionEntry[] {
   const slugByPageId = new Map(project.pages.map((entry) => [entry.id, entry.slug]));
   const byId = new Map<string, SceneNode>();
@@ -474,9 +542,32 @@ function collectRuntimeEntries(
         if (action.pageId && slugByPageId.has(action.pageId)) {
           entry.href = pageHref(depthSlug, slugByPageId.get(action.pageId) as string);
         } else if (action.url) {
-          const safe = sanitizeUrl(action.url);
-          if (!safe) continue;
-          entry.href = safe;
+          // Same relativise-or-sanitise treatment as attributes (SPEC-0006
+          // R9): an authored asset path must resolve from this page's depth.
+          const assetPath = normalizeAssetRef(action.url);
+          if (assetPath) {
+            if (warnCtx && !warnCtx.assetPaths.has(assetPath)) {
+              warnOnce(
+                warnCtx,
+                assetPath,
+                `Referenced asset "${assetPath}" is not in the project (it will 404 in the exported site).`,
+              );
+            }
+            entry.href = relativizeAssetRef(assetPath, pageDepth(depthSlug));
+          } else {
+            const safe = sanitizeUrl(action.url);
+            if (!safe) {
+              if (warnCtx) {
+                warnOnce(
+                  warnCtx,
+                  `navurl:${action.url.slice(0, 60)}`,
+                  `Dropped unsafe navigate URL "${action.url.slice(0, 60)}" during export.`,
+                );
+              }
+              continue;
+            }
+            entry.href = safe;
+          }
         } else {
           continue;
         }
@@ -504,7 +595,20 @@ function renderPageHtml(
 ): string {
   const { page } = expanded;
   const depth = ctx.depth;
-  const title = options.titleOverride ?? page.title ?? page.name;
+  const title = options.titleOverride ?? (page.title?.trim() ? page.title : page.name);
+  const description = options.noindex
+    ? ''
+    : page.description?.trim()
+      ? page.description
+      : project.settings.description?.trim()
+        ? project.settings.description
+        : '';
+  const baseUrl = settingsBaseUrl(project);
+  const canonicalSlug = options.canonicalSlug ?? page.slug;
+  const canonicalUrl =
+    baseUrl && !options.noindex
+      ? `${baseUrl}/${canonicalSlug ? `${canonicalSlug.split('/').map(encodeURIComponent).join('/')}/` : ''}`
+      : null;
   const lines: string[] = [
     '<!doctype html>',
     `<html lang="${escapeAttr(project.settings.language || 'en')}">`,
@@ -513,16 +617,31 @@ function renderPageHtml(
     '  <meta name="viewport" content="width=device-width, initial-scale=1" />',
     `  <title>${escapeHtml(title)}</title>`,
   ];
-  if (page.description) {
-    lines.push(`  <meta name="description" content="${escapeAttr(page.description)}" />`);
+  if (description) {
+    lines.push(`  <meta name="description" content="${escapeAttr(description)}" />`);
+  }
+  if (options.noindex) {
+    lines.push('  <meta name="robots" content="noindex" />');
+  }
+  if (canonicalUrl) {
+    lines.push(`  <link rel="canonical" href="${escapeAttr(canonicalUrl)}" />`);
+    lines.push(`  <meta property="og:title" content="${escapeAttr(title)}" />`);
+    if (description) {
+      lines.push(`  <meta property="og:description" content="${escapeAttr(description)}" />`);
+    }
+    lines.push('  <meta property="og:type" content="website" />');
+    lines.push(`  <meta property="og:url" content="${escapeAttr(canonicalUrl)}" />`);
   }
   if (project.settings.favicon) {
     const favicon = sanitizeUrl(relFromPage(project.settings.favicon, depth), { allowDataMedia: true }) ?? '';
-    lines.push(`  <link rel="icon" href="${escapeAttr(favicon)}" />`);
+    if (favicon) {
+      lines.push(`  <link rel="icon" href="${escapeAttr(favicon)}" />`);
+    }
   }
   lines.push(`  <link rel="stylesheet" href="${escapeAttr(depth > 0 ? `${'../'.repeat(depth)}styles.css` : 'styles.css')}" />`);
-  if (page.socialImage) {
-    lines.push(`  <meta property="og:image" content="${escapeAttr(socialImageUrl(project, page.socialImage, depth))}" />`);
+  const ogImage = !options.noindex && page.socialImage ? socialImageUrl(project, page.socialImage, depth) : '';
+  if (ogImage) {
+    lines.push(`  <meta property="og:image" content="${escapeAttr(ogImage)}" />`);
   }
   lines.push('</head>');
   // The page root is the real <body> (its class/style live on it), so render
@@ -619,7 +738,11 @@ export function exportSite(
   // emitted when at least one page has actions (zero JS otherwise).
   const runtimeEntries: Record<string, RuntimeActionEntry[]> = {};
   for (const exp of expanded) {
-    runtimeEntries[exp.page.slug] = collectRuntimeEntries(project, exp, exp.page.slug);
+    runtimeEntries[exp.page.slug] = collectRuntimeEntries(project, exp, exp.page.slug, {
+      warnings,
+      warnedRefs,
+      assetPaths: manifestPaths,
+    });
   }
 
   for (const exp of expanded) {
@@ -673,16 +796,20 @@ export function exportSite(
   // The root alias renders home classes under the `home` prefix, so its
   // runtime entries get their own key and selectors.
   const aliasEntries =
-    homePage.slug === '' ? [] : collectRuntimeEntries(project, rootExp, '');
+    homePage.slug === ''
+      ? []
+      : collectRuntimeEntries(project, rootExp, '', { warnings, warnedRefs, assetPaths: manifestPaths });
   if (homePage.slug !== '') {
     runtimeEntries['__root__'] = aliasEntries;
     files['index.html'] = renderPageHtml(project, rootExp, rootCtx, {
       runtimeKey: aliasEntries.length > 0 ? '__root__' : undefined,
+      canonicalSlug: homePage.slug,
     });
     files['styles.css'] = buildStylesheet(project, [...expanded, rootExp]);
   }
   files['404.html'] = renderPageHtml(project, rootExp, rootCtx, {
     titleOverride: `404 — ${project.name}`,
+    noindex: true,
     runtimeKey:
       homePage.slug === ''
         ? (runtimeEntries['']?.length ?? 0) > 0
