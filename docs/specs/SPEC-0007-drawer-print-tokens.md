@@ -1,9 +1,9 @@
 # SPEC-0007: Editor layout v2 — bottom drawer, print designs, token resources
 
-- **Status**: draft
-- **Owner**: user (product decisions in Open questions), maintainer (milestone)
-- **Milestone**: M8 - Editor layout, print & tokens (proposed; GitHub milestone not yet created)
-- **Issues**: none yet - creation proposed with this spec
+- **Status**: accepted
+- **Owner**: user (product decisions recorded below), maintainer (milestone)
+- **Milestone**: M8 - Editor layout, print & tokens (GitHub milestone #9)
+- **Issues**: #77 (tracking, milestone #9)
 - **Supersedes / superseded by**: extends SPEC-0006 (M7 publish-ready sites)
 
 ## Summary
@@ -34,6 +34,18 @@ All model additions are additive on project format v1 (optional fields;
 missing = today's behaviour), following the `assets?`/`socialImage?`
 precedents (`src/core/serialize.ts:387-416,454-455`).
 
+**Decisions recorded (owner-confirmed 2026-12-18):** drawer is Godot-style —
+folded by default, tab-click toggles, maximize over the workspace, sash
+resize by drag/keyboard/double-click (Q1a); centre-column placement only, so
+the hierarchy owns the entire left panel at full height (Q2a); print designs
+store `kind` + mm `printFormat` on `PageFile` and export one standalone
+self-contained HTML file per design (Q3a); margin-only v1, bleed deferred
+(Q4a); the token dependency **graph ships now** alongside the where-used
+list, which remains the keyboard/AT path (Q5b — owner overrode the
+list-first recommendation); token IDs/groups immutable in v1 (Q6a). GitHub:
+milestone #9 "M8 - Editor layout, print & tokens" created with tracking
+issue #77.
+
 ## Goals
 
 - Hierarchy owns the whole left panel; tokens/assets live in a Godot-style
@@ -56,8 +68,8 @@ precedents (`src/core/serialize.ts:387-416,454-455`).
   leaves a stored-model path to a later bleed phase (see Q4).
 - Token modes/themes, publishing/libraries, multi-file token sync
   (Figma-scale machinery; single-document builder).
-- Graph visualisation of token dependencies in v1 (phased, see Q5); floating
-  or multi-window docks and named editor layouts (web single-window).
+- Floating or multi-window docks and named editor layouts (web
+  single-window). (The dependency graph itself is in scope per Q5.)
 - Print pagination of multi-sheet documents, `@page` margin-box
   headers/footers, and server-side PDF rendering (the file targets the
   browser print dialog at 100%).
@@ -193,7 +205,12 @@ Token resources:
     view and announces via `role=status` ("Jumped to Title on Home"); token→
     token references select the referencing token and focus its Value.
     Token binding in the inspector groups type-compatible tokens first and
-    warns (not blocks) on incompatible bindings (soft typing, v1).
+    warns (not blocks) on incompatible bindings (soft typing, v1). A
+    read-only dependency graph (selected token hub → pages/components/nodes,
+    plus token→token alias edges) is available in the maximized drawer
+    (owner decision Q5: graph now), built from the same usage entries;
+    nodes are HTML buttons so the graph stays keyboard-operable, and the
+    list remains the primary path.
 14. (S) **Performance.** Usage data is one memoized walk per document change
     (replacing today's O(tokens × nodes) per-render walks in `tokenUsageFor`);
     the expensive map is not computed while the drawer is closed/open on
@@ -251,7 +268,7 @@ Token resources:
       a web-only project exports exactly as before (310+ Vitest tests and
       Playwright golden flows green, plus new drawer/print/token flows).
 
-## Open questions (owner decisions needed before tickets are cut)
+## Open questions (decided 2026-12-18 - see Decisions recorded under Summary; kept for rationale)
 
 - **Q1 Drawer interaction.** (a) Godot behaviour: folded by default, tab
   click toggles, maximize ⤢ over the workspace, sash resize + double-click
@@ -297,11 +314,11 @@ Sequencing (small vertical slices, conventional-commit PRs):
 | --- | --- | --- |
 | S1 | Bottom drawer shell + bare panels + hierarchy full-height (existing panel internals move as-is) | Q1, Q2 |
 | S2 | `collectTokenUsages` core + `countTokenRefs` delegation/fix + tests | — (parallel with S1) |
-| S3 | Token resource editor (list/inspector/where-used/jumps) in the drawer | S1, S2 |
+| S3 | Token resource editor (list/inspector/where-used/jumps) + dependency graph in maximized drawer | S1, S2, Q5=graph-now |
 | S4 | Print model + parser/validator + create dialog + PageList groups + settings variant | Q3 |
 | S5 | PrintFrame canvas (clip, safe area, overflow chip, inspector scope note) | S4 |
 | S6 | Print standalone export + inline warnings | S5, Q3, Q4 |
-| S7 | Dependency graph (phase 2) | Q5(b) only |
+| S7 | Graph polish (transitive blast radius, hub ranking) | S3 |
 
 Conflict register vs current repo patterns (from the designer audit; each is
 deliberate and owned by the requirement cited): stacked left-panel sections
