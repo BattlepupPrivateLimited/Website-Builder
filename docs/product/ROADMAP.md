@@ -91,5 +91,16 @@ against Godot 4, Figma variables and MDN Paged Media; decisions pending.
 
 **Exit:** tokens/assets edited in the bottom drawer; a flyer builds on a
 true-size clipped A4 sheet and exports as one print-true HTML file; every
-token shows its usages and jumps to them. — Pending owner decisions in
-SPEC-0007 (Q1–Q6) and GitHub milestone creation.
+token shows its usages and jumps to them. — Confirmed 2026-12-18; GitHub
+milestone #9, issue #77.
+
+## M9 - Motion & radial layout (proposed, SPEC-0008)
+
+Radial container layout, animation clips with a timeline editor in the
+bottom drawer (CSS-first export, reduced-motion safe), bundle-budget
+recovery, and a final editor styling pass on finished shapes.
+
+**Exit:** children arrange on a ring identically in canvas and export; a
+clip scrubs, plays and loops in the timeline and exports as `@keyframes`
+with a reduced-motion override. — Agent-directed per owner instruction
+2026-12-18 (autonomous, industry-practice-led).
