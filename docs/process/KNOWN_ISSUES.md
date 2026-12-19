@@ -21,9 +21,10 @@ retired (#38, legacy JSON *loading* stays).
 - `src/ui/App.tsx` still orchestrates session + file handlers; extract per-domain hooks as M2 features grow.
 - Inspector widgets are a single switch; extract per-widget modules as hint types grow.
 - History stores whole documents; fine now, revisit for large projects.
-- JS bundle over budget: 137.8 kB gzip vs 130 kB budget (warn-only
-  `npm run budget`, verified 2026-12-18). Code-split `src/ui/App.tsx`
-  orchestration before M7 features grow it (SPEC-0006 R11).
+- JS bundle budget (SPEC-0008 A1): initial JS measured at 126.7 kB gzip /
+  130 kB (`budget:strict` green) after lazy splitting; watch headroom —
+  new always-on editor code must stay out of the initial graph or be
+  offset by further splits.
 - Align/distribute geometry reads live canvas rects (DOM-based, App-side);
   a pure-geometry core version would make it unit-testable without a frame.
 

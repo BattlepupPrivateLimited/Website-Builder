@@ -1,4 +1,4 @@
-import { MAX_ZIP_TOTAL_BYTES } from './zip';
+import { MAX_ZIP_TOTAL_BYTES } from './download';
 
 /**
  * File System Access project-folder adapter (M4, SPEC-0003). Narrow local

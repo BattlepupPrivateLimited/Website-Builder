@@ -113,6 +113,12 @@
   tree into a picked folder's `dist-site/` via the shared `writeFileTree`;
   stale managed outputs are listed and removed only after explicit confirm;
   project-folder writes keep their exact prior prune behaviour.
+- M9 A1 bundle recovery (SPEC-0008): initial JS back under the 130 kB
+  budget (126.7 kB gzip, `budget:strict` green) by lazy-loading dialogs/
+  drawer panels, dynamic-importing the site exporter + zip codec at
+  export/load/save time, extracting `naturalDisplay` out of the exporter,
+  and measuring the initial import graph in `check-bundle.mjs` (lazy
+  chunks reported separately).
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
