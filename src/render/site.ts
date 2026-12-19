@@ -2,6 +2,8 @@ import { expandComponentInstances } from '../core/components';
 import { resolveEffectiveProps, sortBreakpoints } from '../core/breakpoints';
 import { collectAssetReferenceCounts, normalizeAssetRef, relativizeAssetRef } from '../core/assets';
 import { printFormatLabel } from '../core/project';
+import { naturalDisplay } from './display';
+export { naturalDisplay };
 import { slugify } from '../lib/download';
 import { resolveNodeDef } from '../core/registry';
 import { tokensToCss } from '../core/tokens';
@@ -556,18 +558,6 @@ interface PageHtmlOptions {
   noindex?: boolean;
   /** Slug canonical/og:url point at (root alias points at the real home slug). */
   canonicalSlug?: string;
-}
-
-const INLINE_TAGS = new Set(['span', 'a', 'code', 'label', 'em', 'strong', 'img', 'video', 'audio', 'input', 'select', 'textarea', 'button', 'iframe', 'br']);
-
-/** The display value show/toggle should restore for a node (Req 18). */
-export function naturalDisplay(node: SceneNode): string {
-  const def = resolveNodeDef(node.type);
-  const authored = node.props.display;
-  if (typeof authored === 'string' && authored !== '' && authored !== 'none') return authored;
-  const base = def.baseStyle?.display;
-  if (base && base !== 'none') return base;
-  return INLINE_TAGS.has(def.tag) ? 'inline' : 'block';
 }
 
 /** Relative href from a page at `fromDepth` to another page's output file. */

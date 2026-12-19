@@ -1,5 +1,8 @@
 import { unzipSync, zipSync } from 'fflate';
 import type { FileTree } from '../core/projectFiles';
+import { MAX_ZIP_ENTRIES, MAX_ZIP_TOTAL_BYTES } from './download';
+
+export { downloadBytes, MAX_ZIP_ENTRIES, MAX_ZIP_TOTAL_BYTES } from './download';
 
 /**
  * ZIP read/write via fflate (ADR-0006, Q1). Import guards run BEFORE any
@@ -7,9 +10,6 @@ import type { FileTree } from '../core/projectFiles';
  * declared uncompressed sizes, so a crafted zip bomb is rejected from
  * metadata alone (review fix for the pre-inflation OOM hole).
  */
-
-export const MAX_ZIP_ENTRIES = 10_000;
-export const MAX_ZIP_TOTAL_BYTES = 200 * 1024 * 1024;
 
 export interface ZipLimits {
   maxEntries: number;
@@ -114,12 +114,4 @@ export function unzipBytes(data: Uint8Array, limits?: ZipLimits): Record<string,
   return out;
 }
 
-export function downloadBytes(filename: string, bytes: Uint8Array, mime = 'application/zip'): void {
-  const blob = new Blob([bytes as BlobPart], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
+

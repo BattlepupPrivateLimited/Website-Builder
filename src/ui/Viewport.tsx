@@ -23,7 +23,7 @@ import {
   type ProjectFile,
   type SceneNode,
 } from '../core/types';
-import { naturalDisplay } from '../render/site';
+import { naturalDisplay } from '../render/display';
 import { pseudoStyleDeclarations, stateStyleDeclarations } from '../render/style';
 import { NodeView, type SelectModifiers } from './NodeView';
 import { flexMainAxis, type ResizeAxis } from './resize';

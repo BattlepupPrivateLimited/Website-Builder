@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -85,7 +87,7 @@ import {
   type Token,
 } from '../core/types';
 import { createDefaultDraftStore, hashBytes } from '../lib/draft';
-import { slugify } from '../lib/download';
+import { downloadBytes, MAX_ZIP_TOTAL_BYTES, slugify } from '../lib/download';
 import {
   ensureReadWritePermission,
   isManagedSiteOutput,
@@ -99,24 +101,25 @@ import {
   type FsDirectoryHandle,
 } from '../lib/project-fs';
 import { loadEditorData, saveEditorData } from '../lib/storage';
-import { downloadBytes, MAX_ZIP_TOTAL_BYTES, unzipBytes, zipFiles } from '../lib/zip';
-import { exportPrintPage, exportSite } from '../render/site';
-import { AssetsPanel } from './AssetsPanel';
+// Site exporter + zip codec load on demand (SPEC-0008 A1 initial-bundle budget):
+// import('../render/site') / import('../lib/zip') at export/load/save time.
+// Deferred surfaces (SPEC-0008 A1): loaded on first use, not in the initial bundle.
+const AssetsPanel = lazy(() => import('./AssetsPanel').then((m) => ({ default: m.AssetsPanel })));
 import { BottomDrawer } from './BottomDrawer';
 import { ComponentInspector } from './ComponentInspector';
-import { ComponentsPanel } from './ComponentsPanel';
+const ComponentsPanel = lazy(() => import('./ComponentsPanel').then((m) => ({ default: m.ComponentsPanel })));
 import { HierarchyMenus } from './HierarchyMenus';
 import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
-import { NewPrintDialog } from './NewPrintDialog';
-import { PageMetaPanel } from './PageMetaPanel';
+const NewPrintDialog = lazy(() => import('./NewPrintDialog').then((m) => ({ default: m.NewPrintDialog })));
+const PageMetaPanel = lazy(() => import('./PageMetaPanel').then((m) => ({ default: m.PageMetaPanel })));
 import { NodeContextMenu } from './NodeContextMenu';
 import { applyArrange, isPositionedNode, stackOrderSwap, type ArrangeCommand } from './arrange';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
 import { UpdateToast } from './PwaControls';
-import { TokenPanel } from './TokenPanel';
+const TokenPanel = lazy(() => import('./TokenPanel').then((m) => ({ default: m.TokenPanel })));
 import { Toolbar } from './Toolbar';
 import { Viewport, type ResizeCommit } from './Viewport';
 
@@ -1893,6 +1896,7 @@ export function App() {
         }
         await writeProjectFolder(handle, files);
       } else {
+        const { zipFiles } = await import('../lib/zip');
         downloadBytes(`${slugify(current.project.name)}.zip`, zipFiles(files));
       }
       setSavedKeyBoth(key);
@@ -1930,6 +1934,7 @@ export function App() {
     try {
       const isZip = file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip';
       if (isZip) {
+        const { unzipBytes } = await import('../lib/zip');
         const files = unzipBytes(new Uint8Array(await file.arrayBuffer()));
         const bundle = filesToProject(files, { hashes: await hashesForFiles(files) });
         if (!confirmDiscard('Load that ZIP')) return;
@@ -1954,9 +1959,13 @@ export function App() {
   };
 
   /** Export: the standalone static site as a ZIP (Q18); warnings don't block (Q17). */
-  const handleExport = () => {
+  const handleExport = async () => {
     try {
       const current = sessionRef.current.history.present;
+      const [{ exportSite }, { zipFiles }] = await Promise.all([
+        import('../render/site'),
+        import('../lib/zip'),
+      ]);
       const { files, warnings } = exportSite(current.project, current.pages, assetBytesRef.current);
       downloadBytes(`${slugify(current.project.name)}-site.zip`, zipFiles(files));
       if (warnings.length > 0) {
@@ -1969,10 +1978,11 @@ export function App() {
 
   /** Print export (SPEC-0007 S6): one standalone HTML file; warnings are
    * non-blocking inline status, never alert (conflict register C2). */
-  const handleExportPrint = () => {
+  const handleExportPrint = async () => {
     try {
       const current = sessionRef.current.history.present;
       const active = getActivePage(sessionRef.current);
+      const { exportPrintPage } = await import('../render/site');
       const { filename, html, warnings } = exportPrintPage(
         current.project,
         active,
@@ -2001,6 +2011,7 @@ export function App() {
     }
     try {
       const current = sessionRef.current.history.present;
+      const { exportSite } = await import('../render/site');
       const { files, warnings } = exportSite(current.project, current.pages, assetBytesRef.current);
       const picked = await pickProjectFolder();
       if (!picked) return;
@@ -2554,26 +2565,30 @@ export function App() {
               </label>
             }
             tokens={
-              <TokenPanel
-                bare
-                groups={project.tokens}
-                onUpsert={handleUpsertToken}
-                onRemove={handleRemoveToken}
-                usages={tokenUsages}
-                onJump={handleTokenJump}
-              />
+              <Suspense fallback={<p className="panel-hint">Loading tokens…</p>}>
+                <TokenPanel
+                  bare
+                  groups={project.tokens}
+                  onUpsert={handleUpsertToken}
+                  onRemove={handleRemoveToken}
+                  usages={tokenUsages}
+                  onJump={handleTokenJump}
+                />
+              </Suspense>
             }
             assets={
-              <AssetsPanel
-                bare
-                assets={project.assets ?? []}
-                presentPaths={presentAssetPaths}
-                refCounts={assetRefCounts}
-                canApply={canApplyAsset}
-                onImport={(files) => void handleImportAssets(files)}
-                onApply={handleApplyAsset}
-                onDelete={handleDeleteAsset}
-              />
+              <Suspense fallback={<p className="panel-hint">Loading assets…</p>}>
+                <AssetsPanel
+                  bare
+                  assets={project.assets ?? []}
+                  presentPaths={presentAssetPaths}
+                  refCounts={assetRefCounts}
+                  canApply={canApplyAsset}
+                  onImport={(files) => void handleImportAssets(files)}
+                  onApply={handleApplyAsset}
+                  onDelete={handleDeleteAsset}
+                />
+              </Suspense>
             }
           />
         </main>
@@ -2740,6 +2755,7 @@ export function App() {
                 ×
               </button>
             </div>
+            <Suspense fallback={<p className="panel-hint">Loading components…</p>}>
             <ComponentsPanel
               components={project.components}
               instanceCounts={instanceCounts}
@@ -2753,6 +2769,7 @@ export function App() {
               onToggleExposed={handleToggleExposed}
               onDelete={handleDeleteComponent}
             />
+            </Suspense>
           </div>
         </div>
       )}
@@ -2776,6 +2793,7 @@ export function App() {
                 ×
               </button>
             </div>
+            <Suspense fallback={<p className="panel-hint">Loading settings…</p>}>
             <PageMetaPanel
               key={`${page.id}:${project.id}:${page.slug}:${project.settings.baseUrl ?? ''}`}
               page={page}
@@ -2785,9 +2803,12 @@ export function App() {
               onSettingsField={handleSettingsField}
               onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
             />
+            </Suspense>
           </div>
         </div>
       )}
+      {printDialog && (
+      <Suspense fallback={null}>
       <NewPrintDialog
         open={printDialog !== null}
         initial={
@@ -2801,6 +2822,8 @@ export function App() {
         }}
         onClose={() => setPrintDialog(null)}
       />
+      </Suspense>
+      )}
     </div>
   );
 }

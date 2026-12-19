@@ -15,7 +15,7 @@ describe('App shell (M3 smoke)', () => {
     // Tokens live in the bottom drawer now (SPEC-0007 S1): folded behind its tab.
     fireEvent.click(await screen.findByRole('tab', { name: /Tokens/ }));
     // Starter palette from SPEC-0002 Q6 is present for a fresh project.
-    expect(screen.getByText('color/primary')).toBeTruthy();
+    expect(await screen.findByText('color/primary')).toBeTruthy();
     // Elements/Components drawers are gone; the hierarchy header owns them.
     expect(screen.queryByText('Elements')).toBeNull();
     expect(screen.queryByText('Components')).toBeNull();
@@ -29,7 +29,9 @@ describe('App shell (M4 project IO)', () => {
   it('shows the assets panel, page metadata, and the dirty indicator after boot', async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('tab', { name: /Assets/ }));
-    expect(screen.getByText('No assets yet. Import images or media to use them from the inspector.')).toBeTruthy();
+    expect(
+      await screen.findByText('No assets yet. Import images or media to use them from the inspector.'),
+    ).toBeTruthy();
     // Page/project metadata lives in the settings dialog now, not the panel.
     expect(screen.queryByText('Title (browser tab)')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Page and project settings' }));

@@ -71,6 +71,11 @@ export function BottomDrawer({ tokens, assets, tokenCount, assetCount, tokensAct
   const [lastTab, setLastTab] = useState<DrawerTab>(initial.lastTab);
   const [height, setHeight] = useState(initial.height);
   const [maximized, setMaximized] = useState(initial.maximized);
+  // Panes mount on first visit only (lazy chunks stay unloaded until then);
+  // once opened they stay mounted so drafts survive tab switches (R3).
+  const [seenTabs, setSeenTabs] = useState<ReadonlySet<DrawerTab>>(
+    () => (initial.tab ? new Set<DrawerTab>([initial.tab]) : new Set<DrawerTab>()),
+  );
   const tabRefs = useRef<Partial<Record<DrawerTab, HTMLButtonElement | null>>>({});
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
@@ -90,6 +95,7 @@ export function BottomDrawer({ tokens, assets, tokenCount, assetCount, tokensAct
     } else {
       setTab(next);
       setLastTab(next);
+      setSeenTabs((seen) => (seen.has(next) ? seen : new Set(seen).add(next)));
     }
   };
 
@@ -225,7 +231,7 @@ export function BottomDrawer({ tokens, assets, tokenCount, assetCount, tokensAct
           className="bottom-drawer-pane"
           hidden={tab !== 'tokens'}
         >
-          {tokens}
+          {seenTabs.has('tokens') ? tokens : null}
         </div>
         <div
           role="tabpanel"
@@ -234,7 +240,7 @@ export function BottomDrawer({ tokens, assets, tokenCount, assetCount, tokensAct
           className="bottom-drawer-pane"
           hidden={tab !== 'assets'}
         >
-          {assets}
+          {seenTabs.has('assets') ? assets : null}
         </div>
       </div>
     </section>
