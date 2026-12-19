@@ -285,7 +285,39 @@ export interface PageFile {
   kind?: PageKind;
   /** Present iff kind === 'print'. */
   printFormat?: PrintFormat;
+  /** Animation clips (SPEC-0008 A3): per-page AnimationPlayer-style library. */
+  animations?: AnimationClip[];
   root: SceneNode;
+}
+
+/** Segment easing names (CSS animation-timing-function keywords). */
+export type AnimationEasing = 'linear' | 'ease' | 'ease-in' | 'ease-out' | 'ease-in-out';
+
+export interface AnimationKey {
+  /** Seconds from clip start, within [0, duration]. */
+  at: number;
+  value: PropertyValue;
+  /** Easing for the segment STARTING at this key. */
+  easing?: AnimationEasing;
+}
+
+export interface AnimationTrack {
+  id: string;
+  /** Page node id this track animates (rename-safe, authored tree). */
+  nodeId: string;
+  /** PropertyDef name whose CSS mapping is animated. */
+  property: string;
+  keys: AnimationKey[];
+}
+
+export interface AnimationClip {
+  id: string;
+  name: string;
+  /** Seconds, > 0. */
+  duration: number;
+  loop: boolean;
+  autoplay: boolean;
+  tracks: AnimationTrack[];
 }
 
 /** A portable, standalone component file for reuse across projects. */
