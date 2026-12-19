@@ -673,15 +673,21 @@ export function exportSite(
   for (const entry of project.pages) {
     const page = pages[entry.id];
     if (!page) throw new Error(`Missing page file for entry "${entry.id}".`);
+    // Print designs are not web pages (SPEC-0007 R9): excluded from the site
+    // tree, sitemap and home/404 alias at this single filtering point.
+    if (page.kind === 'print') continue;
     orderedPages.push(page);
   }
-  if (orderedPages.length === 0) throw new Error('Cannot export a project with no pages.');
+  if (orderedPages.length === 0) throw new Error('Cannot export a project with no web pages.');
 
   const warnings: string[] = [];
   const manifestPaths = new Set((project.assets ?? []).map((a) => a.path));
 
   // Missing-bytes / dangling-reference warnings (deduplicated by path).
-  const refCounts = collectAssetReferenceCounts(project, pages);
+  const refCounts = collectAssetReferenceCounts(
+    project,
+    Object.fromEntries(orderedPages.map((page) => [page.id, page])),
+  );
   const warnedRefs = new Set<string>();
   for (const path of [...refCounts.keys()].sort()) {
     if (!manifestPaths.has(path)) {

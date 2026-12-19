@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { printFormatLabel } from '../core/project';
 import type { PageFile, ProjectFile } from '../core/types';
 import { CollapsibleSection } from './CollapsibleSection';
 
@@ -9,6 +10,8 @@ interface PageMetaPanelProps {
   /** Returns an error message when the slug is rejected (collision/invalid/home). */
   onSlugChange: (slug: string) => string | undefined;
   onSettingsField: (field: 'name' | 'baseUrl' | 'language' | 'favicon', value: string) => string | undefined;
+  /** Print designs only (SPEC-0007 R8): reopen the format dialog to edit. */
+  onEditPrintFormat?: () => void;
 }
 
 function isValidBaseUrl(value: string): boolean {
@@ -25,8 +28,9 @@ function isValidBaseUrl(value: string): boolean {
  * Page metadata + project settings for the active page (M4, Q21/Q22): the
  * values the site export writes into each page's <head> and the sitemap.
  * Slug commits on blur/Enter with inline errors; the home slug is fixed.
+ * Print designs (SPEC-0007 R8) swap URL fields for format summary + edit.
  */
-export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSettingsField }: PageMetaPanelProps) {
+export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSettingsField, onEditPrintFormat }: PageMetaPanelProps) {
   const [slugDraft, setSlugDraft] = useState(page.slug);
   const [slugError, setSlugError] = useState<string | undefined>(undefined);
   const [baseUrlDraft, setBaseUrlDraft] = useState(project.settings.baseUrl ?? '');
@@ -59,13 +63,15 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
   };
 
   const isHome = page.slug === '';
+  const isPrint = page.kind === 'print';
+  const format = page.printFormat;
 
   return (
     <>
       <CollapsibleSection id="page-meta-page" title="Page" className="page-meta-panel" ariaLabel="Page metadata">
       <div className="field">
         <label className="field-label" htmlFor="page-meta-name">
-          Page name
+          {isPrint ? 'Name' : 'Page name'}
         </label>
         <div className="field-control">
           <input
@@ -90,6 +96,25 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
           />
         </div>
       </div>
+      {isPrint ? (
+        <div className="field">
+          <span className="field-label" id="page-meta-print-format-label">Sheet</span>
+          <div className="field-control">
+            <span aria-labelledby="page-meta-print-format-label">
+              {format
+                ? `${printFormatLabel(format)} · ${format.widthMm}×${format.heightMm}mm · safe margin ${format.marginMm}mm`
+                : 'Print design'}
+            </span>{' '}
+            {onEditPrintFormat && (
+              <button type="button" className="button ghost" onClick={onEditPrintFormat}>
+                Edit format…
+              </button>
+            )}
+          </div>
+          <p className="field-hint">Print designs are not published to the website, navigation or sitemap.</p>
+        </div>
+      ) : (
+        <>
       <div className="field">
         <label className="field-label" htmlFor="page-meta-slug">
           Slug (URL path)
@@ -146,6 +171,8 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
           />
         </div>
       </div>
+        </>
+      )}
 
       </CollapsibleSection>
       <CollapsibleSection id="page-meta-project" title="Project" className="page-meta-panel" ariaLabel="Project settings">

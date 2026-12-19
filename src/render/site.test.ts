@@ -340,3 +340,39 @@ describe('export safety parity + head depth (M7.1)', () => {
     expect(notFound).not.toContain('Home desc');
   });
 });
+
+describe('print pages in site export (SPEC-0007 R9 guard)', () => {
+  it('excludes print designs from the site tree and sitemap', () => {
+    const { project, pages, assets } = sampleProject();
+    const flyer = createPage({
+      id: 'flyer',
+      name: 'Gig flyer',
+      slug: 'gig-flyer',
+      title: 'Gig flyer',
+      kind: 'print',
+      printFormat: { widthMm: 210, heightMm: 297, orientation: 'portrait', marginMm: 10 },
+    });
+    project.pages.push({ id: 'flyer', slug: 'gig-flyer' });
+    const { files } = exportSite(project, { ...pages, flyer }, assets);
+    expect(files['gig-flyer/index.html']).toBeUndefined();
+    expect(files['sitemap.xml'] as string).not.toContain('gig-flyer');
+    expect(files['index.html'] as string).toContain('<title>Welcome</title>');
+  });
+
+  it('throws for a project with no web pages', () => {
+    const flyer = createPage({
+      id: 'flyer',
+      name: 'Gig flyer',
+      slug: 'gig-flyer',
+      title: 'Gig flyer',
+      kind: 'print',
+      printFormat: { widthMm: 210, heightMm: 297, orientation: 'portrait', marginMm: 10 },
+    });
+    const project = createProject({
+      id: 'p',
+      name: 'Prints only',
+      pages: [{ id: 'flyer', slug: 'gig-flyer' }],
+    });
+    expect(() => exportSite(project, { flyer }, {})).toThrow(/no web pages/);
+  });
+});

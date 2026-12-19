@@ -43,7 +43,7 @@ import {
   type DropZone,
 } from '../core/document';
 import { createPreset, type PresetKind } from '../elements/presets';
-import { assertValidSlug, createPage, createProject } from '../core/project';
+import { assertValidPrintFormat, assertValidSlug, createPage, createProject } from '../core/project';
 import {
   bundleFromSnapshot,
   filesToProject,
@@ -104,6 +104,7 @@ import { ComponentsPanel } from './ComponentsPanel';
 import { HierarchyMenus } from './HierarchyMenus';
 import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
+import { NewPrintDialog } from './NewPrintDialog';
 import { PageMetaPanel } from './PageMetaPanel';
 import { NodeContextMenu } from './NodeContextMenu';
 import { applyArrange, isPositionedNode, stackOrderSwap, type ArrangeCommand } from './arrange';
@@ -288,6 +289,7 @@ export function App() {
     y: number;
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [printDialog, setPrintDialog] = useState<{ mode: 'create' } | { mode: 'edit' } | null>(null);
   const [componentsOpen, setComponentsOpen] = useState(false);
 
   // M6 editor completeness state: transient status messages (constraint
@@ -2078,6 +2080,7 @@ export function App() {
   const handleSlugChange = useCallback((slug: string): string | undefined => {
     const current = sessionRef.current;
     const currentPage = getActivePage(current);
+    if (currentPage.kind === 'print') return 'Print designs do not have URLs.';
     if (currentPage.slug === '') return 'The home page slug is fixed at /.';
     if (slug === '') return 'Slug cannot be empty — only the home page lives at /.';
     try {
@@ -2169,6 +2172,12 @@ export function App() {
     const current = sessionRef.current;
     const snapshotNow = getSnapshot(current);
     const name = snapshotNow.pages[pageId]?.name ?? pageId;
+    const deleting = snapshotNow.pages[pageId];
+    const webCount = snapshotNow.project.pages.filter((e) => snapshotNow.pages[e.id]?.kind !== 'print').length;
+    if (deleting?.kind !== 'print' && webCount <= 1) {
+      showMessage('A project needs at least one web page.');
+      return;
+    }
     if (snapshotNow.project.pages.length <= 1) {
       showMessage('A project needs at least one page.');
       return;
@@ -2179,6 +2188,47 @@ export function App() {
     } catch (error) {
       showMessage(errorMessage(error, 'Could not delete that page.'));
     }
+  };
+
+  const handleAddPrint = (name: string, format: NonNullable<PageFile['printFormat']>) => {
+    const current = sessionRef.current;
+    const baseSlug = slugify(name) || 'print-design';
+    const taken = new Set(getSnapshot(current).project.pages.map((entry) => entry.slug));
+    let slug = baseSlug;
+    let suffix = 2;
+    while (taken.has(slug)) {
+      slug = `${baseSlug}-${suffix}`;
+      suffix += 1;
+    }
+    try {
+      assertValidPrintFormat(format);
+      const displayName = name.trim() || 'Untitled flyer';
+      const newPage = createPage({
+        name: displayName,
+        slug,
+        title: displayName,
+        kind: 'print',
+        printFormat: format,
+      });
+      setSession(addPage(current, newPage));
+      setPrintDialog(null);
+    } catch (error) {
+      showMessage(errorMessage(error, 'Could not add that print design.'));
+    }
+  };
+
+  const handlePrintFormat = (format: NonNullable<PageFile['printFormat']>) => {
+    const current = sessionRef.current;
+    const currentPage = getActivePage(current);
+    if (currentPage.kind !== 'print') return;
+    try {
+      assertValidPrintFormat(format);
+    } catch (error) {
+      showMessage(errorMessage(error, 'Invalid print format.'));
+      return;
+    }
+    setSession(applyToActivePage(current, () => ({ ...currentPage, printFormat: format })));
+    setPrintDialog(null);
   };
 
   const viewportPage: PageFile = editingDef
@@ -2351,6 +2401,7 @@ export function App() {
             disabled={inSubscene}
             onSwitch={(id) => setSession(setActivePage(sessionRef.current, id))}
             onAdd={handleAddPage}
+            onAddPrint={() => setPrintDialog({ mode: 'create' })}
             onDelete={handleDeletePage}
           />
         </aside>
@@ -2533,7 +2584,9 @@ export function App() {
               }
               onActionsChange={(actions) => setNodeActions(selectedNode.id, actions)}
               pageNodes={pageNodeOptions}
-              pages={project.pages.map((entry) => ({
+              pages={project.pages
+                .filter((entry) => snapshot.pages[entry.id]?.kind !== 'print')
+                .map((entry) => ({
                 id: entry.id,
                 slug: entry.slug,
                 name: snapshot.pages[entry.id]?.name ?? entry.slug ?? entry.id,
@@ -2639,10 +2692,24 @@ export function App() {
               onPageField={handlePageField}
               onSlugChange={handleSlugChange}
               onSettingsField={handleSettingsField}
+              onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
             />
           </div>
         </div>
       )}
+      <NewPrintDialog
+        open={printDialog !== null}
+        initial={
+          printDialog?.mode === 'edit' && page.kind === 'print' && page.printFormat
+            ? { name: page.name, format: page.printFormat }
+            : undefined
+        }
+        onSubmit={(name, format) => {
+          if (printDialog?.mode === 'edit') handlePrintFormat(format);
+          else handleAddPrint(name, format);
+        }}
+        onClose={() => setPrintDialog(null)}
+      />
     </div>
   );
 }
