@@ -96,7 +96,7 @@ import {
 } from '../lib/project-fs';
 import { loadEditorData, saveEditorData } from '../lib/storage';
 import { downloadBytes, MAX_ZIP_TOTAL_BYTES, unzipBytes, zipFiles } from '../lib/zip';
-import { exportSite } from '../render/site';
+import { exportPrintPage, exportSite } from '../render/site';
 import { AssetsPanel } from './AssetsPanel';
 import { BottomDrawer } from './BottomDrawer';
 import { ComponentInspector } from './ComponentInspector';
@@ -1963,6 +1963,28 @@ export function App() {
     }
   };
 
+  /** Print export (SPEC-0007 S6): one standalone HTML file; warnings are
+   * non-blocking inline status, never alert (conflict register C2). */
+  const handleExportPrint = () => {
+    try {
+      const current = sessionRef.current.history.present;
+      const active = getActivePage(sessionRef.current);
+      const { filename, html, warnings } = exportPrintPage(
+        current.project,
+        active,
+        assetBytesRef.current,
+      );
+      downloadBytes(filename, new TextEncoder().encode(html));
+      showMessage(
+        warnings.length > 0
+          ? `Print HTML exported (${filename}) with warnings:\n${warnings.join('\n')}`
+          : `Print HTML exported: ${filename}`,
+      );
+    } catch (error) {
+      showMessage(errorMessage(error, 'Could not export the print design.'));
+    }
+  };
+
   // -- Assets (M4) ---------------------------------------------------------------
 
   const handleImportAssets = async (incoming: File[]) => {
@@ -2323,7 +2345,13 @@ export function App() {
         onSave={() => void handleSave()}
         onLoad={(file) => void handleLoad(file)}
         onOpenFolder={() => void handleOpenFolder()}
-        onExport={handleExport}
+        onExport={page.kind === 'print' ? handleExportPrint : handleExport}
+        exportLabel={page.kind === 'print' ? 'Export print HTML' : undefined}
+        exportTitle={
+          page.kind === 'print'
+            ? 'Download this print design as one standalone HTML file'
+            : undefined
+        }
         onSettings={() => setSettingsOpen(true)}
         folderName={folderName}
         fsaSupported={supportsFileSystemAccess()}
@@ -2434,6 +2462,7 @@ export function App() {
             onPreviewNavigate={handlePreviewNavigate}
             onCanvasNodePointerDown={handleCanvasNodePointerDown}
             onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
+            onExportPrint={handleExportPrint}
             dropTarget={dropTarget}
             snap={snapOn}
             onSnapChange={setSnapOn}
