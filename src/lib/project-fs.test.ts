@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readProjectFolder, writeProjectFolder, type FsDirectoryHandle, type FsFileHandle } from './project-fs';
+import {
+  isManagedSiteOutput,
+  listFileTreePaths,
+  pruneFileTree,
+  readProjectFolder,
+  writeFileTree,
+  writeProjectFolder,
+  type FsDirectoryHandle,
+  type FsFileHandle,
+} from './project-fs';
 
 class FakeFile implements FsFileHandle {
   kind = 'file' as const;
@@ -131,5 +140,55 @@ describe('project folder adapter (fake FSA)', () => {
     const after = await readProjectFolder(root);
     expect(after['pages/blog/post.json']).toBeUndefined();
     expect(dec.decode(after['pages/index.json'])).toBe('{}');
+  });
+
+  it('writes a site tree and prunes only stale managed outputs (dist-site)', async () => {
+    const dist = new FakeDir('dist-site');
+    const stale = (dir: FakeDir, name: string, text: string) => {
+      const file = new FakeFile(name);
+      file.content = enc.encode(text);
+      dir.children.set(name, file);
+      return file;
+    };
+    stale(dist, 'index.html', 'old home');
+    stale(dist, 'styles.css', 'old css');
+    stale(dist, 'notes.txt', 'mine');
+    const oldPage = new FakeDir('oldpage');
+    stale(oldPage, 'index.html', 'stale page');
+    dist.children.set('oldpage', oldPage);
+    const assetsDir = new FakeDir('assets');
+    stale(assetsDir, 'stale.png', 'x');
+    dist.children.set('assets', assetsDir);
+
+    const files: Record<string, string | Uint8Array> = {
+      'index.html': 'new home',
+      'styles.css': 'new css',
+      'assets/logo.png': new Uint8Array([1, 2, 3]),
+    };
+    await writeFileTree(dist, files);
+    const removed = await pruneFileTree(dist, new Set(Object.keys(files)), isManagedSiteOutput);
+
+    expect(removed.sort()).toEqual(['assets/stale.png', 'oldpage/index.html']);
+    expect((await listFileTreePaths(dist)).sort()).toEqual([
+      'assets/logo.png',
+      'index.html',
+      'notes.txt',
+      'styles.css',
+    ]);
+    // The user's own file in the export folder survives; stale page dir is gone.
+    expect(dist.children.has('notes.txt')).toBe(true);
+    expect(dist.children.has('oldpage')).toBe(false);
+  });
+
+  it('classifies managed site outputs', () => {
+    expect(isManagedSiteOutput('index.html')).toBe(true);
+    expect(isManagedSiteOutput('blog/post/index.html')).toBe(true);
+    expect(isManagedSiteOutput('styles.css')).toBe(true);
+    expect(isManagedSiteOutput('runtime.js')).toBe(true);
+    expect(isManagedSiteOutput('robots.txt')).toBe(true);
+    expect(isManagedSiteOutput('sitemap.xml')).toBe(true);
+    expect(isManagedSiteOutput('assets/hero.jpg')).toBe(true);
+    expect(isManagedSiteOutput('notes.txt')).toBe(false);
+    expect(isManagedSiteOutput('keep.bin')).toBe(false);
   });
 });

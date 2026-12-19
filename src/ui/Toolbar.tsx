@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { InstallButton } from './PwaControls';
 
 interface ToolbarProps {
@@ -13,6 +14,8 @@ interface ToolbarProps {
   /** Primary export button label (print designs export one HTML file). */
   exportLabel?: string;
   exportTitle?: string;
+  /** Optional folder export (SPEC-0006 R7); caret menu renders only when set. */
+  onExportFolder?: () => void;
   /** Bound project folder name, or null when saving downloads a ZIP. */
   folderName: string | null;
   /** File System Access availability (folder button disabled without it). */
@@ -37,12 +40,15 @@ export function Toolbar({
   onExport,
   exportLabel,
   exportTitle,
+  onExportFolder,
   folderName,
   fsaSupported,
   dirty,
   draftFailed = false,
   onSettings,
 }: ToolbarProps) {
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportCaretRef = useRef<HTMLButtonElement | null>(null);
   return (
     <header className="toolbar">
       <div className="brand">
@@ -127,13 +133,66 @@ export function Toolbar({
         >
           <span aria-hidden>⚙</span>
         </button>
-        <button
-          className="button primary"
-          onClick={onExport}
-          title={exportTitle ?? 'Download the exported static site as a ZIP'}
+        <div
+          className="export-menu-wrap"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setExportMenuOpen(false);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && exportMenuOpen) {
+              event.preventDefault();
+              setExportMenuOpen(false);
+              exportCaretRef.current?.focus();
+            }
+          }}
         >
-          {exportLabel ?? 'Export site'}
-        </button>
+          <button
+            className="button primary"
+            onClick={onExport}
+            title={exportTitle ?? 'Download the exported static site as a ZIP'}
+          >
+            {exportLabel ?? 'Export site'}
+          </button>
+          {onExportFolder && (
+            <>
+              <button
+                type="button"
+                ref={exportCaretRef}
+                className="button primary export-menu-caret"
+                aria-label="More export options"
+                aria-haspopup="menu"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen((value) => !value)}
+              >
+                <span aria-hidden>▾</span>
+              </button>
+              {exportMenuOpen && (
+                <div className="export-menu" role="menu" aria-label="Export options">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="export-menu-item"
+                    disabled={!fsaSupported}
+                    title={
+                      fsaSupported
+                        ? 'Write the exported site into a dist-site/ folder you choose'
+                        : 'Export to folder needs the File System Access API (Chrome/Edge); use the ZIP export instead'
+                    }
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onExportFolder();
+                    }}
+                  >
+                    Export site to folder…
+                    {!fsaSupported && <span className="export-menu-note">Needs Chrome/Edge</span>}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </header>
   );

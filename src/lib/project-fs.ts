@@ -148,14 +148,7 @@ export async function writeProjectFolder(
   // Assets and pages first, project.json last, stale cleanup only after
   // every write succeeded — a mid-write failure never leaves a new
   // project.json pointing at missing pages.
-  const ordered = Object.entries(files).sort(([a], [b]) =>
-    a === 'project.json' ? 1 : b === 'project.json' ? -1 : a.localeCompare(b),
-  );
-  for (const [path, content] of ordered) {
-    const segments = path.split('/');
-    const dir = segments.length > 1 ? await ensureDir(handle, segments.slice(0, -1)) : handle;
-    await writeFileBytes(dir, segments[segments.length - 1], content);
-  }
+  await writeFileTree(handle, files);
 
   const wanted = new Set(Object.keys(files));
   const prune = async (dir: FsDirectoryHandle, prefix: string, recursive: boolean, depth = 32): Promise<void> => {
@@ -183,6 +176,86 @@ export async function writeProjectFolder(
     }
     await prune(dir, managed, managed === 'pages');
   }
+}
+
+/**
+ * Write every entry of a relative-path file map under `handle`, creating
+ * subdirectories as needed (`project.json` last when present, so a
+ * mid-write failure never leaves it pointing at missing files). Shared by
+ * project save and site export-to-folder (SPEC-0006 R7) — writing only,
+ * no pruning: callers decide what stale cleanup means for their tree.
+ */
+export async function writeFileTree(
+  handle: FsDirectoryHandle,
+  files: Record<string, string | Uint8Array>,
+): Promise<void> {
+  const ordered = Object.entries(files).sort(([a], [b]) =>
+    a === 'project.json' ? 1 : b === 'project.json' ? -1 : a.localeCompare(b),
+  );
+  for (const [path, content] of ordered) {
+    const segments = path.split('/');
+    const dir = segments.length > 1 ? await ensureDir(handle, segments.slice(0, -1)) : handle;
+    await writeFileBytes(dir, segments[segments.length - 1], content);
+  }
+}
+
+/** All file paths under `handle`, relative, recursive (bounded depth). */
+export async function listFileTreePaths(handle: FsDirectoryHandle): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (dir: FsDirectoryHandle, prefix: string, depth: number): Promise<void> => {
+    if (depth < 0) return;
+    for (const [name, entry] of await collectEntries(dir)) {
+      const path = prefix ? `${prefix}/${name}` : name;
+      if (entry.kind === 'file') out.push(path);
+      else await walk(entry, path, depth - 1);
+    }
+  };
+  await walk(handle, '', 32);
+  return out;
+}
+
+/**
+ * Delete files under `handle` that are absent from `keep` and match
+ * `shouldPrune`, then drop directories left empty. Returns removed paths.
+ * Only ever called on the managed `dist-site/` export folder.
+ */
+export async function pruneFileTree(
+  handle: FsDirectoryHandle,
+  keep: ReadonlySet<string>,
+  shouldPrune: (path: string) => boolean,
+): Promise<string[]> {
+  const removed: string[] = [];
+  const walk = async (dir: FsDirectoryHandle, prefix: string, depth: number): Promise<void> => {
+    for (const [name, entry] of await collectEntries(dir)) {
+      const path = prefix ? `${prefix}/${name}` : name;
+      if (entry.kind === 'file') {
+        if (!keep.has(path) && shouldPrune(path)) {
+          await dir.removeEntry(name);
+          removed.push(path);
+        }
+      } else if (depth > 0) {
+        await walk(entry, path, depth - 1);
+        try {
+          await dir.removeEntry(name);
+        } catch {
+          // Non-empty (unmanaged files remain): leave it.
+        }
+      }
+    }
+  };
+  await walk(handle, '', 32);
+  return removed;
+}
+
+const SITE_MANAGED_ROOT_FILES = new Set(['styles.css', 'runtime.js', 'robots.txt', 'sitemap.xml']);
+
+/**
+ * Which paths in an export folder are managed site outputs (SPEC-0006 R7):
+ * every `.html` page, the shared stylesheet/runtime/robots/sitemap, and
+ * everything under `assets/`. Anything else in `dist-site/` is the user's.
+ */
+export function isManagedSiteOutput(path: string): boolean {
+  return SITE_MANAGED_ROOT_FILES.has(path) || path.startsWith('assets/') || path.endsWith('.html');
 }
 
 async function collectEntries(
