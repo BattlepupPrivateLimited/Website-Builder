@@ -11,7 +11,7 @@ registerBuiltinNodes();
 describe('built-in element library', () => {
   it('registers unique types with labels, categories and tags', () => {
     const defs = allNodeDefs();
-    expect(defs.length).toBe(109); // 105 elements + component-slot + component (SPEC-0002) + pseudo-before/after (M6)
+    expect(defs.length).toBe(110); // 105 elements + component-slot + component (SPEC-0002) + pseudo-before/after (M6) + radial (SPEC-0008)
     expect(new Set(defs.map((def) => def.type)).size).toBe(defs.length);
     for (const def of defs) {
       expect(def.label, def.type).not.toBe('');
@@ -41,6 +41,8 @@ describe('built-in element library', () => {
         // Typed link destinations are consumed by the site renderer
         // (SPEC-0006 R1), not by style/attribute resolution.
         if (property.name === 'href-page-id' || property.name === 'href-fragment') continue;
+        // Radial placement props are consumed by core/radial.ts (SPEC-0008 A2).
+        if (property.name.startsWith('radial-')) continue;
         // Pseudo content becomes the CSS `content` declaration (M6 #42).
         if ((def.type === 'pseudo-before' || def.type === 'pseudo-after') && property.name === 'content') continue;
         expect(

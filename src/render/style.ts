@@ -57,6 +57,15 @@ export function resolveStyle(
   if (userTransform) transformParts.push(userTransform);
   if (transformParts.length > 0) style.transform = transformParts.join(' ');
 
+  // Radial containers (SPEC-0008 A2): `display: radial` is an editor-side
+  // layout mode, not a CSS display value — the box itself is block-level
+  // and must be a positioned ancestor for its ring children (core/radial.ts
+  // places the children; canvas and export share this translation).
+  if (def.type === 'radial' || style.display === 'radial') {
+    style.display = 'block';
+    if (!style.position || style.position === 'static') style.position = 'relative';
+  }
+
   // Advanced raw CSS (#17): applied last, so explicit declarations win over
   // PropertyDef resolution on conflict. Read straight from props so it also
   // works for defs registered without the property (older docs, components).

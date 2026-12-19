@@ -97,7 +97,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 ## M9 - Motion & radial layout (SPEC-0008)
 
 - [x] A1 Bundle recovery to strict budget (JS ≤130 kB gzip; prerequisite)
-- [ ] A2 Radial container def/props + shared placement + canvas/export + arrange-as-radial
+- [x] A2 Radial container def/props + shared placement + canvas/export + arrange-as-radial
 - [ ] A3 Animation model + parser + sampling core + unit tests
 - [ ] A4 Timeline editor (drawer Animation tab, transport/scrub/keyframes)
 - [ ] A5 CSS keyframe export + reduced-motion override
