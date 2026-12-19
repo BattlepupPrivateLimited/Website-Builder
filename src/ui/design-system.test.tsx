@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createComponentDef, createInstance } from '../core/components';
 import { createNode } from '../core/document';
-import { tokenRef } from '../core/tokens';
+import { tokenRef, type TokenUsageEntry } from '../core/tokens';
 import type { ComponentDef, SceneNode, TokenGroup } from '../core/types';
 import { registerBuiltinNodes } from '../elements';
 import { ComponentInspector } from './ComponentInspector';
@@ -51,13 +51,17 @@ const cardDef: ComponentDef = {
 };
 
 describe('TokenPanel', () => {
-  it('renders groups and edits a token value through onUpsert', () => {
+  it('edits the selected token value on blur through onUpsert', () => {
     const onUpsert = vi.fn();
     render(
-      <TokenPanel groups={groups} onUpsert={onUpsert} onRemove={vi.fn()} usageFor={() => 0} />,
+      <TokenPanel groups={groups} onUpsert={onUpsert} onRemove={vi.fn()} usages={new Map()} />,
     );
-    expect((screen.getByLabelText('Name for color/primary') as HTMLInputElement).value).toBe('Primary');
-    fireEvent.change(screen.getByLabelText('Value for color/primary'), { target: { value: '#000000' } });
+    // First token is selected by default; its inspector shows name/value/id.
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Primary');
+    const valueInput = screen.getByLabelText('Value');
+    fireEvent.change(valueInput, { target: { value: '#000000' } });
+    expect(onUpsert).not.toHaveBeenCalled();
+    fireEvent.blur(valueInput);
     expect(onUpsert).toHaveBeenCalledWith(
       'color',
       expect.objectContaining({ id: 'color/primary', value: '#000000' }),
@@ -70,25 +74,42 @@ describe('TokenPanel', () => {
     const onUpsert = vi.fn(() => {
       throw new Error('Invalid token value');
     });
-    render(<TokenPanel groups={groups} onUpsert={onUpsert} onRemove={vi.fn()} usageFor={() => 0} />);
+    render(<TokenPanel groups={groups} onUpsert={onUpsert} onRemove={vi.fn()} usages={new Map()} />);
+    fireEvent.click(screen.getByRole('button', { name: /New token/ }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Accent' } });
     expect(screen.getByText('color/accent')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'red; }' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add token' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toContain('Invalid token value');
   });
 
-  it('warns with the reference count before deleting a used token', () => {
+  it('warns inline with the reference count before deleting a used token', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const onRemove = vi.fn();
+    const entries: TokenUsageEntry[] = [0, 1, 2].map((i) => ({
+      tokenId: 'color/primary',
+      nodeId: `n${i}`,
+      nodeName: `Node ${i}`,
+      nodeType: 'heading',
+      property: 'color',
+      kind: 'prop',
+    }));
     render(
-      <TokenPanel groups={groups} onUpsert={vi.fn()} onRemove={onRemove} usageFor={() => 3} />,
+      <TokenPanel
+        groups={groups}
+        onUpsert={vi.fn()}
+        onRemove={onRemove}
+        usages={new Map([['color/primary', entries]])}
+      />,
     );
-    expect(screen.getAllByText('3 references').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /3 references/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete token color/primary' }));
-    expect(confirm).toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
     expect(onRemove).not.toHaveBeenCalled();
+    expect(screen.getByText(/will fall back to no value/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete token color/primary' }));
+    expect(onRemove).toHaveBeenCalledWith('color/primary');
     confirm.mockRestore();
   });
 });

@@ -86,6 +86,12 @@
   property, kind/breakpoint/state/slot); `countTokenRefs` now delegates to
   it, fixing stateProps undercounting; App memoizes one walk per document
   change instead of O(tokens × nodes) per render.
+- M8 S3 token resource editor (SPEC-0007 R11–R13 + graph): searchable token
+  list, one-token inspector with draft-on-blur editing (alias picker,
+  duplicate, inline delete confirm), where-used pane with click-to-jump
+  (page switch/subscene + hierarchy reveal), orphaned-reference section and
+  a dependency graph (hub → sources → usages) in the drawer. 322 Vitest
+  tests green, axe-clean.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
