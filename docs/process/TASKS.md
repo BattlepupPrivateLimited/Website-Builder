@@ -98,7 +98,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 - [x] A1 Bundle recovery to strict budget (JS ≤130 kB gzip; prerequisite)
 - [x] A2 Radial container def/props + shared placement + canvas/export + arrange-as-radial
-- [ ] A3 Animation model + parser + sampling core + unit tests
+- [x] A3 Animation model + parser + sampling core + unit tests
 - [ ] A4 Timeline editor (drawer Animation tab, transport/scrub/keyframes)
 - [ ] A5 CSS keyframe export + reduced-motion override
 - [ ] A6 `play-animation` action kind (WAAPI runtime) + Preview parity

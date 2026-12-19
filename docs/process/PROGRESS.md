@@ -123,6 +123,11 @@
   on any container, shared `core/radial.ts` placement (CSS trig `calc()`)
   consumed identically by canvas and export, upright/tangent orientation,
   Arrange-as-radial command. Animation model (A3) follows.
+- M9 A3 animation core (SPEC-0008 R4/R5): `AnimationClip/Track/Key` model on
+  PageFile (additive, parser-validated), pure sampling in
+  `src/core/animations.ts` (CSS cubic-bezier easings, per-segment easing,
+  numeric/length/colour interpolation, discrete fallback, token resolver),
+  loop-time wrapping. Timeline editor (A4) and CSS export (A5) follow.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
