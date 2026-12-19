@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.4.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.3.0...website-builder-v1.4.0) (2026-12-19)
+
+
+### Features
+
+* **core:** collect token usages with provenance, fix stateProps undercount ([#83](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/83)) ([c7cc30e](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/c7cc30e35ae137c464dc3e2664f3c570105d1613))
+* **editor:** bottom drawer for tokens and assets, full-height hierarchy ([#81](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/81)) ([d80e822](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/d80e822a0e0aca5315854a7466dad2c72ddfdc9e))
+* **editor:** print canvas with true-size clipped sheet and safe-area guide ([#89](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/89)) ([0c65ca0](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/0c65ca066cede0e9d5d979f14adabcec014b086e))
+* **editor:** print design model, create dialog and page groups ([#87](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/87)) ([137e8ea](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/137e8ea755e3f3b7f94a7d8104ca459e926e1023))
+* **editor:** radial container layout shared by canvas and export ([#97](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/97)) ([a798caa](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/a798caaa0cb40fbfababc73574f6ac2af737bd48))
+* **editor:** scope position controls and make stack order swaps real ([#68](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/68)) ([eac093d](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/eac093d213cfc91d406e916fa47626fd17df09cd))
+* **editor:** token resource editor with where-used jumps and dependency graph ([#85](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/85)) ([c8de6b9](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/c8de6b9cf9cb35114623b6d57d7e69f1c8e106de))
+* **editor:** typed link destinations for pages and anchors ([#73](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/73)) ([6393be1](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/6393be1a03632ff75bc841048491cbace3370829))
+* **io:** export site to folder with managed dist-site cleanup ([#93](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/93)) ([279724f](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/279724f6866934c57b01cdb7da3a0668d5689f3c))
+* **renderer:** srcset/data-URL safety parity and head SEO depth ([#75](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/75)) ([da2139c](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/da2139cc62cc1a290fc0846758dd87df355ad876))
+* **renderer:** standalone print HTML export with embedded assets ([#91](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/91)) ([0f99d16](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/0f99d160b8b0fae84d85108238f94b24ae56ffc3))
+
+
+### Performance Improvements
+
+* **editor:** code-split initial bundle under strict budget (126.7 kB) ([#95](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/95)) ([af7ba3b](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/af7ba3bc5ebf623682c06025ec4db5cbe05f1f95))
+
 ## [1.3.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.2.0...website-builder-v1.3.0) (2026-12-14)
 
 
