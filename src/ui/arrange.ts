@@ -38,6 +38,7 @@ export type ArrangeCommand =
   | 'layout-flex-row'
   | 'layout-flex-column'
   | 'layout-grid'
+  | 'layout-radial'
   | 'layout-flow';
 
 export type ArrangeGroup = 'align' | 'container' | 'expand' | 'layout';
@@ -83,6 +84,7 @@ export const ARRANGE_ACTIONS: ArrangeAction[] = [
   { command: 'layout-flex-row', label: 'Arrange as flex row', icon: '⬌', group: 'layout' },
   { command: 'layout-flex-column', label: 'Arrange as flex column', icon: '⬍', group: 'layout' },
   { command: 'layout-grid', label: 'Arrange as grid', icon: '▦', group: 'layout' },
+  { command: 'layout-radial', label: 'Arrange as radial', icon: '✻', group: 'layout' },
   { command: 'layout-flow', label: 'Arrange as flow (block)', icon: '☰', group: 'layout' },
 ];
 
@@ -93,6 +95,7 @@ const STATIC_PROPS: Partial<Record<ArrangeCommand, Record<string, PropertyValue>
   'layout-flex-row': { display: 'flex', direction: 'row' },
   'layout-flex-column': { display: 'flex', direction: 'column' },
   'layout-grid': { display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' },
+  'layout-radial': { display: 'radial' },
   'layout-flow': { display: 'block' },
 };
 

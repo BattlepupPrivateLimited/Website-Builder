@@ -119,6 +119,10 @@
   export/load/save time, extracting `naturalDisplay` out of the exporter,
   and measuring the initial import graph in `check-bundle.mjs` (lazy
   chunks reported separately).
+- M9 A2 radial container (SPEC-0008): `radial` element + `display: radial`
+  on any container, shared `core/radial.ts` placement (CSS trig `calc()`)
+  consumed identically by canvas and export, upright/tangent orientation,
+  Arrange-as-radial command. Animation model (A3) follows.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

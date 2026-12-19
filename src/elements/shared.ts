@@ -14,7 +14,7 @@ export const layoutProps: PropertyDef[] = [
     default: 'flex',
     hint: PropertyHint.Enum,
     hintString:
-      'block:Block,inline:Inline,inline-block:Inline Block,flex:Flex,inline-flex:Inline Flex,grid:Grid,inline-grid:Inline Grid,table:Table,table-row:Table Row,table-cell:Table Cell,table-header-group:Table Header Group,table-row-group:Table Row Group,none:None',
+      'block:Block,inline:Inline,inline-block:Inline Block,flex:Flex,inline-flex:Inline Flex,grid:Grid,inline-grid:Inline Grid,radial:Radial,table:Table,table-row:Table Row,table-cell:Table Cell,table-header-group:Table Header Group,table-row-group:Table Row Group,none:None',
     group: 'Layout',
     css: 'display',
   }),

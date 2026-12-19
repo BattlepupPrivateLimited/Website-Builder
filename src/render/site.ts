@@ -2,6 +2,7 @@ import { expandComponentInstances } from '../core/components';
 import { resolveEffectiveProps, sortBreakpoints } from '../core/breakpoints';
 import { collectAssetReferenceCounts, normalizeAssetRef, relativizeAssetRef } from '../core/assets';
 import { printFormatLabel } from '../core/project';
+import { isRadialContainer, radialChildDeclarations, radialInputFrom } from '../core/radial';
 import { naturalDisplay } from './display';
 export { naturalDisplay };
 import { slugify } from '../lib/download';
@@ -150,6 +151,26 @@ function expandPage(project: ProjectFile, page: PageFile, warnings: string[] = [
       const props = resolveEffectiveProps(node, project.breakpoints, level);
       styles.set(id, safeDeclarations(resolveStyle(def, node, props), warnings, warnedCss, page.slug || 'home'));
     }
+    // Radial placement (SPEC-0008 A2): parent-aware per level, composed with
+    // each child's own transform; pseudo children are not ring members.
+    const applyRadial = (node: SceneNode): void => {
+      const eff = resolveEffectiveProps(node, project.breakpoints, level);
+      if (isRadialContainer(node, eff)) {
+        const input = radialInputFrom(eff);
+        const kids = node.children.filter((child) => !isPseudoType(child.type));
+        kids.forEach((child, index) => {
+          const decls = styles.get(child.id);
+          if (!decls) return;
+          const place = radialChildDeclarations(index, kids.length, input);
+          decls.position = place.position;
+          decls.left = place.left;
+          decls.top = place.top;
+          decls.transform = place.transform + (decls.transform ? ` ${decls.transform}` : '');
+        });
+      }
+      for (const child of node.children) applyRadial(child);
+    };
+    applyRadial(root);
     return styles;
   });
 

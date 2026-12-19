@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { normalizeAssetRef } from '../core/assets';
 import type { DropZone } from '../core/document';
+import { isRadialContainer, radialChildDeclarations, radialInputFrom } from '../core/radial';
 import { isPseudoType } from '../core/types';
 import { resolveNodeDef } from '../core/registry';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
@@ -49,6 +50,8 @@ interface NodeViewProps {
   onPreviewEvent?: (nodeId: string, trigger: 'click' | 'hover' | 'submit') => void;
   /** Preview: a typed page-destination link was clicked (SPEC-0006 R1). */
   onPreviewLinkPage?: (pageId: string, fragment: string) => void;
+  /** Ring placement from a radial parent (SPEC-0008 A2), composed by index. */
+  radialPlacement?: Record<string, string>;
   /** Canvas body-drag start (M6 #39/#41), suppressed in preview mode. */
   onNodePointerDown?: (nodeId: string, event: ReactPointerEvent) => void;
   /** Live drop indicator (M6 #39): model node id + zone. */
@@ -77,7 +80,7 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
 }
 
 /** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onPreviewLinkPage, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
+export function NodeView({ node, selectedIds, onSelect, effectivePropsById, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onPreviewLinkPage, radialPlacement, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
   const [editingContent, setEditingContent] = useState(false);
   const contentEditRef = useRef<HTMLElement | null>(null);
   const cancelContentEditRef = useRef(false);
@@ -119,8 +122,15 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
     !previewMode && authoredOverflow
       ? { overflow: 'visible', 'overflow-x': 'visible', 'overflow-y': 'visible' }
       : {};
+  const placedStyle = radialPlacement
+    ? {
+        ...resolvedStyle,
+        ...radialPlacement,
+        transform: radialPlacement.transform + (resolvedStyle.transform ? ` ${resolvedStyle.transform}` : ''),
+      }
+    : resolvedStyle;
   const style = toReactStyle({
-    ...resolvedStyle,
+    ...placedStyle,
     ...editOverflow,
     ...(styleOverrides?.get(node.id) ?? {}),
   });
@@ -320,29 +330,40 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
     };
   }
 
+  const effectiveForSelf = effectivePropsById?.get(node.id) ?? node.props;
+  const radialInput = isRadialContainer(node, effectiveForSelf) ? radialInputFrom(effectiveForSelf) : null;
+  const ringChildren = radialInput ? node.children.filter((child) => !isPseudoType(child.type)) : [];
   const children = [
     ...(content && def.tag !== 'textarea' ? [content] : []),
-    ...node.children.map((child) => (
-      <NodeView
-        key={child.id}
-        node={child}
-        selectedIds={selectedIds}
-        onSelect={onSelect}
-        effectivePropsById={effectivePropsById}
-        viewportSize={viewportSize}
-        resolveSelectId={resolveSelectId}
-        styleOverrides={styleOverrides}
-        assetUrlForPath={assetUrlForPath}
-        previewMode={previewMode}
-        onPreviewEvent={onPreviewEvent}
-        onPreviewLinkPage={onPreviewLinkPage}
-        onNodePointerDown={onNodePointerDown}
-        dropTarget={dropTarget}
-        onContentChange={onContentChange}
-        onRequestFieldEdit={onRequestFieldEdit}
-        onNodeContextMenu={onNodeContextMenu}
-      />
-    )),
+    ...node.children.map((child) => {
+      const ringIndex = radialInput ? ringChildren.indexOf(child) : -1;
+      return (
+        <NodeView
+          key={child.id}
+          node={child}
+          selectedIds={selectedIds}
+          onSelect={onSelect}
+          effectivePropsById={effectivePropsById}
+          viewportSize={viewportSize}
+          resolveSelectId={resolveSelectId}
+          styleOverrides={styleOverrides}
+          assetUrlForPath={assetUrlForPath}
+          previewMode={previewMode}
+          onPreviewEvent={onPreviewEvent}
+          onPreviewLinkPage={onPreviewLinkPage}
+          radialPlacement={
+            radialInput && ringIndex >= 0
+              ? radialChildDeclarations(ringIndex, ringChildren.length, radialInput)
+              : undefined
+          }
+          onNodePointerDown={onNodePointerDown}
+          dropTarget={dropTarget}
+          onContentChange={onContentChange}
+          onRequestFieldEdit={onRequestFieldEdit}
+          onNodeContextMenu={onNodeContextMenu}
+        />
+      );
+    }),
   ];
 
   // The page root is the document body in export, but a nested <body> is
