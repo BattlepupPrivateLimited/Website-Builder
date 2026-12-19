@@ -109,6 +109,10 @@
   and page links stripped with warnings; toolbar primary button becomes
   "Export print HTML" on print pages, sheet header carries the same action,
   warnings surface as inline status (never alert).
+- M7.4 export-to-folder (SPEC-0006 R7): split export menu writes the site
+  tree into a picked folder's `dist-site/` via the shared `writeFileTree`;
+  stale managed outputs are listed and removed only after explicit confirm;
+  project-folder writes keep their exact prior prune behaviour.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

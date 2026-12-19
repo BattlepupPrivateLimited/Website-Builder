@@ -74,7 +74,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [~] M7.1 Export-safety parity (srcset, data: gating, navigate relativise) + head/SEO depth landed; form prop additions + publish warnings pending (M7.7)
 - [ ] M7.2 Bundle split back under strict budget (JS 137.8 > 130 kB gzip)
 - [x] M7.3 Typed link destinations + anchor targets + destination picker (#72)
-- [ ] M7.4 Export site to folder (`dist-site/`, managed cleanup, ZIP fallback)
+- [x] M7.4 Export site to folder (`dist-site/`, managed cleanup, ZIP fallback)
 - [ ] M7.5 Shared chrome (project header/footer components + per-page opt-out) + nav fields/aria
 - [ ] M7.6 Functional carousel (runtime index state + preset rewiring)
 - [ ] M7.7 Form provider presets (Netlify/Formspree/generic) + publish warnings + Preview testability

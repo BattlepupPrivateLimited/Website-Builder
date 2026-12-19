@@ -88,9 +88,13 @@ import { createDefaultDraftStore, hashBytes } from '../lib/draft';
 import { slugify } from '../lib/download';
 import {
   ensureReadWritePermission,
+  isManagedSiteOutput,
+  listFileTreePaths,
   pickProjectFolder,
+  pruneFileTree,
   readProjectFolder,
   supportsFileSystemAccess,
+  writeFileTree,
   writeProjectFolder,
   type FsDirectoryHandle,
 } from '../lib/project-fs';
@@ -1985,6 +1989,57 @@ export function App() {
     }
   };
 
+  /**
+   * Export to folder (SPEC-0006 R7): write the site tree into `dist-site/`
+   * under a separately picked folder — never the bound project folder root,
+   * and stale cleanup only touches managed outputs after explicit confirm.
+   */
+  const handleExportFolder = async () => {
+    if (!supportsFileSystemAccess()) {
+      showMessage('Export to folder needs the File System Access API (Chrome/Edge). Use the ZIP export instead.');
+      return;
+    }
+    try {
+      const current = sessionRef.current.history.present;
+      const { files, warnings } = exportSite(current.project, current.pages, assetBytesRef.current);
+      const picked = await pickProjectFolder();
+      if (!picked) return;
+      if (!(await ensureReadWritePermission(picked))) {
+        showMessage('Permission to write to that folder was not granted.');
+        return;
+      }
+      const dist = await picked.getDirectoryHandle('dist-site', { create: true });
+      const keep = new Set(Object.keys(files));
+      let existing: string[] = [];
+      try {
+        existing = await listFileTreePaths(dist);
+      } catch {
+        existing = [];
+      }
+      const stale = existing.filter((path) => isManagedSiteOutput(path) && !keep.has(path));
+      if (stale.length > 0) {
+        const preview = stale.slice(0, 8).join('\n');
+        const more = stale.length > 8 ? `\n…and ${stale.length - 8} more` : '';
+        if (
+          !window.confirm(
+            `Export to ${picked.name}/dist-site?\n\n${stale.length} previously exported file${stale.length === 1 ? '' : 's'} will be removed:\n${preview}${more}`,
+          )
+        ) {
+          return;
+        }
+      }
+      await writeFileTree(dist, files);
+      await pruneFileTree(dist, keep, isManagedSiteOutput);
+      showMessage(
+        warnings.length > 0
+          ? `Site exported to ${picked.name}/dist-site with warnings:\n${warnings.join('\n')}`
+          : `Site exported to ${picked.name}/dist-site (${keep.size} files).`,
+      );
+    } catch (error) {
+      showMessage(errorMessage(error, 'Could not export to folder.'));
+    }
+  };
+
   // -- Assets (M4) ---------------------------------------------------------------
 
   const handleImportAssets = async (incoming: File[]) => {
@@ -2352,6 +2407,7 @@ export function App() {
             ? 'Download this print design as one standalone HTML file'
             : undefined
         }
+        onExportFolder={page.kind === 'print' ? undefined : handleExportFolder}
         onSettings={() => setSettingsOpen(true)}
         folderName={folderName}
         fsaSupported={supportsFileSystemAccess()}
