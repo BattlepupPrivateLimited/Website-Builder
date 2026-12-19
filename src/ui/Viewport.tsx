@@ -11,6 +11,7 @@ import {
 import { effectivePropsByNodeId, sortBreakpoints } from '../core/breakpoints';
 import { expandComponentInstances, findComponentDef } from '../core/components';
 import { findNode } from '../core/document';
+import { printFormatLabel } from '../core/project';
 import { tokenCssVarMap } from '../core/tokens';
 import {
   INTERACTIVE_STATES,
@@ -18,6 +19,7 @@ import {
   type Breakpoint,
   type NodeAction,
   type PageFile,
+  type PrintFormat,
   type ProjectFile,
   type SceneNode,
 } from '../core/types';
@@ -60,6 +62,8 @@ interface ViewportProps {
   onRequestFieldEdit?: (nodeId: string, property: string) => void;
   /** Right-click on a canvas element (arrange menu). */
   onNodeContextMenu?: (nodeId: string, x: number, y: number) => void;
+  /** Print designs: reopen the format dialog from the sheet header. */
+  onEditPrintFormat?: () => void;
 }
 
 interface FrameProps {
@@ -83,6 +87,13 @@ interface FrameProps {
   showGrid: boolean;
   snap: boolean;
   aspectRatio: number;
+  /** Print sheet mode (SPEC-0007 S5): true-size clipped frame, base props. */
+  printFormat?: PrintFormat;
+  /** Header label override (print sheet summary). */
+  headerLabel?: string;
+  /** Resolution target; null = base only (print). Defaults to breakpoint.id. */
+  targetBreakpointId?: string | null;
+  onEditPrintFormat?: ViewportProps['onEditPrintFormat'];
   onContentChange?: ViewportProps['onContentChange'];
   onRequestFieldEdit?: ViewportProps['onRequestFieldEdit'];
   onNodeContextMenu?: ViewportProps['onNodeContextMenu'];
@@ -367,22 +378,28 @@ const BreakpointFrame = memo(function BreakpointFrame({
   onContentChange,
   onRequestFieldEdit,
   onNodeContextMenu,
+  printFormat,
+  headerLabel,
+  targetBreakpointId: targetBreakpointIdProp,
+  onEditPrintFormat,
 }: FrameProps) {
+  const isPrint = printFormat !== undefined;
+  const resolvedTarget = targetBreakpointIdProp !== undefined ? targetBreakpointIdProp : breakpoint.id;
   const instanceIds = useMemo(() => collectInstanceIds(page.root), [page.root]);
 
   const expandedRoot = useMemo(() => {
     try {
-      return expandComponentInstances(page.root, project.components, project.breakpoints, breakpoint.id);
+      return expandComponentInstances(page.root, project.components, project.breakpoints, resolvedTarget);
     } catch {
       // Unknown component / contract violation: show what renders and mark
       // the rest instead of blanking the canvas.
       return replaceMissingInstances(page.root, project);
     }
-  }, [page.root, project, breakpoint.id]);
+  }, [page.root, project, resolvedTarget]);
 
   const effectivePropsById = useMemo(
-    () => effectivePropsByNodeId(expandedRoot, project.breakpoints, breakpoint.id),
-    [expandedRoot, project.breakpoints, breakpoint.id],
+    () => effectivePropsByNodeId(expandedRoot, project.breakpoints, resolvedTarget),
+    [expandedRoot, project.breakpoints, resolvedTarget],
   );
 
   const resolveSelectId = useMemo(
@@ -403,6 +420,26 @@ const BreakpointFrame = memo(function BreakpointFrame({
   >([]);
   /** Main-axis of a flex parent: the handle there edits flex-basis. */
   const [basisAxis, setBasisAxis] = useState<ResizeAxis | null>(null);
+  /** Print: content exceeds the clipped sheet (SPEC-0007 R7 overflow chip). */
+  const [sheetOverflow, setSheetOverflow] = useState(false);
+  useEffect(() => {
+    if (!isPrint) {
+      setSheetOverflow(false);
+      return undefined;
+    }
+    const el = canvasRef.current;
+    if (!el) return undefined;
+    const check = () => {
+      setSheetOverflow(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+    };
+    const raf = requestAnimationFrame(check);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    observer?.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
+  }, [isPrint, expandedRoot, frameHeight, previewMode]);
 
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
   const showHandles =
@@ -573,16 +610,37 @@ const BreakpointFrame = memo(function BreakpointFrame({
   }, [previewMode, isActive, page.root]);
 
   return (
-    <section className="breakpoint-frame" aria-label={`${breakpoint.name}, ${breakpoint.width}px`}>
-      <button
-        type="button"
-        className={`breakpoint-frame-header${isActive ? ' is-active' : ''}`}
-        aria-current={isActive || undefined}
-        onClick={() => onActivate(breakpoint.id)}
-      >
-        <span>{breakpoint.name}</span>
-        <span className="breakpoint-frame-width">{breakpoint.width}px</span>
-      </button>
+    <section
+      className="breakpoint-frame"
+      aria-label={isPrint ? (headerLabel ?? 'Print sheet') : `${breakpoint.name}, ${breakpoint.width}px`}
+    >
+      {isPrint ? (
+        <div className={`breakpoint-frame-header is-print${isActive ? ' is-active' : ''}`}>
+          <span className="page-row-badge print-badge">PRINT</span>
+          <span className="print-header-label">{headerLabel ?? 'Print sheet'}</span>
+          {sheetOverflow && (
+            <span className="frame-overflow-chip" role="status">
+              ⚠ Content overflows sheet
+            </span>
+          )}
+          <span className="breakpoint-frame-spacer" />
+          {onEditPrintFormat && (
+            <button type="button" className="button ghost print-edit-button" onClick={onEditPrintFormat}>
+              Edit format…
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={`breakpoint-frame-header${isActive ? ' is-active' : ''}`}
+          aria-current={isActive || undefined}
+          onClick={() => onActivate(breakpoint.id)}
+        >
+          <span>{breakpoint.name}</span>
+          <span className="breakpoint-frame-width">{breakpoint.width}px</span>
+        </button>
+      )}
       {/*
         Non-active frames are inert previews: their (real but duplicated)
         controls stay out of the tab order and assistive tree. Clicking the
@@ -602,7 +660,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
           )}
           <div
             ref={canvasRef}
-            className={`viewport-canvas ${previewMode ? 'is-preview' : 'is-edit'}`}
+            className={`viewport-canvas ${previewMode ? 'is-preview' : 'is-edit'}${isPrint ? ' is-print' : ''}`}
             data-canvas-root-id={page.root.id}
             style={frameStyle}
             inert={!isActive}
@@ -633,6 +691,13 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 onRequestFieldEdit={onRequestFieldEdit}
                 onNodeContextMenu={onNodeContextMenu}
               />
+              {isPrint && printFormat && printFormat.marginMm > 0 && (
+                <div
+                  className="print-safe-area"
+                  aria-hidden
+                  style={{ inset: `${(printFormat.marginMm * 96) / 25.4}px` }}
+                />
+              )}
               {selectionBoxes.map((selectionBox) => (
                 <div
                   key={selectionBox.id}
@@ -658,7 +723,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
                 />
               )}
             </div>
-            {!previewMode && (
+            {!previewMode && !isPrint && (
               <div className="viewport-outline" aria-hidden style={{ height: frameHeight }} />
             )}
           </div>
@@ -702,8 +767,19 @@ export function Viewport({
   onContentChange,
   onRequestFieldEdit,
   onNodeContextMenu,
+  onEditPrintFormat,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
+  // Print designs render one true-size sheet at base resolution (SPEC-0007 S5).
+  const printFormat = page.kind === 'print' ? page.printFormat : undefined;
+  const printBreakpoint: Breakpoint | null = printFormat
+    ? {
+        id: '__print__',
+        name: 'Print',
+        width: Math.round((printFormat.widthMm * 96) / 25.4),
+        enabled: true,
+      }
+    : null;
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
   const [zoom, setZoom] = useState(1);
   const [panning, setPanning] = useState(false);
@@ -852,20 +928,20 @@ export function Viewport({
         onPointerCancel={endPan}
       >
         <div ref={stripRef} className="viewport-strip" style={{ zoom }}>
-          {enabled.map((bp) => (
-            <BreakpointFrame
-              key={bp.id}
-              breakpoint={bp}
+          {printFormat && printBreakpoint ? (
+<BreakpointFrame
+              key="__print__"
+              breakpoint={printBreakpoint}
               project={project}
               page={page}
               tokenVars={tokenVars}
-              isActive={bp.id === activeBreakpointId}
+              isActive
               selectedIds={selectedIds}
               zoom={zoom}
               resizeAxes={resizeAxes}
               assetUrlForPath={assetUrlForPath}
               onSelect={onSelect}
-              onActivate={onActivateBreakpoint}
+              onActivate={() => undefined}
               onResizeCommit={onResizeCommit}
               previewMode={previewMode}
               onPreviewNavigate={onPreviewNavigate}
@@ -874,19 +950,54 @@ export function Viewport({
               showRulers={showRulers}
               showGrid={showGrid}
               snap={snap}
-              aspectRatio={ratioFor(bp.width)}
+              aspectRatio={printFormat.widthMm / printFormat.heightMm}
+              printFormat={printFormat}
+              headerLabel={`${printFormatLabel(printFormat)} · ${printFormat.widthMm}×${printFormat.heightMm}mm · margin ${printFormat.marginMm}mm`}
+              targetBreakpointId={null}
+              onEditPrintFormat={onEditPrintFormat}
               onContentChange={onContentChange}
               onRequestFieldEdit={onRequestFieldEdit}
               onNodeContextMenu={onNodeContextMenu}
             />
-          ))}
-          {enabled.length === 0 && (
+          ) : (
+            enabled.map((bp) => (
+              <BreakpointFrame
+                key={bp.id}
+                breakpoint={bp}
+                project={project}
+                page={page}
+                tokenVars={tokenVars}
+                isActive={bp.id === activeBreakpointId}
+                selectedIds={selectedIds}
+                zoom={zoom}
+                resizeAxes={resizeAxes}
+                assetUrlForPath={assetUrlForPath}
+                onSelect={onSelect}
+                onActivate={onActivateBreakpoint}
+                onResizeCommit={onResizeCommit}
+                previewMode={previewMode}
+                onPreviewNavigate={onPreviewNavigate}
+                onCanvasNodePointerDown={onCanvasNodePointerDown}
+                dropTarget={dropTarget}
+                showRulers={showRulers}
+                showGrid={showGrid}
+                snap={snap}
+                aspectRatio={ratioFor(bp.width)}
+                onContentChange={onContentChange}
+                onRequestFieldEdit={onRequestFieldEdit}
+                onNodeContextMenu={onNodeContextMenu}
+              />
+            ))
+          )}
+          {!printBreakpoint && enabled.length === 0 && (
             <p className="viewport-empty">No breakpoints are enabled. Enable one to see the canvas.</p>
           )}
         </div>
       </div>
       <span className="viewport-badge">
-        {previewMode ? 'Preview' : 'Edit'} · {enabled.length} breakpoints
+        {printBreakpoint
+          ? `${previewMode ? 'Preview' : 'Edit'} · Print · 1 sheet`
+          : `${previewMode ? 'Preview' : 'Edit'} · ${enabled.length} breakpoints`}
       </span>
       <div className="viewport-controls" role="group" aria-label="Canvas tools">
         {onTogglePreview && (
@@ -924,6 +1035,8 @@ export function Viewport({
         >
           Snap
         </button>
+        {!printBreakpoint && (
+        <>
         <label className="viewport-aspect">
           <span className="sr-only">Frame aspect ratio</span>
           <select
@@ -957,6 +1070,8 @@ export function Viewport({
               onChange={(event) => setCustomH(Number(event.target.value))}
             />
           </span>
+        )}
+        </>
         )}
         <span className="toolbar-divider" />
         <button type="button" className="viewport-control" aria-label="Zoom out" onClick={() => setZoomClamped(zoom - 0.25)}>

@@ -49,6 +49,8 @@ interface InspectorProps {
   breakpoints: Breakpoint[];
   activeBreakpointId: string | null;
   onActivateBreakpoint: (breakpointId: string | null) => void;
+  /** When set (print designs), the scope selector disables and this note explains why. */
+  scopeNote?: string;
   /** Edit a base prop (base mode). */
   onChange: (property: string, value: unknown) => void;
   /** Edit a prop at the active breakpoint (writes an override). */
@@ -254,6 +256,7 @@ export function Inspector({
   breakpoints,
   activeBreakpointId,
   onActivateBreakpoint,
+  scopeNote,
   onChange,
   onChangeAtBreakpoint,
   onClearOverride,
@@ -524,6 +527,7 @@ export function Inspector({
           id="inspector-scope"
           aria-label="Editing breakpoint"
           value={activeId ?? ''}
+          disabled={scopeNote !== undefined}
           onChange={(event) => onActivateBreakpoint(event.target.value || null)}
         >
           <option value="">Base</option>
@@ -543,6 +547,7 @@ export function Inspector({
           Overrides only
         </label>
       </div>
+      {scopeNote && <p className="panel-hint inspector-scope-note">{scopeNote}</p>}
 
       <div className="hierarchy-search inspector-search">
         <input

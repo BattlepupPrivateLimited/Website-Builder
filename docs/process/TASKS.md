@@ -90,7 +90,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] S2 `collectTokenUsages` core (incl. stateProps fix) + tests
 - [x] S3 Token resource editor: searchable list, one-token inspector, where-used pane + jumps + dependency graph
 - [x] S4 Print model (`kind`/`printFormat`) + parser/validator + create dialog + PageList groups + settings
-- [ ] S5 PrintFrame canvas (true-size, clipped, safe-area/overflow) + inspector scope note
+- [x] S5 PrintFrame canvas (true-size, clipped, safe-area/overflow) + inspector scope note
 - [ ] S6 Print standalone HTML export + inline warnings
 - [ ] S7 Dependency graph polish (transitive blast radius; graph itself ships in S3 per Q5)
 

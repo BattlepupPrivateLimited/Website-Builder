@@ -2433,6 +2433,7 @@ export function App() {
             onTogglePreview={() => setPreviewMode((value) => !value)}
             onPreviewNavigate={handlePreviewNavigate}
             onCanvasNodePointerDown={handleCanvasNodePointerDown}
+            onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
             dropTarget={dropTarget}
             snap={snapOn}
             onSnapChange={setSnapOn}
@@ -2540,7 +2541,12 @@ export function App() {
               node={selectedNode}
               canDelete={selectedNode.id !== effectiveRoot.id}
               breakpoints={snapshot.project.breakpoints}
-              activeBreakpointId={session.activeBreakpointId}
+              activeBreakpointId={page.kind === 'print' ? null : session.activeBreakpointId}
+              scopeNote={
+                page.kind === 'print'
+                  ? 'Print designs have one size — breakpoint overrides don’t apply.'
+                  : undefined
+              }
               tokenGroups={project.tokens}
               onActivateBreakpoint={(id) => setSession(setActiveBreakpoint(sessionRef.current, id))}
               onChangeAtBreakpoint={(breakpointId, property, value) =>

@@ -2560,6 +2560,57 @@ a:focus-visible,
   gap: 10px;
 }
 
+/* ---------------------------------------------------------- print sheet */
+
+.viewport-canvas.is-print {
+  overflow: hidden;
+  background: #fff;
+}
+
+.print-safe-area {
+  position: absolute;
+  border: 1px dashed var(--accent-strong);
+  pointer-events: none;
+}
+
+.breakpoint-frame-header.is-print {
+  cursor: default;
+  gap: 8px;
+}
+
+.breakpoint-frame-header.is-print:hover {
+  background: transparent;
+}
+
+.print-badge {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+}
+
+.print-header-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.breakpoint-frame-spacer {
+  flex: 1;
+}
+
+.frame-overflow-chip {
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.print-edit-button {
+  height: 24px;
+}
+
 /* ------------------------------------------------------------ responsive */
 
 @media (max-width: 900px) {

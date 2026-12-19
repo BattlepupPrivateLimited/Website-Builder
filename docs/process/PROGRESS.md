@@ -98,6 +98,11 @@
   with live trim summary, Web/Print page-list groups with format badges,
   print settings variant, site export excludes print designs. S5 canvas and
   S6 standalone export follow.
+- M8 S5 print canvas (SPEC-0007 R7): one true-size clipped sheet (A4 =
+  794×1123px) at base resolution replacing the breakpoint strip, dashed
+  safe-area guide, overflow chip when content exceeds the sheet, Edit
+  format… in the sheet header, inspector pinned to Base with scope note.
+  Standalone export (S6) follows.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
