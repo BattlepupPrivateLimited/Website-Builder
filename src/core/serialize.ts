@@ -1,7 +1,7 @@
 import { assertValidAssetPath } from './assets';
 import { sortBreakpoints } from './breakpoints';
 import { assertSlotContract } from './components';
-import { assertValidSlug } from './project';
+import { assertValidPrintFormat, assertValidSlug } from './project';
 import { assertValidTokenValue, tokenCssVar } from './tokens';
 import type {
   Breakpoint,
@@ -455,6 +455,39 @@ function parsePageData(value: unknown): PageFile {
   assertUniqueNodeIds(page.root);
   const socialImage = optString(value, 'socialImage', 'page');
   if (socialImage !== undefined) page.socialImage = socialImage;
+  // Print designs (SPEC-0007 R5): kind/printFormat are optional and additive;
+  // a format without the kind (or vice versa) is a malformed file, not a guess.
+  if (value.kind !== undefined && value.kind !== 'web' && value.kind !== 'print') {
+    fail('page: "kind" must be "web" or "print".');
+  }
+  if (value.kind === 'print') {
+    const format = value.printFormat;
+    if (!isRecord(format)) fail('page: "printFormat" must be an object for print pages.');
+    const { widthMm, heightMm, orientation, marginMm } = format as Record<string, unknown>;
+    if (
+      typeof widthMm !== 'number' ||
+      typeof heightMm !== 'number' ||
+      typeof marginMm !== 'number' ||
+      (orientation !== 'portrait' && orientation !== 'landscape')
+    ) {
+      fail('page: "printFormat" needs numeric widthMm/heightMm/marginMm and an orientation.');
+    }
+    const printFormat = {
+      widthMm: widthMm as number,
+      heightMm: heightMm as number,
+      orientation: orientation as 'portrait' | 'landscape',
+      marginMm: marginMm as number,
+    };
+    try {
+      assertValidPrintFormat(printFormat);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'Invalid printFormat.');
+    }
+    page.kind = 'print';
+    page.printFormat = printFormat;
+  } else if (value.printFormat !== undefined) {
+    fail('page: "printFormat" requires kind "print".');
+  }
   return page;
 }
 

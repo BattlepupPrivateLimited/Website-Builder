@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import pageFixture from './__fixtures__/page.json?raw';
 import projectFixture from './__fixtures__/project.json?raw';
-import { createPage, createProject, DEFAULT_CANVAS_RATIOS, DEFAULT_TOKENS } from './project';
+import { assertValidPrintFormat, createPage, createProject, DEFAULT_CANVAS_RATIOS, DEFAULT_TOKENS, printFormatLabel } from './project';
 import {
   parseComponentFile,
   parseDocument,
@@ -216,5 +216,54 @@ describe('legacy BuilderDocument round-trip', () => {
     };
     expect(parseDocument(serializeDocument(doc))).toEqual(doc);
     expect(() => parseDocument(JSON.stringify({ ...doc, version: 2 }))).toThrow(/Not a Website Builder/);
+  });
+});
+
+describe('print pages (SPEC-0007 R5)', () => {
+  const a4 = { widthMm: 210, heightMm: 297, orientation: 'portrait' as const, marginMm: 10 };
+
+  it('validates print formats (bounds, margin, orientation consistency)', () => {
+    expect(() => assertValidPrintFormat(a4)).not.toThrow();
+    expect(() => assertValidPrintFormat({ ...a4, widthMm: 10 })).toThrow(/WidthMm|widthMm/);
+    expect(() => assertValidPrintFormat({ ...a4, marginMm: 200 })).toThrow(/marginMm/);
+    expect(() => assertValidPrintFormat({ ...a4, orientation: 'landscape' })).toThrow(/landscape/);
+    expect(() => assertValidPrintFormat({ widthMm: 297, heightMm: 210, orientation: 'portrait', marginMm: 0 })).toThrow(
+      /portrait/,
+    );
+    expect(printFormatLabel(a4)).toBe('A4 portrait');
+    expect(printFormatLabel({ widthMm: 100, heightMm: 150, orientation: 'portrait', marginMm: 0 })).toBe('Custom');
+  });
+
+  it('round-trips a print page through serialize/parse', () => {
+    const page = createPage({ name: 'Gig flyer', slug: 'gig-flyer', kind: 'print', printFormat: a4 });
+    const parsed = parsePage(serializePage(page));
+    expect(parsed.kind).toBe('print');
+    expect(parsed.printFormat).toEqual(a4);
+    expect(serializePage(parsed)).toBe(serializePage(page));
+  });
+
+  it('rejects malformed print fields in files', () => {
+    const page = createPage({ name: 'Flyer', slug: 'flyer', kind: 'print', printFormat: a4 });
+    const asJson = (mutate: (data: Record<string, unknown>) => void) => {
+      const data = JSON.parse(serializePage(page)) as Record<string, unknown>;
+      mutate(data);
+      return JSON.stringify(data);
+    };
+    expect(() => parsePage(asJson((d) => { delete d.printFormat; }))).toThrow(/printFormat/);
+    expect(() => parsePage(asJson((d) => { d.kind = 'web'; }))).toThrow(/printFormat.*requires kind/);
+    expect(() => parsePage(asJson((d) => { d.kind = 'poster'; }))).toThrow(/kind/);
+    expect(() =>
+      parsePage(asJson((d) => { (d.printFormat as Record<string, unknown>).widthMm = 5; })),
+    ).toThrow(/widthMm/);
+    expect(() => createPage({ name: 'X', slug: 'x', printFormat: a4 })).toThrow(/requires kind/);
+    expect(() => createPage({ name: 'X', slug: 'x', kind: 'print' })).toThrow(/printFormat/);
+  });
+
+  it('keeps web pages byte-identical (no kind/format keys emitted)', () => {
+    const page = createPage({ name: 'About', slug: 'about' });
+    const text = serializePage(page);
+    expect(text).not.toContain('"kind"');
+    expect(text).not.toContain('"printFormat"');
+    expect(parsePage(text).kind).toBeUndefined();
   });
 });

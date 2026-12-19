@@ -260,6 +260,19 @@ export interface ProjectFile {
   assets?: AssetEntry[];
 }
 
+/** Page output kind (SPEC-0007 R5): web pages publish to the site; print
+ * designs are single-layout sheets exported as standalone HTML. */
+export type PageKind = 'web' | 'print';
+
+/** Fixed sheet size for a print design, stored explicitly in millimetres. */
+export interface PrintFormat {
+  widthMm: number;
+  heightMm: number;
+  orientation: 'portrait' | 'landscape';
+  /** Safe-area inset from every trim edge, in mm (0 = content to the edge). */
+  marginMm: number;
+}
+
 export interface PageFile {
   version: 1;
   id: string;
@@ -268,6 +281,10 @@ export interface PageFile {
   title: string;
   description: string;
   socialImage?: string; // asset path
+  /** Print designs only (SPEC-0007): undefined means a normal web page. */
+  kind?: PageKind;
+  /** Present iff kind === 'print'. */
+  printFormat?: PrintFormat;
   root: SceneNode;
 }
 

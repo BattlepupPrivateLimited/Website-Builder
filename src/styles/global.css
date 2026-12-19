@@ -2452,6 +2452,114 @@ a:focus-visible,
   line-height: 1;
 }
 
+/* ------------------------------------------------------- print designs */
+
+.page-group-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 10px 4px 4px;
+}
+
+.page-row.is-print {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+
+.page-row-print-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.page-row-badge {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.page-row-print-meta {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.print-dialog {
+  width: min(540px, 100%);
+}
+
+.print-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.print-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 76px;
+  padding: 10px 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.print-preset-card:hover {
+  border-color: var(--border-strong);
+}
+
+.print-preset-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.print-preset-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.print-preset-sheet {
+  display: block;
+  background: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 1px;
+}
+
+.print-preset-sheet-custom {
+  width: 36px;
+  height: 44px;
+  background: transparent;
+  border-style: dashed;
+}
+
+.print-orientation-row {
+  display: flex;
+  gap: 6px;
+}
+
+.print-orientation-row .is-active-toggle {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.print-custom-size {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+
 /* ------------------------------------------------------------ responsive */
 
 @media (max-width: 900px) {

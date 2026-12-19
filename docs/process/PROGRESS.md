@@ -92,6 +92,12 @@
   (page switch/subscene + hierarchy reveal), orphaned-reference section and
   a dependency graph (hub → sources → usages) in the drawer. 322 Vitest
   tests green, axe-clean.
+- M8 S4 print model + dialog (SPEC-0007 R5/R6/R8): additive
+  `kind`/`printFormat` on PageFile (mm presets A4/Letter + custom, validator
+  in `project.ts`, parser in `serialize.ts`), Canva-style create/edit dialog
+  with live trim summary, Web/Print page-list groups with format badges,
+  print settings variant, site export excludes print designs. S5 canvas and
+  S6 standalone export follow.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

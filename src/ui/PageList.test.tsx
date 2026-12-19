@@ -48,4 +48,42 @@ describe('PageList delete', () => {
       (screen.getByRole('button', { name: 'Delete page Home' }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
+
+  it('groups print designs separately with format badges and web-only delete guard', () => {
+    const home = createPage({ id: 'home', name: 'Home', slug: '' });
+    const flyer = createPage({
+      id: 'flyer',
+      name: 'Gig flyer',
+      slug: 'gig-flyer',
+      kind: 'print',
+      printFormat: { widthMm: 210, heightMm: 297, orientation: 'portrait', marginMm: 10 },
+    });
+    const project = createProject({
+      pages: [
+        { id: 'home', slug: '' },
+        { id: 'flyer', slug: 'gig-flyer' },
+      ],
+    });
+    const onAddPrint = vi.fn();
+    render(
+      <PageList
+        project={project}
+        pages={{ home, flyer }}
+        activePageId="home"
+        onSwitch={vi.fn()}
+        onAdd={vi.fn()}
+        onAddPrint={onAddPrint}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Web pages')).toBeTruthy();
+    expect(screen.getByText('Print designs')).toBeTruthy();
+    expect(screen.getByText(/PRINT · A4 portrait/)).toBeTruthy();
+    expect(screen.getByText(/trim 210×297mm · safe 10mm/)).toBeTruthy();
+    // The only web page cannot be deleted; the print design can.
+    expect((screen.getByRole('button', { name: 'Delete page Home' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Delete page Gig flyer' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Print/ }));
+    expect(onAddPrint).toHaveBeenCalled();
+  });
 });

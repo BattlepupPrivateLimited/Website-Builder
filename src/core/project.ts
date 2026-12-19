@@ -1,6 +1,8 @@
 import { DEFAULT_BREAKPOINTS } from './breakpoints';
 import { createNode, uid } from './document';
-import type { BuilderDocument, CanvasRatio, PageFile, ProjectFile } from './types';
+import type { BuilderDocument, CanvasRatio, PageFile, PrintFormat, ProjectFile } from './types';
+
+export type { PrintFormat } from './types';
 
 /** Project/page factories (SPEC-0001 req 5). Pure data; no editor UI. */
 
@@ -15,6 +17,54 @@ export function assertValidSlug(slug: string): void {
   if (slug === '') return;
   const valid = slug.split('/').every((segment) => SLUG_SEGMENT.test(segment));
   if (!valid) throw new Error(`Invalid slug: "${slug}". Expected lowercase hyphenated segments joined by "/".`);
+}
+
+/** Print sheet presets (SPEC-0007 R5/R6): explicit mm, orientation baked in. */
+export const PRINT_PRESETS: readonly { id: string; label: string; widthMm: number; heightMm: number; orientation: PrintFormat['orientation'] }[] = [
+  { id: 'a4-portrait', label: 'A4 portrait', widthMm: 210, heightMm: 297, orientation: 'portrait' },
+  { id: 'a4-landscape', label: 'A4 landscape', widthMm: 297, heightMm: 210, orientation: 'landscape' },
+  { id: 'letter-portrait', label: 'Letter portrait', widthMm: 215.9, heightMm: 279.4, orientation: 'portrait' },
+  { id: 'letter-landscape', label: 'Letter landscape', widthMm: 279.4, heightMm: 215.9, orientation: 'landscape' },
+];
+
+export const PRINT_MARGIN_OPTIONS: readonly number[] = [0, 10, 15, 20];
+
+/** Human label for a print format: preset name when it matches, else Custom. */
+export function printFormatLabel(format: PrintFormat): string {
+  const preset = PRINT_PRESETS.find(
+    (p) =>
+      p.orientation === format.orientation &&
+      Math.abs(p.widthMm - format.widthMm) < 0.05 &&
+      Math.abs(p.heightMm - format.heightMm) < 0.05,
+  );
+  return preset ? preset.label : 'Custom';
+}
+
+/**
+ * Print formats are explicit millimetre sizes (SPEC-0007 R5): both edges
+ * finite and in [20, 2000]mm, orientation consistent with the dimensions
+ * (portrait = taller than wide, landscape = wider — squares are portrait),
+ * margin a non-negative safe inset smaller than half the smaller edge.
+ */
+export function assertValidPrintFormat(format: PrintFormat): void {
+  const { widthMm, heightMm, orientation, marginMm } = format;
+  for (const [field, value] of [
+    ['widthMm', widthMm],
+    ['heightMm', heightMm],
+  ] as const) {
+    if (!Number.isFinite(value) || value < 20 || value > 2000) {
+      throw new Error(`Invalid print ${field}: ${value}. Expected 20–2000mm.`);
+    }
+  }
+  if (!Number.isFinite(marginMm) || marginMm < 0 || marginMm >= Math.min(widthMm, heightMm) / 2) {
+    throw new Error(`Invalid print marginMm: ${marginMm}. Expected 0 to under half the smaller edge.`);
+  }
+  if (orientation === 'portrait' && heightMm < widthMm) {
+    throw new Error('Print orientation "portrait" requires height >= width.');
+  }
+  if (orientation === 'landscape' && widthMm <= heightMm) {
+    throw new Error('Print orientation "landscape" requires width > height.');
+  }
 }
 
 export const DEFAULT_CANVAS_RATIOS: CanvasRatio[] = [
@@ -85,11 +135,27 @@ export function migrateLegacyDocument(document: BuilderDocument): {
 }
 
 export function createPage(
-  options: { name?: string; slug?: string; title?: string; description?: string; id?: string } = {},
+  options: {
+    name?: string;
+    slug?: string;
+    title?: string;
+    description?: string;
+    id?: string;
+    kind?: PageFile['kind'];
+    printFormat?: PrintFormat;
+  } = {},
 ): PageFile {
   assertValidSlug(options.slug ?? '');
+  let printFormat: PrintFormat | undefined;
+  if (options.kind === 'print') {
+    if (!options.printFormat) throw new Error('Print pages require a printFormat.');
+    assertValidPrintFormat(options.printFormat);
+    printFormat = { ...options.printFormat };
+  } else if (options.printFormat) {
+    throw new Error('printFormat requires kind "print".');
+  }
   const name = options.name ?? 'Untitled page';
-  return {
+  const page: PageFile = {
     version: 1,
     id: options.id ?? uid(),
     name,
@@ -98,4 +164,9 @@ export function createPage(
     description: options.description ?? '',
     root: createNode('page', { name: 'Body' }),
   };
+  if (printFormat) {
+    page.kind = 'print';
+    page.printFormat = printFormat;
+  }
+  return page;
 }
