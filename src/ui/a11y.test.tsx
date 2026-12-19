@@ -109,7 +109,7 @@ describe('editor accessibility (axe)', () => {
 
   it('token panel has no serious violations', async () => {
     const { container } = render(
-      <TokenPanel groups={groups} onUpsert={() => {}} onRemove={() => {}} usageFor={() => 2} />,
+      <TokenPanel groups={groups} onUpsert={() => {}} onRemove={() => {}} usages={new Map()} />,
     );
     await expectNoSeriousAxe(container);
   });

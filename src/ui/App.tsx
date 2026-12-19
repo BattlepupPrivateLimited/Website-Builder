@@ -72,7 +72,7 @@ import {
   undoSession,
   type EditorSession,
 } from '../core/session';
-import { collectTokenUsages, removeToken, upsertToken } from '../core/tokens';
+import { collectTokenUsages, removeToken, upsertToken, type TokenUsageEntry } from '../core/tokens';
 import {
   isPseudoType,
   type AssetEntry,
@@ -463,11 +463,6 @@ export function App() {
   // One memoized usage walk per document change (SPEC-0007 S2), replacing
   // per-token full-tree walks on every render; counts include stateProps.
   const tokenUsages = useMemo(() => collectTokenUsages(project, snapshot.pages), [project, snapshot.pages]);
-  const tokenUsageFor = useCallback(
-    (tokenId: string) => tokenUsages.get(tokenId)?.length ?? 0,
-    [tokenUsages],
-  );
-
   // -- M4 IO derivations -------------------------------------------------------
 
   const currentKey = useMemo(() => {
@@ -1539,6 +1534,41 @@ export function App() {
     );
   }, []);
 
+  /** Where-used jump (SPEC-0007 S3): switch page / open subscene, select the
+   * node, reveal it in the hierarchy (name search keeps ancestors visible). */
+  const handleTokenJump = useCallback(
+    (entry: TokenUsageEntry) => {
+      const current = sessionRef.current;
+      const switchingPage =
+        entry.pageId !== undefined && entry.componentId === undefined && entry.pageId !== current.activePageId;
+      if (entry.componentId) {
+        openSubscene(entry.componentId);
+      } else if (switchingPage) {
+        setSession(setActivePage(current, entry.pageId as string));
+      }
+      const reveal = () => {
+        select(entry.nodeId);
+        setHierarchyQuery(entry.nodeName);
+        setStatusMessage(
+          `Jumped to ${entry.nodeName} on ${entry.pageName ?? entry.componentName ?? 'page'}`,
+        );
+        requestAnimationFrame(() => {
+          const selector =
+            typeof CSS !== 'undefined' && 'escape' in CSS ? CSS.escape(entry.nodeId) : entry.nodeId;
+          document
+            .querySelector(`[data-node-id="${selector}"]`)
+            ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+        });
+      };
+      if (switchingPage) {
+        requestAnimationFrame(() => requestAnimationFrame(reveal));
+      } else {
+        reveal();
+      }
+    },
+    [openSubscene, select],
+  );
+
   // -- Components -------------------------------------------------------------
 
   const handleCreateFromNode = useCallback(
@@ -2366,7 +2396,7 @@ export function App() {
               <button
                 type="button"
                 className="button ghost drawer-action"
-                onClick={() => document.getElementById('new-token-name')?.focus()}
+                onClick={() => document.querySelector<HTMLButtonElement>('[data-create-token]')?.click()}
               >
                 + New token
               </button>
@@ -2392,7 +2422,8 @@ export function App() {
                 groups={project.tokens}
                 onUpsert={handleUpsertToken}
                 onRemove={handleRemoveToken}
-                usageFor={tokenUsageFor}
+                usages={tokenUsages}
+                onJump={handleTokenJump}
               />
             }
             assets={

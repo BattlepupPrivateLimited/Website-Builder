@@ -88,7 +88,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 - [x] S1 Bottom drawer shell (tabs/sash/maximize, persisted) + bare Tokens/Assets panels + hierarchy full-height left panel
 - [x] S2 `collectTokenUsages` core (incl. stateProps fix) + tests
-- [ ] S3 Token resource editor: searchable list, one-token inspector, where-used pane + jumps
+- [x] S3 Token resource editor: searchable list, one-token inspector, where-used pane + jumps + dependency graph
 - [ ] S4 Print model (`kind`/`printFormat`) + parser/validator + create dialog + PageList groups + settings
 - [ ] S5 PrintFrame canvas (true-size, clipped, safe-area/overflow) + inspector scope note
 - [ ] S6 Print standalone HTML export + inline warnings
