@@ -1,6 +1,8 @@
 import { expandComponentInstances } from '../core/components';
 import { resolveEffectiveProps, sortBreakpoints } from '../core/breakpoints';
 import { collectAssetReferenceCounts, normalizeAssetRef, relativizeAssetRef } from '../core/assets';
+import { printFormatLabel } from '../core/project';
+import { slugify } from '../lib/download';
 import { resolveNodeDef } from '../core/registry';
 import { tokensToCss } from '../core/tokens';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
@@ -276,6 +278,11 @@ interface RenderContext {
   slugByPageId: ReadonlyMap<string, string>;
   /** Page slug -> element HTML ids present on that page (fragment checks). */
   idsBySlug: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Print export (SPEC-0007 S6): embed these asset bytes as data URIs. */
+  embedAssetBytes?: Readonly<Record<string, Uint8Array>>;
+  assetMimeByPath?: ReadonlyMap<string, string>;
+  /** Print export: typed page links strip to "#" with a warning. */
+  printMode?: boolean;
 }
 
 function stringProp(node: SceneNode, name: string): string {
@@ -307,17 +314,67 @@ const DATA_MEDIA_TAGS = new Set(['img', 'source', 'video', 'audio']);
 /** Tags where data:image/svg is inert (loaded as an image, never a document). */
 const SVG_DATA_TAGS = new Set(['img', 'source']);
 
+const MIME_BY_EXTENSION: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  svg: 'image/svg+xml',
+  ico: 'image/x-icon',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  pdf: 'application/pdf',
+  json: 'application/json',
+  txt: 'text/plain',
+};
+
+function mimeForPath(path: string): string {
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  return MIME_BY_EXTENSION[ext] ?? 'application/octet-stream';
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/** Asset URL for export: depth-relativised path, or an embedded data URI in print mode. */
+function assetUrlFor(path: string, ctx: RenderContext): string {
+  if (ctx.embedAssetBytes) {
+    const bytes = ctx.embedAssetBytes[path];
+    if (!bytes) {
+      warnOnce(
+        ctx,
+        `embed:${path}`,
+        `Asset "${path}" has no file bytes to embed in the print export (it will link to "#" in the file).`,
+      );
+      return '#';
+    }
+    const mime = ctx.assetMimeByPath?.get(path) ?? mimeForPath(path);
+    return `data:${mime};base64,${bytesToBase64(bytes)}`;
+  }
+  if (!ctx.assetPaths.has(path) && !ctx.warnedRefs.has(path)) {
+    ctx.warnedRefs.add(path);
+    ctx.warnings.push(`Referenced asset "${path}" is not in the project (it will 404 in the exported site).`);
+  }
+  return relativizeAssetRef(path, ctx.depth);
+}
+
 function rewriteAssetAttr(name: string, value: string, ctx: RenderContext, tag: string): string {
   if (name === 'srcset') return rewriteSrcset(value, ctx);
   if (!URL_ATTRIBUTE_NAMES.has(name)) return value;
   const path = normalizeAssetRef(value);
-  if (path) {
-    if (!ctx.assetPaths.has(path) && !ctx.warnedRefs.has(path)) {
-      ctx.warnedRefs.add(path);
-      ctx.warnings.push(`Referenced asset "${path}" is not in the project (it will 404 in the exported site).`);
-    }
-    return relativizeAssetRef(path, ctx.depth);
-  }
+  if (path) return assetUrlFor(path, ctx);
   // Scheme allowlist for everything else (review fix #4): javascript: etc.
   // never ship in exported HTML. data: media is gated by tag (SPEC-0006 R9):
   // iframe/embed documents must not receive data: URLs, and SVG data is
@@ -367,10 +424,7 @@ function rewriteSrcset(value: string, ctx: RenderContext): string {
     const path = normalizeAssetRef(url);
     let rewritten: string;
     if (path) {
-      if (!ctx.assetPaths.has(path)) {
-        warnOnce(ctx, path, `Referenced asset "${path}" is not in the project (it will 404 in the exported site).`);
-      }
-      rewritten = relativizeAssetRef(path, ctx.depth);
+      rewritten = assetUrlFor(path, ctx);
     } else {
       const safe = sanitizeUrl(url, { allowDataMedia: true });
       if (!safe) {
@@ -409,6 +463,15 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string
       if (linkFragment) overrideHref += `#${linkFragment}`;
       validateFragment(ctx, targetSlug, linkFragment);
       isCurrentPageLink = targetSlug === ctx.slug;
+      if (ctx.printMode) {
+        warnOnce(
+          ctx,
+          `printlink:${linkPageId}`,
+          'Links are not exported in print designs (href set to "#").',
+        );
+        overrideHref = '#';
+        isCurrentPageLink = false;
+      }
     } else {
       warnOnce(
         ctx,
@@ -852,4 +915,97 @@ export function exportSite(
   }
 
   return { files, warnings };
+}
+
+export interface PrintExport {
+  filename: string;
+  html: string;
+  warnings: string[];
+}
+
+function fmtMm(value: number): string {
+  return String(Math.round(value * 10) / 10);
+}
+
+/**
+ * Standalone print-design export (SPEC-0007 S6): one self-contained HTML
+ * file — token vars and base-layer node classes inlined, `@page` trim +
+ * margin, the sheet sized to the content box, project assets embedded as
+ * data URIs, interactions and page links stripped with warnings. No
+ * runtime JS. Throws for non-print pages.
+ */
+export function exportPrintPage(
+  project: ProjectFile,
+  page: PageFile,
+  assetBytes: Record<string, Uint8Array>,
+): PrintExport {
+  if (page.kind !== 'print' || !page.printFormat) {
+    throw new Error(`Page "${page.name}" is not a print design.`);
+  }
+  const format = page.printFormat;
+  const warnings: string[] = [];
+  const warnedRefs = new Set<string>();
+
+  // Base layer only: a breakpoint-free clone keeps media diffs out entirely.
+  const printProject: ProjectFile = { ...project, breakpoints: [] };
+  const expanded = expandPage(printProject, page, warnings);
+
+  let actionCount = 0;
+  walkNodes(expanded.baseRoot, (node) => {
+    actionCount += node.actions?.length ?? 0;
+  });
+  if (actionCount > 0) {
+    warnings.push(
+      `Stripped ${actionCount} interaction${actionCount === 1 ? '' : 's'} — print designs are static.`,
+    );
+  }
+
+  const ids = new Set<string>();
+  walkNodes(expanded.baseRoot, (node) => {
+    const id = stringProp(node, 'id');
+    if (id) ids.add(id);
+  });
+  const ctx: RenderContext = {
+    slug: page.slug,
+    depth: pageDepth(page.slug),
+    classByNodeId: expanded.classByNodeId,
+    assetPaths: new Set((project.assets ?? []).map((asset) => asset.path)),
+    warnings,
+    warnedRefs,
+    slugByPageId: new Map(project.pages.map((entry) => [entry.id, entry.slug])),
+    idsBySlug: new Map([[page.slug, ids]]),
+    embedAssetBytes: assetBytes,
+    assetMimeByPath: new Map(
+      (project.assets ?? []).flatMap((asset) => (asset.mime ? [[asset.path, asset.mime] as const] : [])),
+    ),
+    printMode: true,
+  };
+
+  const css = buildStylesheet(printProject, [expanded]);
+  const contentW = format.widthMm - format.marginMm * 2;
+  const contentH = format.heightMm - format.marginMm * 2;
+  const rootHtml = renderNode(expanded.baseRoot, ctx, 0).replace('<body class="', '<body class="print-sheet ');
+  const title = page.title?.trim() ? page.title : page.name;
+  const html = [
+    '<!doctype html>',
+    `<html lang="${escapeAttr(project.settings.language || 'en')}">`,
+    '<head>',
+    '  <meta charset="utf-8" />',
+    `  <title>${escapeHtml(title)}</title>`,
+    '  <style>',
+    css +
+      `@page { size: ${fmtMm(format.widthMm)}mm ${fmtMm(format.heightMm)}mm; margin: ${fmtMm(format.marginMm)}mm; }\n` +
+      '* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n' +
+      `.print-sheet { width: ${fmtMm(contentW)}mm; height: ${fmtMm(contentH)}mm; overflow: hidden; }\n` +
+      '@media screen { .print-sheet { margin: 24px auto; } }\n' +
+      '@media print { .print-sheet { margin: 0; break-inside: avoid; } }',
+    '  </style>',
+    '</head>',
+    rootHtml,
+    '</html>',
+    '',
+  ].join('\n');
+
+  const filename = `${slugify(page.name) || 'print-design'}-${slugify(printFormatLabel(format))}.html`;
+  return { filename, html, warnings };
 }

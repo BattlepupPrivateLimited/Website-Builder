@@ -64,6 +64,8 @@ interface ViewportProps {
   onNodeContextMenu?: (nodeId: string, x: number, y: number) => void;
   /** Print designs: reopen the format dialog from the sheet header. */
   onEditPrintFormat?: () => void;
+  /** Print designs: export the standalone print HTML from the sheet header. */
+  onExportPrint?: () => void;
 }
 
 interface FrameProps {
@@ -94,6 +96,7 @@ interface FrameProps {
   /** Resolution target; null = base only (print). Defaults to breakpoint.id. */
   targetBreakpointId?: string | null;
   onEditPrintFormat?: ViewportProps['onEditPrintFormat'];
+  onExportPrint?: ViewportProps['onExportPrint'];
   onContentChange?: ViewportProps['onContentChange'];
   onRequestFieldEdit?: ViewportProps['onRequestFieldEdit'];
   onNodeContextMenu?: ViewportProps['onNodeContextMenu'];
@@ -382,6 +385,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
   headerLabel,
   targetBreakpointId: targetBreakpointIdProp,
   onEditPrintFormat,
+  onExportPrint,
 }: FrameProps) {
   const isPrint = printFormat !== undefined;
   const resolvedTarget = targetBreakpointIdProp !== undefined ? targetBreakpointIdProp : breakpoint.id;
@@ -629,6 +633,11 @@ const BreakpointFrame = memo(function BreakpointFrame({
               Edit format…
             </button>
           )}
+          {onExportPrint && (
+            <button type="button" className="button ghost print-edit-button" onClick={onExportPrint}>
+              Export print HTML
+            </button>
+          )}
         </div>
       ) : (
         <button
@@ -768,6 +777,7 @@ export function Viewport({
   onRequestFieldEdit,
   onNodeContextMenu,
   onEditPrintFormat,
+  onExportPrint,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   // Print designs render one true-size sheet at base resolution (SPEC-0007 S5).
@@ -955,6 +965,7 @@ export function Viewport({
               headerLabel={`${printFormatLabel(printFormat)} · ${printFormat.widthMm}×${printFormat.heightMm}mm · margin ${printFormat.marginMm}mm`}
               targetBreakpointId={null}
               onEditPrintFormat={onEditPrintFormat}
+              onExportPrint={onExportPrint}
               onContentChange={onContentChange}
               onRequestFieldEdit={onRequestFieldEdit}
               onNodeContextMenu={onNodeContextMenu}

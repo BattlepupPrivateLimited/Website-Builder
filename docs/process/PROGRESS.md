@@ -103,6 +103,12 @@
   safe-area guide, overflow chip when content exceeds the sheet, Edit
   format… in the sheet header, inspector pinned to Base with scope note.
   Standalone export (S6) follows.
+- M8 S6 print export (SPEC-0007 R9): `exportPrintPage` emits one
+  self-contained HTML file — `@page` trim/margin, content-box sheet CSS,
+  inlined tokens/base classes, assets embedded as data URIs, interactions
+  and page links stripped with warnings; toolbar primary button becomes
+  "Export print HTML" on print pages, sheet header carries the same action,
+  warnings surface as inline status (never alert).
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

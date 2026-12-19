@@ -10,6 +10,9 @@ interface ToolbarProps {
   onLoad: (file: File) => void;
   onOpenFolder: () => void;
   onExport: () => void;
+  /** Primary export button label (print designs export one HTML file). */
+  exportLabel?: string;
+  exportTitle?: string;
   /** Bound project folder name, or null when saving downloads a ZIP. */
   folderName: string | null;
   /** File System Access availability (folder button disabled without it). */
@@ -32,6 +35,8 @@ export function Toolbar({
   onLoad,
   onOpenFolder,
   onExport,
+  exportLabel,
+  exportTitle,
   folderName,
   fsaSupported,
   dirty,
@@ -122,8 +127,12 @@ export function Toolbar({
         >
           <span aria-hidden>⚙</span>
         </button>
-        <button className="button primary" onClick={onExport} title="Download the exported static site as a ZIP">
-          Export site
+        <button
+          className="button primary"
+          onClick={onExport}
+          title={exportTitle ?? 'Download the exported static site as a ZIP'}
+        >
+          {exportLabel ?? 'Export site'}
         </button>
       </div>
     </header>
