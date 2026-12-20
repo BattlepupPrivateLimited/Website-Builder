@@ -1451,4 +1451,97 @@ const extendedNodeDefs: NodeDef[] = [
   },
 ];
 
-export const basicNodeDefs: NodeDef[] = [...coreNodeDefs, ...extendedNodeDefs];
+/** Shared paint props for SVG shapes (fill/stroke presentation attributes). */
+const shapePaintProps: PropertyDef[] = [
+  exportedProp({
+    name: 'fill',
+    label: 'Fill',
+    type: 'color',
+    default: '#7b6cf6',
+    hint: PropertyHint.Color,
+    group: 'Shape',
+    attr: 'fill',
+  }),
+  exportedProp({
+    name: 'stroke',
+    label: 'Stroke',
+    type: 'color',
+    default: 'none',
+    hint: PropertyHint.Color,
+    group: 'Shape',
+    attr: 'stroke',
+  }),
+  stringAttrProp('stroke-width', 'Stroke Width', { group: 'Shape', default: '0' }),
+  stringAttrProp('opacity', 'Opacity', { group: 'Shape', default: '1' }),
+];
+
+function shapeDef(
+  type: string,
+  label: string,
+  tag: string,
+  description: string,
+  geometry: PropertyDef[],
+  defaults?: Record<string, string | number | boolean>,
+): NodeDef {
+  return {
+    type,
+    label,
+    category: 'Shapes',
+    tag,
+    description,
+    allowChildren: false,
+    allowedParentTypes: ['svg'],
+    properties: [...geometry, ...shapePaintProps],
+    defaults: defaults ? { props: defaults } : undefined,
+  };
+}
+
+const numAttr = (name: string, label: string, def: string) =>
+  stringAttrProp(name, label, { group: 'Shape', default: def });
+
+const shapeNodeDefs: NodeDef[] = [
+  {
+    type: 'svg',
+    label: 'SVG Canvas',
+    category: 'Shapes',
+    tag: 'svg',
+    description: 'An SVG drawing surface. Add shapes inside it; any element can also use a shape as a mask (Mask Shape in Appearance).',
+    allowChildren: true,
+    properties: [
+      stringAttrProp('viewBox', 'View Box', { group: 'Shape', default: '0 0 100 100' }),
+      stringAttrProp('aria-label', 'Accessible name', { group: 'Content' }),
+      ...sizeProps,
+      ...appearanceProps,
+    ],
+    defaults: { props: { width: '200px', height: '200px', viewBox: '0 0 100 100' } },
+  },
+  shapeDef('svg-rect', 'Rectangle', 'rect', 'An SVG rectangle.', [
+    numAttr('x', 'X', '10'), numAttr('y', 'Y', '10'), numAttr('width', 'Width', '80'), numAttr('height', 'Height', '80'), numAttr('rx', 'Corner Radius', '0'),
+  ]),
+  shapeDef('svg-circle', 'Circle', 'circle', 'An SVG circle.', [
+    numAttr('cx', 'Centre X', '50'), numAttr('cy', 'Centre Y', '50'), numAttr('r', 'Radius', '40'),
+  ]),
+  shapeDef('svg-ellipse', 'Ellipse', 'ellipse', 'An SVG ellipse.', [
+    numAttr('cx', 'Centre X', '50'), numAttr('cy', 'Centre Y', '50'), numAttr('rx', 'Radius X', '40'), numAttr('ry', 'Radius Y', '30'),
+  ]),
+  shapeDef('svg-line', 'Line', 'line', 'A straight SVG line.', [
+    numAttr('x1', 'X1', '10'), numAttr('y1', 'Y1', '10'), numAttr('x2', 'X2', '90'), numAttr('y2', 'Y2', '90'),
+  ]),
+  shapeDef('svg-polyline', 'Polyline', 'polyline', 'An open SVG polyline.', [
+    numAttr('points', 'Points', '10,90 50,10 90,90'),
+  ]),
+  shapeDef('svg-polygon', 'Polygon', 'polygon', 'A closed SVG polygon. Sides and centre compute the points.', [
+    exportedProp({ name: 'polygon-sides', label: 'Sides', type: 'number', default: 5, hint: PropertyHint.Range, hintString: '3,12,1', group: 'Shape' }),
+    numAttr('shape-cx', 'Centre X', '50'), numAttr('shape-cy', 'Centre Y', '50'), numAttr('shape-r', 'Radius', '48'),
+  ]),
+  shapeDef('star', 'Star', 'polygon', 'A star computed from points and inner radius.', [
+    exportedProp({ name: 'star-points', label: 'Points', type: 'number', default: 5, hint: PropertyHint.Range, hintString: '3,12,1', group: 'Shape' }),
+    exportedProp({ name: 'star-inner', label: 'Inner Radius', type: 'number', default: 0.5, hint: PropertyHint.Range, hintString: '0.05,0.95,0.05', group: 'Shape' }),
+    numAttr('shape-cx', 'Centre X', '50'), numAttr('shape-cy', 'Centre Y', '50'), numAttr('shape-r', 'Radius', '48'),
+  ]),
+  shapeDef('svg-path', 'Path', 'path', 'A freeform SVG path (d attribute).', [
+    stringAttrProp('d', 'Path Data', { group: 'Shape', default: 'M10,90 L50,10 L90,90 Z' }),
+  ]),
+];
+
+export const basicNodeDefs: NodeDef[] = [...coreNodeDefs, ...extendedNodeDefs, ...shapeNodeDefs];

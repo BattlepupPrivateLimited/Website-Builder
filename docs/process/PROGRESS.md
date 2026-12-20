@@ -8,8 +8,11 @@
 
 - **Milestone**: Programme complete — M7 (milestone #8), M8 (#9) and M9 (#10)
   all slices merged through #121 plus the A8 styling pass on
-  `style/final-pass`. Next: release via release-please (v1.5.0 line covers
-  #69+), then maintenance. Deferred by design: Connect-mode drag, custom
+  `style/final-pass`; v1.4.0 released (#69). Post-programme slices: phrasing
+  constraints fix (#125) and SVG shapes + shape masks (`feat/svg-shapes-masks`:
+  SVG canvas with rect/circle/ellipse/line/polyline/polygon/star/path shapes,
+  computed polygon/star points, and Mask Shape clipping on appearance-bearing
+  elements). Deferred by design: Connect-mode drag, custom
   code (ADR-gated), CMS collections (M10 candidate), deep exposing/RichText
   nested-node editing, README screenshot refresh.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),

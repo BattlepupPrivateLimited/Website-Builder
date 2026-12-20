@@ -1,5 +1,6 @@
 import { CUSTOM_CSS_PROPERTY } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
+import { isMaskShape, shapeMaskDataUri, shapePointsAttribute } from '../core/shapes';
 import { formatPropertyValue, isTokenRef } from '../core/tokens';
 import {
   isPseudoType,
@@ -64,6 +65,24 @@ export function resolveStyle(
   if (def.type === 'radial' || style.display === 'radial') {
     style.display = 'block';
     if (!style.position || style.position === 'static') style.position = 'relative';
+  }
+
+  // Shape masks: `mask-shape` is an editor-friendly enum consumed here
+  // (canvas + export share this path); empty/unset leaves the box square.
+  const maskShape = stringProp(props, 'mask-shape');
+  if (isMaskShape(maskShape)) {
+    const pointsRaw = props['mask-points'];
+    const points =
+      typeof pointsRaw === 'number' && Number.isFinite(pointsRaw)
+        ? pointsRaw
+        : Number.parseInt(stringProp(props, 'mask-points') || '5', 10);
+    const uri = `url("${shapeMaskDataUri(maskShape, Number.isFinite(points) ? points : 5)}")`;
+    style['mask-image'] = uri;
+    style['-webkit-mask-image'] = uri;
+    style['mask-size'] = '100% 100%';
+    style['-webkit-mask-size'] = '100% 100%';
+    style['mask-repeat'] = 'no-repeat';
+    style['-webkit-mask-repeat'] = 'no-repeat';
   }
 
   // Advanced raw CSS (#17): applied last, so explicit declarations win over
@@ -339,6 +358,12 @@ export function resolveAttributes(
     }
     attributes[property.attr] = isTokenRef(raw) ? formatPropertyValue(raw) : String(raw);
   }
+
+  // Polygon/star geometry is computed from shape props (sides/points/centre)
+  // rather than stored as a raw points string — one computation shared by
+  // canvas and export.
+  const points = shapePointsAttribute({ ...node, props });
+  if (points !== null) attributes.points = points;
 
   return attributes;
 }
