@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { clampDrawerHeight, DEFAULT_DRAWER_HEIGHT, MAX_DRAWER_HEIGHT, MIN_DRAWER_HEIGHT } from './panel-resize';
 
-export type DrawerTab = 'tokens' | 'assets';
+export type DrawerTab = 'tokens' | 'assets' | 'animation';
 
 const STORAGE_KEY = 'website-builder:bottom-drawer:v1';
 
@@ -30,8 +30,9 @@ function loadState(): DrawerState {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<DrawerState>;
     const tab: DrawerTab | null =
-      parsed.tab === 'tokens' || parsed.tab === 'assets' ? parsed.tab : null;
-    const lastTab: DrawerTab = parsed.lastTab === 'assets' ? 'assets' : 'tokens';
+      parsed.tab === 'tokens' || parsed.tab === 'assets' || parsed.tab === 'animation' ? parsed.tab : null;
+    const lastTab: DrawerTab =
+      parsed.lastTab === 'assets' || parsed.lastTab === 'animation' ? parsed.lastTab : 'tokens';
     return {
       tab,
       lastTab,
@@ -49,8 +50,10 @@ function loadState(): DrawerState {
 interface BottomDrawerProps {
   tokens: ReactNode;
   assets: ReactNode;
+  animation?: ReactNode;
   tokenCount: number;
   assetCount: number;
+  animationCount?: number;
   /** Contextual header action shown while the Tokens tab is active. */
   tokensAction?: ReactNode;
   /** Contextual header action shown while the Assets tab is active. */
@@ -65,7 +68,7 @@ interface BottomDrawerProps {
  * layout only — never project data). Both panes stay mounted while hidden
  * so in-progress panel drafts survive tab switches.
  */
-export function BottomDrawer({ tokens, assets, tokenCount, assetCount, tokensAction, assetsAction }: BottomDrawerProps) {
+export function BottomDrawer({ tokens, assets, animation, tokenCount, assetCount, animationCount = 0, tokensAction, assetsAction }: BottomDrawerProps) {
   const [initial] = useState(loadState);
   const [tab, setTab] = useState<DrawerTab | null>(initial.tab);
   const [lastTab, setLastTab] = useState<DrawerTab>(initial.lastTab);
@@ -152,6 +155,7 @@ export function BottomDrawer({ tokens, assets, tokenCount, assetCount, tokensAct
   const tabs: { id: DrawerTab; label: string; count: number }[] = [
     { id: 'tokens', label: 'Tokens', count: tokenCount },
     { id: 'assets', label: 'Assets', count: assetCount },
+    ...(animation !== undefined ? [{ id: 'animation' as DrawerTab, label: 'Animation', count: animationCount }] : []),
   ];
 
   return (
@@ -242,6 +246,17 @@ export function BottomDrawer({ tokens, assets, tokenCount, assetCount, tokensAct
         >
           {seenTabs.has('assets') ? assets : null}
         </div>
+        {animation !== undefined && (
+          <div
+            role="tabpanel"
+            id="bottom-panel-animation"
+            aria-labelledby="bottom-tab-animation"
+            className="bottom-drawer-pane"
+            hidden={tab !== 'animation'}
+          >
+            {seenTabs.has('animation') ? animation : null}
+          </div>
+        )}
       </div>
     </section>
   );
