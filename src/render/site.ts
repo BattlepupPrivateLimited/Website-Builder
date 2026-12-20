@@ -7,7 +7,7 @@ import { naturalDisplay } from './display';
 export { naturalDisplay };
 import { slugify } from '../lib/download';
 import { resolveNodeDef } from '../core/registry';
-import { tokensToCss } from '../core/tokens';
+import { formatPropertyValue, tokensToCss } from '../core/tokens';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
 import { INTERACTIVE_STATES, isPseudoType, type PageFile, type ProjectFile, type SceneNode } from '../core/types';
 import { buildRuntimeScript, type RuntimeActionEntry } from './runtime';
@@ -216,7 +216,101 @@ function cssRule(selector: string, declarations: Record<string, string>): string
   return `${selector} {\n${body}\n}`;
 }
 
-function buildStylesheet(project: ProjectFile, expanded: ExpandedPage[]): string {
+function fmtPct(value: number): string {
+  return String(Math.round(value * 100) / 100);
+}
+
+function fmtSecs(value: number): string {
+  return String(Math.round(value * 1000) / 1000);
+}
+
+/** Resolve an authored node id to its expanded class (exact, else unique __suffix). */
+function animationClassFor(page: ExpandedPage, nodeId: string): string | undefined {
+  const exact = page.classByNodeId.get(nodeId);
+  if (exact) return exact;
+  const suffix = `__${nodeId}`;
+  const matches = [...page.classByNodeId.entries()]
+    .filter(([id]) => id.endsWith(suffix))
+    .map(([, className]) => className);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/**
+ * CSS animation blocks (SPEC-0008 A5): one `@keyframes` per (clip, node
+ * class) merging that node's tracks, `animation` bindings for autoplay
+ * clips only, and a reduced-motion override for every bound class.
+ * Non-autoplay keyframes are emitted unbound (trigger playback is A6).
+ */
+function animationCssBlocks(expanded: ExpandedPage[]): string[] {
+  const blocks: string[] = [];
+  const animatedClasses: string[] = [];
+  for (const page of expanded) {
+    const clips = page.page.animations ?? [];
+    if (clips.length === 0) continue;
+    const byId = new Map<string, SceneNode>();
+    walkNodes(page.baseRoot, (node) => byId.set(node.id, node));
+    const expandedIdByClass = new Map<string, string>();
+    for (const [id, className] of page.classByNodeId) expandedIdByClass.set(className, id);
+
+    for (const clip of clips) {
+      if (clip.duration <= 0) continue;
+      const classNames = new Set<string>();
+      for (const track of clip.tracks) {
+        const className = animationClassFor(page, track.nodeId);
+        if (className) classNames.add(className);
+      }
+      for (const className of classNames) {
+        const expandedId = expandedIdByClass.get(className);
+        const node = expandedId ? byId.get(expandedId) : undefined;
+        if (!node) continue;
+        const def = resolveNodeDef(node.type);
+        const stops = new Map<number, { decls: Record<string, string>; timing?: string }>();
+        for (const track of clip.tracks) {
+          if (animationClassFor(page, track.nodeId) !== className) continue;
+          const cssName = def.properties.find((p) => p.name === track.property)?.css;
+          if (!cssName) continue;
+          for (const key of track.keys) {
+            const stop = stops.get(key.at) ?? { decls: {} };
+            stop.decls[cssName] = formatPropertyValue(key.value);
+            if (key.easing && !stop.timing) stop.timing = key.easing;
+            stops.set(key.at, stop);
+          }
+        }
+        if (stops.size === 0) continue;
+        const sorted = [...stops.entries()].sort((a, b) => a[0] - b[0]);
+        const name = `wb-${sanitizeClassPart(clip.id)}-${className}`;
+        const lines = sorted.map(([at, stop], index) => {
+          const decls = { ...stop.decls };
+          if (index < sorted.length - 1) {
+            decls['animation-timing-function'] = stop.timing ?? 'linear';
+          }
+          return cssRule(`  ${fmtPct((at / clip.duration) * 100)}%`, decls);
+        });
+        blocks.push(`@keyframes ${name} {\n${lines.join('\n')}\n}`);
+        if (clip.autoplay) {
+          blocks.push(
+            cssRule(`.${className}`, {
+              animation: `${name} ${fmtSecs(clip.duration)}s ${clip.loop ? 'infinite' : '1'}`,
+            }),
+          );
+          if (!animatedClasses.includes(className)) animatedClasses.push(className);
+        }
+      }
+    }
+  }
+  if (animatedClasses.length > 0) {
+    blocks.push(
+      `@media (prefers-reduced-motion: reduce) {\n  ${animatedClasses.map((c) => `.${c}`).join(', ')} {\n    animation: none;\n  }\n}`,
+    );
+  }
+  return blocks;
+}
+
+function buildStylesheet(
+  project: ProjectFile,
+  expanded: ExpandedPage[],
+  options: { animations?: boolean } = {},
+): string {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const blocks: string[] = [];
   const tokenCss = tokensToCss(project.tokens);
@@ -287,6 +381,9 @@ function buildStylesheet(project: ProjectFile, expanded: ExpandedPage[]): string
       blocks.push(`@media (min-width: ${bp.width}px) {\n${rules.join('\n')}\n}`);
     }
   });
+  if (options.animations !== false) {
+    blocks.push(...animationCssBlocks(expanded));
+  }
   return `${blocks.join('\n\n')}\n`;
 }
 
@@ -992,7 +1089,7 @@ export function exportPrintPage(
     printMode: true,
   };
 
-  const css = buildStylesheet(printProject, [expanded]);
+  const css = buildStylesheet(printProject, [expanded], { animations: false });
   const contentW = format.widthMm - format.marginMm * 2;
   const contentH = format.heightMm - format.marginMm * 2;
   const rootHtml = renderNode(expanded.baseRoot, ctx, 0).replace('<body class="', '<body class="print-sheet ');
