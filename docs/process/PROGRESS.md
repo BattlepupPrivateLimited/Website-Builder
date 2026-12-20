@@ -128,6 +128,10 @@
   `src/core/animations.ts` (CSS cubic-bezier easings, per-segment easing,
   numeric/length/colour interpolation, discrete fallback, token resolver),
   loop-time wrapping. Timeline editor (A4) and CSS export (A5) follow.
+- M9 A4 timeline editor (SPEC-0008 R6): Animation drawer tab (lazy) with clip
+  library, transport + scrub + speed, track lanes with draggable key
+  diamonds, explicit Set-key capture; scrub/play drives canvas overrides
+  through the sampling core. CSS keyframe export (A5) follows.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

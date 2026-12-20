@@ -66,6 +66,8 @@ interface ViewportProps {
   onEditPrintFormat?: () => void;
   /** Print designs: export the standalone print HTML from the sheet header. */
   onExportPrint?: () => void;
+  /** External style overrides (animation scrub/playback, SPEC-0008 A4). */
+  styleOverrides?: Map<string, Record<string, string>>;
 }
 
 interface FrameProps {
@@ -97,6 +99,7 @@ interface FrameProps {
   targetBreakpointId?: string | null;
   onEditPrintFormat?: ViewportProps['onEditPrintFormat'];
   onExportPrint?: ViewportProps['onExportPrint'];
+  externalStyleOverrides?: ViewportProps['styleOverrides'];
   onContentChange?: ViewportProps['onContentChange'];
   onRequestFieldEdit?: ViewportProps['onRequestFieldEdit'];
   onNodeContextMenu?: ViewportProps['onNodeContextMenu'];
@@ -386,6 +389,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
   targetBreakpointId: targetBreakpointIdProp,
   onEditPrintFormat,
   onExportPrint,
+  externalStyleOverrides,
 }: FrameProps) {
   const isPrint = printFormat !== undefined;
   const resolvedTarget = targetBreakpointIdProp !== undefined ? targetBreakpointIdProp : breakpoint.id;
@@ -537,7 +541,7 @@ const BreakpointFrame = memo(function BreakpointFrame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds, expandedRoot, instanceIds, zoom, previewMode, preview]);
 
-  const styleOverrides = useMemo(() => {
+  const resizeOverrides = useMemo(() => {
     if (!preview || !box || !selectedId) return undefined;
     const canvas = canvasRef.current;
     const target = canvas ? findRenderedNode(canvas, selectedId, instanceIds) : undefined;
@@ -552,6 +556,16 @@ const BreakpointFrame = memo(function BreakpointFrame({
     }
     return new Map([[target.dataset.nodeId, override]]);
   }, [preview, box, selectedId, instanceIds]);
+
+  // External (animation) overrides compose under the live resize preview.
+  const styleOverrides = useMemo(() => {
+    if (!externalStyleOverrides && !resizeOverrides) return undefined;
+    const merged = new Map(externalStyleOverrides);
+    if (resizeOverrides) {
+      for (const [key, value] of resizeOverrides) merged.set(key, { ...merged.get(key), ...value });
+    }
+    return merged;
+  }, [externalStyleOverrides, resizeOverrides]);
 
   // Typed link destinations (SPEC-0006 R1): preview clicks on links with a
   // page destination switch pages through the same navigate path as actions.
@@ -778,6 +792,7 @@ export function Viewport({
   onNodeContextMenu,
   onEditPrintFormat,
   onExportPrint,
+  styleOverrides,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   // Print designs render one true-size sheet at base resolution (SPEC-0007 S5).
@@ -966,6 +981,7 @@ export function Viewport({
               targetBreakpointId={null}
               onEditPrintFormat={onEditPrintFormat}
               onExportPrint={onExportPrint}
+              externalStyleOverrides={styleOverrides}
               onContentChange={onContentChange}
               onRequestFieldEdit={onRequestFieldEdit}
               onNodeContextMenu={onNodeContextMenu}
@@ -994,6 +1010,7 @@ export function Viewport({
                 showGrid={showGrid}
                 snap={snap}
                 aspectRatio={ratioFor(bp.width)}
+                externalStyleOverrides={styleOverrides}
                 onContentChange={onContentChange}
                 onRequestFieldEdit={onRequestFieldEdit}
                 onNodeContextMenu={onNodeContextMenu}

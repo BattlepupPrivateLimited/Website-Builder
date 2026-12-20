@@ -74,7 +74,16 @@ import {
   undoSession,
   type EditorSession,
 } from '../core/session';
-import { collectTokenUsages, removeToken, upsertToken, type TokenUsageEntry } from '../core/tokens';
+import { sampleClip, type AnimationClip } from '../core/animations';
+import {
+  collectTokenUsages,
+  findToken,
+  formatPropertyValue,
+  isTokenRef,
+  removeToken,
+  upsertToken,
+  type TokenUsageEntry,
+} from '../core/tokens';
 import {
   isPseudoType,
   type AssetEntry,
@@ -120,6 +129,7 @@ import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
 import { UpdateToast } from './PwaControls';
 const TokenPanel = lazy(() => import('./TokenPanel').then((m) => ({ default: m.TokenPanel })));
+const AnimationPanel = lazy(() => import('./AnimationPanel').then((m) => ({ default: m.AnimationPanel })));
 import { Toolbar } from './Toolbar';
 import { Viewport, type ResizeCommit } from './Viewport';
 
@@ -305,6 +315,10 @@ export function App() {
   // completed drag so the trailing click doesn't re-select/add).
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
+  const [animSample, setAnimSample] = useState<{ clip: AnimationClip; time: number } | null>(null);
+  useEffect(() => {
+    setAnimSample(null);
+  }, [session.activePageId]);
   const [snapOn, setSnapOn] = useState(true);
   const [dropTarget, setDropTarget] = useState<{ id: string; zone: DropZone } | null>(null);
   const [dragGhost, setDragGhost] = useState<{ x: number; y: number; label: string } | null>(null);
@@ -559,6 +573,29 @@ export function App() {
   const assetUrlForPath = useCallback((path: string) => assetUrls.get(path), [assetUrls]);
 
   const presentAssetPaths = useMemo(() => new Set(Object.keys(assetBytes)), [assetBytes]);
+
+  // Animation scrub/playback pose (SPEC-0008 A4): sampled declarations keyed
+  // by authored node id, fed to the viewport as style overrides.
+  const animOverrides = useMemo(() => {
+    if (!animSample) return undefined;
+    const { clip, time } = animSample;
+    const resolve = (value: PropertyValue): PropertyValue =>
+      isTokenRef(value) ? (findToken(project.tokens, value.token)?.value ?? value) : value;
+    const out = new Map<string, Record<string, string>>();
+    for (const nodeId of new Set(clip.tracks.map((track) => track.nodeId))) {
+      const node = findNode(page.root, nodeId);
+      if (!node) continue;
+      const sampled = sampleClip(clip, nodeId, time, resolve);
+      const def = resolveNodeDef(node.type);
+      const decls: Record<string, string> = {};
+      for (const [property, value] of Object.entries(sampled)) {
+        const cssName = def.properties.find((p) => p.name === property)?.css;
+        if (cssName) decls[cssName] = formatPropertyValue(value);
+      }
+      if (Object.keys(decls).length > 0) out.set(nodeId, decls);
+    }
+    return out.size > 0 ? out : undefined;
+  }, [animSample, page, project.tokens]);
 
   const assetRefCounts = useMemo(
     () => collectAssetReferenceCounts(project, snapshot.pages),
@@ -2305,6 +2342,20 @@ export function App() {
     }
   };
 
+  const handleAnimationsChange = useCallback((animations: AnimationClip[]) => {
+    const current = sessionRef.current;
+    setSession(
+      applyToActivePage(current, () => ({
+        ...getActivePage(current),
+        animations: animations.length > 0 ? animations : undefined,
+      })),
+    );
+  }, []);
+
+  const handleAnimSample = useCallback((clip: AnimationClip | null, time: number) => {
+    setAnimSample(clip ? { clip, time } : null);
+  }, []);
+
   const handlePrintFormat = (format: NonNullable<PageFile['printFormat']>) => {
     const current = sessionRef.current;
     const currentPage = getActivePage(current);
@@ -2530,6 +2581,7 @@ export function App() {
             onCanvasNodePointerDown={handleCanvasNodePointerDown}
             onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
             onExportPrint={handleExportPrint}
+            styleOverrides={animOverrides}
             dropTarget={dropTarget}
             snap={snapOn}
             onSnapChange={setSnapOn}
@@ -2539,6 +2591,7 @@ export function App() {
           />
           <BottomDrawer
             tokenCount={project.tokens.reduce((count, group) => count + group.tokens.length, 0)}
+            animationCount={(page.animations ?? []).length}
             assetCount={(project.assets ?? []).length}
             tokensAction={
               <button
@@ -2587,6 +2640,17 @@ export function App() {
                   onImport={(files) => void handleImportAssets(files)}
                   onApply={handleApplyAsset}
                   onDelete={handleDeleteAsset}
+                />
+              </Suspense>
+            }
+            animation={
+              <Suspense fallback={<p className="panel-hint">Loading animation editor…</p>}>
+                <AnimationPanel
+                  page={page}
+                  selectedNode={selectedNode ?? null}
+                  onAnimationsChange={handleAnimationsChange}
+                  onSample={handleAnimSample}
+                  onSelectNode={select}
                 />
               </Suspense>
             }
