@@ -196,3 +196,119 @@ test('Alt+drag moves a node visually without touching the hierarchy', async ({ p
   expect(moved?.props['translate-x']).toBe('40px');
   expect(moved?.props['translate-y']).toBe('24px');
 });
+
+// --- M7/M8 publish-path golden flows (M7.12) --------------------------------
+
+type SeedPage = ReturnType<typeof createPage>;
+
+async function gotoProject(page: Page, pages: SeedPage[]) {
+  const project = createProject({ name: 'E2E', pages: pages.map((p) => ({ id: p.id, slug: p.slug })) });
+  const seed = { project, pages: Object.fromEntries(pages.map((p) => [p.id, p])) };
+  await page.addInitScript((data) => {
+    localStorage.setItem('website-builder:project-v2', JSON.stringify(data));
+  }, seed);
+  await page.goto('/');
+  await expect(page.getByText('Website Builder', { exact: true })).toBeVisible();
+}
+
+async function exportSiteZip(page: Page): Promise<Record<string, string>> {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export site' }).click(),
+  ]);
+  const path = await download.path();
+  const bytes = await import('node:fs').then((fs) => fs.readFileSync(path as string));
+  return Object.fromEntries(
+    Object.entries(unzipSync(bytes)).map(([name, data]) => [name, new TextDecoder().decode(data)]),
+  );
+}
+
+test('typed link destination survives a slug rename end-to-end', async ({ page }) => {
+  const home = createPage({ id: 'home', name: 'Home', slug: '', title: 'Home' });
+  const about = createPage({ id: 'about', name: 'About', slug: 'about', title: 'About' });
+  const link = { ...createNode('link'), id: 'link1' };
+  home.root.children = [link];
+  about.root.children = [createNode('heading')];
+  await gotoProject(page, [home, about]);
+
+  await page.locator('.viewport-canvas').first().getByText('Learn more').click();
+  await page.getByLabel('Link Page').selectOption('about');
+
+  // Rename the About slug; the stored page id keeps the link correct.
+  await page.locator('.page-row').filter({ hasText: 'About' }).first().click();
+  await page.getByRole('button', { name: 'Page and project settings' }).click();
+  const slug = page.getByLabel('Slug (URL path)');
+  await slug.fill('company');
+  await slug.press('Tab');
+  await page.getByRole('button', { name: 'Close settings' }).click();
+
+  const files = await exportSiteZip(page);
+  expect(files['index.html']).toContain('href="company/index.html"');
+  expect(files['company/index.html']).toBeTruthy();
+});
+
+test('chrome preset created from selection composes onto every exported page', async ({ page }) => {
+  const home = createPage({ id: 'home', name: 'Home', slug: '', title: 'Home' });
+  const about = createPage({ id: 'about', name: 'About', slug: 'about', title: 'About' });
+  const header = {
+    ...createNode('heading'),
+    props: { ...createNode('heading').props, text: 'Site header' },
+  };
+  home.root.children = [header];
+  about.root.children = [createNode('heading')];
+  await gotoProject(page, [home, about]);
+
+  await page.locator('.viewport-canvas').first().getByText('Site header').click();
+  await page.getByRole('button', { name: 'Page and project settings' }).click();
+  await page.getByRole('button', { name: 'Create header from selection' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+
+  const files = await exportSiteZip(page);
+  expect(files['index.html']).toContain('Site header');
+  expect(files['about/index.html']).toContain('Site header');
+});
+
+test('print design creates a sheet and exports standalone HTML', async ({ page }) => {
+  await gotoSeeded(page);
+  await page.getByRole('button', { name: '+ Print' }).click();
+  await page.getByRole('button', { name: 'Create design' }).click();
+  await expect(page.getByText(/A4 portrait · 210×297mm/)).toBeVisible();
+  await expect(page.locator('.viewport-canvas.is-print.is-edit')).toBeTruthy();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export print HTML' }).first().click(),
+  ]);
+  const path = await download.path();
+  const html = await import('node:fs').then((fs) => fs.readFileSync(path as string, 'utf8'));
+  expect(html).toContain('@page');
+  expect(html).toContain('size: 210mm 297mm');
+});
+
+test('animation tab creates a clip, adds a track and scrubs', async ({ page }) => {
+  const heading = createNode('heading');
+  await gotoSeeded(page, [heading]);
+  await page.locator('.viewport-canvas').first().getByText('A clear heading').click();
+  await page.getByRole('tab', { name: /Animation/ }).click();
+  await page.getByRole('button', { name: '+ New clip' }).click();
+  await expect(page.getByText('Clip 1')).toBeVisible();
+  await page.getByRole('button', { name: '+ Track' }).click();
+  await expect(page.getByText('font-size').first()).toBeVisible();
+  await page.getByLabel('Scrub timeline').fill('0.5');
+  await expect(page.getByText('0.50s / 2.00s')).toBeVisible();
+});
+
+test('form provider preset exports Netlify markup', async ({ page }) => {
+  const input = {
+    ...createNode('input'),
+    props: { ...createNode('input').props, id: 'email', name: 'email', type: 'email' },
+  };
+  const form = { ...createNode('form'), id: 'f1', children: [input] };
+  await gotoSeeded(page, [form]);
+  await page.locator('[data-tree-id="f1"] .tree-row').first().click();
+  await page.getByLabel('Provider').selectOption('netlify');
+  const files = await exportSiteZip(page);
+  expect(files['index.html']).toContain('data-netlify="true"');
+  expect(files['index.html']).toContain('name="form-f1"');
+  expect(files['index.html']).toContain('name="form-name"');
+});
