@@ -20,9 +20,24 @@ export interface RuntimeActionEntry {
   /** CSS selector for the source (trigger) element. */
   source: string;
   trigger: 'click' | 'hover' | 'load' | 'submit';
-  kind: 'show' | 'hide' | 'toggle' | 'scroll-to' | 'navigate' | 'play-animation';
+  kind:
+    | 'show'
+    | 'hide'
+    | 'toggle'
+    | 'scroll-to'
+    | 'navigate'
+    | 'play-animation'
+    | 'carousel-prev'
+    | 'carousel-next'
+    | 'carousel-go-to';
   /** WAAPI animations to play (play-animation kind, SPEC-0008 A6). */
   animations?: RuntimeAnimation[];
+  /** Carousel state (SPEC-0006 M7.6): wrap at the ends when true. */
+  loop?: boolean;
+  /** Destination slide index (carousel-go-to only). */
+  index?: number;
+  /** Dot buttons synced with aria-current on every carousel move. */
+  dots?: { index: number; selector: string }[];
   /** CSS selector for the target element (show/hide/toggle/scroll-to). */
   target?: string;
   /** Display value restored by show/toggle (the node's natural display). */
@@ -36,6 +51,7 @@ const RUNTIME_BODY = `(function () {
   var script = document.currentScript;
   var pageKey = script && script.getAttribute ? script.getAttribute('data-page') || '' : '';
   var actions = config[pageKey] || [];
+  var carouselState = new Map();
   function perform(action) {
     if (action.kind === 'navigate') {
       if (action.href) window.location.href = action.href;
@@ -50,6 +66,37 @@ const RUNTIME_BODY = `(function () {
               iterations: anim.iterations === 'infinite' ? Infinity : anim.iterations,
             });
           }
+        });
+      });
+      return;
+    }
+    if (
+      action.kind === 'carousel-prev' ||
+      action.kind === 'carousel-next' ||
+      action.kind === 'carousel-go-to'
+    ) {
+      var track = action.target ? document.querySelector(action.target) : null;
+      if (!track || track.children.length === 0) return;
+      var count = track.children.length;
+      var idx = carouselState.get(track) || 0;
+      if (action.kind === 'carousel-next') {
+        idx = idx + 1 >= count ? (action.loop ? 0 : count - 1) : idx + 1;
+      } else if (action.kind === 'carousel-prev') {
+        idx = idx - 1 < 0 ? (action.loop ? count - 1 : 0) : idx - 1;
+      } else {
+        idx = Math.min(count - 1, Math.max(0, action.index || 0));
+      }
+      carouselState.set(track, idx);
+      var step =
+        track.children.length > 1
+          ? track.children[1].offsetLeft - track.children[0].offsetLeft
+          : track.clientWidth;
+      track.style.transition = 'transform 300ms ease';
+      track.style.transform = 'translateX(' + -idx * step + 'px)';
+      (action.dots || []).forEach(function (dot) {
+        document.querySelectorAll(dot.selector).forEach(function (dotEl) {
+          if (dot.index === idx) dotEl.setAttribute('aria-current', 'true');
+          else dotEl.removeAttribute('aria-current');
         });
       });
       return;

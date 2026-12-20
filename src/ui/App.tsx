@@ -117,7 +117,7 @@ const AssetsPanel = lazy(() => import('./AssetsPanel').then((m) => ({ default: m
 import { BottomDrawer } from './BottomDrawer';
 import { ComponentInspector } from './ComponentInspector';
 const ComponentsPanel = lazy(() => import('./ComponentsPanel').then((m) => ({ default: m.ComponentsPanel })));
-import { HierarchyMenus } from './HierarchyMenus';
+const HierarchyMenus = lazy(() => import('./HierarchyMenus').then((m) => ({ default: m.HierarchyMenus })));
 import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 const NewPrintDialog = lazy(() => import('./NewPrintDialog').then((m) => ({ default: m.NewPrintDialog })));
@@ -2580,6 +2580,18 @@ export function App() {
             externalDropTarget={dragGhost ? dropTarget : null}
             onNodeContextMenu={openNodeContextMenu}
             headerMenus={
+              <Suspense
+                fallback={
+                  <span className="hierarchy-actions">
+                    <button type="button" className="button ghost hierarchy-action" disabled aria-label="Add element or component">
+                      +
+                    </button>
+                    <button type="button" className="button ghost hierarchy-action" disabled aria-label="Hierarchy options">
+                      ⋯
+                    </button>
+                  </span>
+                }
+              >
               <HierarchyMenus
                 components={project.components}
                 instanceCounts={instanceCounts}
@@ -2593,6 +2605,7 @@ export function App() {
                 onCreateBlankComponent={createBlankComponent}
                 onManageComponents={() => setComponentsOpen(true)}
               />
+              </Suspense>
             }
           />
           <PageList

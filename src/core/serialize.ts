@@ -75,7 +75,17 @@ function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
 }
 
 const ACTION_TRIGGERS = ['click', 'hover', 'load', 'submit'] as const;
-const ACTION_KINDS = ['show', 'hide', 'toggle', 'scroll-to', 'navigate', 'play-animation'] as const;
+const ACTION_KINDS = [
+  'show',
+  'hide',
+  'toggle',
+  'scroll-to',
+  'navigate',
+  'play-animation',
+  'carousel-prev',
+  'carousel-next',
+  'carousel-go-to',
+] as const;
 const INTERACTIVE_STATES = ['hover', 'focus', 'active'] as const;
 
 function parseActions(value: unknown, ctx: string): SceneNode['actions'] {
@@ -108,6 +118,12 @@ function parseActions(value: unknown, ctx: string): SceneNode['actions'] {
     if (entry.url !== undefined) {
       if (typeof entry.url !== 'string') fail(`${actx}: "url" must be a string.`);
       action.url = entry.url;
+    }
+    if (entry.index !== undefined) {
+      if (typeof entry.index !== 'number' || !Number.isInteger(entry.index) || entry.index < 0) {
+        fail(`${actx}: "index" must be a non-negative integer.`);
+      }
+      action.index = entry.index;
     }
     return action;
   });

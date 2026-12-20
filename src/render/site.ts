@@ -825,6 +825,30 @@ function collectRuntimeEntries(
         }
         if (animations.length === 0) continue;
         entry.animations = animations;
+      } else if (
+        action.kind === 'carousel-prev' ||
+        action.kind === 'carousel-next' ||
+        action.kind === 'carousel-go-to'
+      ) {
+        if (!action.targetId) continue;
+        const trackClass = animationClassFor(expanded, action.targetId);
+        if (!trackClass) continue;
+        const trackExpandedId = [...expanded.classByNodeId.entries()].find(([, c]) => c === trackClass)?.[0];
+        const trackNode = trackExpandedId ? byId.get(trackExpandedId) : undefined;
+        entry.target = `.${trackClass}`;
+        entry.loop = trackNode?.props['carousel-loop'] === true;
+        if (action.kind === 'carousel-go-to') entry.index = action.index ?? 0;
+        const dots: { index: number; selector: string }[] = [];
+        walkNodes(expanded.baseRoot, (n) => {
+          for (const inner of n.actions ?? []) {
+            if (inner.kind !== 'carousel-go-to' || inner.targetId !== action.targetId) continue;
+            const srcClass = expanded.classByNodeId.get(n.id);
+            if (srcClass) dots.push({ index: inner.index ?? 0, selector: `.${srcClass}` });
+          }
+        });
+        entry.dots = dots.filter(
+          (dot, i) => dots.findIndex((o) => o.index === dot.index && o.selector === dot.selector) === i,
+        );
       } else {
         if (!action.targetId) continue;
         const targetClass = expanded.classByNodeId.get(action.targetId);
