@@ -11,7 +11,7 @@ registerBuiltinNodes();
 describe('built-in element library', () => {
   it('registers unique types with labels, categories and tags', () => {
     const defs = allNodeDefs();
-    expect(defs.length).toBe(110); // 105 elements + component-slot + component (SPEC-0002) + pseudo-before/after (M6) + radial (SPEC-0008)
+    expect(defs.length).toBe(119); // 110 + SVG canvas + 8 shapes (svg-rect/circle/ellipse/line/polyline/polygon/path + star)
     expect(new Set(defs.map((def) => def.type)).size).toBe(defs.length);
     for (const def of defs) {
       expect(def.label, def.type).not.toBe('');
@@ -29,7 +29,11 @@ describe('built-in element library', () => {
         if (property.name === CUSTOM_CSS_PROPERTY) continue;
         // Anchor/transform component props are composed by resolveStyle (M6).
         if (
-          ['anchor', 'offset-x', 'offset-y', 'translate-x', 'translate-y', 'rotate', 'scale', 'skew-x', 'skew-y'].includes(
+          [
+            'anchor', 'offset-x', 'offset-y', 'translate-x', 'translate-y', 'rotate', 'scale', 'skew-x', 'skew-y',
+            // Shape masks + polygon/star geometry are consumed by resolveStyle/resolveAttributes (core/shapes.ts).
+            'mask-shape', 'mask-points', 'polygon-sides', 'star-points', 'star-inner', 'shape-cx', 'shape-cy', 'shape-r',
+          ].includes(
             property.name,
           )
         ) {

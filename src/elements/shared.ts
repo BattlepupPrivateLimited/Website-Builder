@@ -615,6 +615,14 @@ export const STYLE_CONSUMED_PROPS: ReadonlySet<string> = new Set([
   'scale',
   'skew-x',
   'skew-y',
+  'mask-shape',
+  'mask-points',
+  'polygon-sides',
+  'star-points',
+  'star-inner',
+  'shape-cx',
+  'shape-cy',
+  'shape-r',
 ]);
 
 export const appearanceProps: PropertyDef[] = [
@@ -673,6 +681,26 @@ export const appearanceProps: PropertyDef[] = [
     hintString: '0,1,0.01',
     group: 'Appearance',
     css: 'opacity',
+  }),
+  exportedProp({
+    name: 'mask-shape',
+    label: 'Mask Shape',
+    type: 'enum',
+    default: '',
+    hint: PropertyHint.Enum,
+    hintString: ':None,circle:Circle,ellipse:Ellipse,rect:Rectangle,polygon:Polygon,star:Star',
+    group: 'Appearance',
+    tooltip: 'Clip this element to a shape (SVG mask). Use Points for polygon/star masks.',
+  }),
+  exportedProp({
+    name: 'mask-points',
+    label: 'Mask Points',
+    type: 'number',
+    default: 5,
+    hint: PropertyHint.Range,
+    hintString: '3,12,1',
+    group: 'Appearance',
+    tooltip: 'Sides (polygon) or points (star) for the mask shape.',
   }),
 ];
 
