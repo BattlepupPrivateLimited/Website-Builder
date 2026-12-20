@@ -180,6 +180,37 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
     setSelectedKeyAt(track.keys[0].at);
   };
 
+  /** A7 affordance: one click keys a property of the selected node at the
+   * playhead, creating its track on first use (kept in this lazy panel so
+   * the initial bundle stays within budget — see SPEC-0008 A1). */
+  const keyProperty = (property: PropertyDef) => {
+    if (!clip || !selectedNode) return;
+    const at = round2(time);
+    const value = captureValue(selectedNode, property);
+    const existing = clip.tracks.find(
+      (track) => track.nodeId === selectedNode.id && track.property === property.name,
+    );
+    if (!existing) {
+      const track: AnimationTrack = {
+        id: uid(),
+        nodeId: selectedNode.id,
+        property: property.name,
+        keys: [{ at, value }],
+      };
+      updateClip({ ...clip, tracks: [...clip.tracks, track] });
+      setSelectedTrackId(track.id);
+    } else {
+      const keys = [...existing.keys.filter((key) => key.at !== at), { at, value }].sort((a, b) => a.at - b.at);
+      updateClip({
+        ...clip,
+        tracks: clip.tracks.map((track) => (track.id === existing.id ? { ...track, keys } : track)),
+      });
+      setSelectedTrackId(existing.id);
+    }
+    setSelectedKeyAt(at);
+    onSelectNode(selectedNode.id);
+  };
+
   const setKeyAtPlayhead = () => {
     if (!clip || !selectedTrack) return;
     const target = findNode(page.root, selectedTrack.nodeId);
@@ -364,6 +395,36 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
               <button type="button" className="button ghost" onClick={deleteClip}>
                 Delete clip
               </button>
+            </div>
+            <div className="anim-key-section">
+              <h4 className="token-group-title">Key a property</h4>
+              {selectedNode ? (
+                <div className="anim-key-prop-list">
+                  {animatableProperties(selectedNode).map((property) => {
+                    const keyed = clip.tracks.some(
+                      (track) => track.nodeId === selectedNode.id && track.property === property.name,
+                    );
+                    return (
+                      <button
+                        key={property.name}
+                        type="button"
+                        className="button ghost anim-key-prop"
+                        aria-label={`Key ${property.label} at playhead`}
+                        onClick={() => keyProperty(property)}
+                      >
+                        {property.label}
+                        {keyed ? ' ◆' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="panel-hint">Select a node to key its properties.</p>
+              )}
+              <p className="panel-hint">
+                One click creates the track (if needed) and sets a key at the playhead from the node’s current
+                value.
+              </p>
             </div>
           </div>
         )}

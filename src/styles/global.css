@@ -2863,6 +2863,23 @@ a:focus-visible,
   }
 }
 
+.anim-key-section {
+  margin-top: 14px;
+}
+
+.anim-key-prop-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.anim-key-prop {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 /* ------------------------------------------------------------ responsive */
 
 @media (max-width: 900px) {
