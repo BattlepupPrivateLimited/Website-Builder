@@ -127,7 +127,7 @@ import { applyArrange, isPositionedNode, stackOrderSwap, type ArrangeCommand } f
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
-import { UpdateToast } from './PwaUpdateToast';
+const UpdateToast = lazy(() => import('./PwaUpdateToast').then((m) => ({ default: m.UpdateToast })));
 const TokenPanel = lazy(() => import('./TokenPanel').then((m) => ({ default: m.TokenPanel })));
 const AnimationPanel = lazy(() => import('./AnimationPanel').then((m) => ({ default: m.AnimationPanel })));
 import { Toolbar } from './Toolbar';
@@ -2529,7 +2529,9 @@ export function App() {
         dirty={dirty}
         draftFailed={draftFailed}
       />
-      <UpdateToast />
+      <Suspense fallback={null}>
+        <UpdateToast />
+      </Suspense>
       {statusMessage && (
         <div className="app-status" role="status">
           <span>{statusMessage}</span>

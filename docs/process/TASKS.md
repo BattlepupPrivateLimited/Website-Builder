@@ -77,7 +77,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] M7.4 Export site to folder (`dist-site/`, managed cleanup, ZIP fallback)
 - [x] M7.5 Shared chrome (project header/footer components + per-page opt-out) + nav fields/aria
 - [ ] M7.6 Functional carousel (runtime index state + preset rewiring)
-- [ ] M7.7 Form provider presets (Netlify/Formspree/generic) + publish warnings + Preview testability
+- [x] M7.7 Form provider presets (Netlify/Formspree/generic) + publish warnings (Preview form testability deferred — canvas controls stay read-only by design)
 - [ ] M7.8 Godot quick wins: honest eye toggle, pointer events, Fill/Expand chips + min/max sizes, anchor per-edge offsets/grid
 - [ ] M7.9 Signals presentation / groups + `%` names / style presets / focus basics (per Q1/Q4/Q5)
 - [ ] M7.10 Rich text (BBCode-lite) / deep component exposing (per Q2/Q3)

@@ -152,6 +152,14 @@
   print export stays chrome-free; `navLabel`/`navHidden` page-entry fields
   with settings UI; `aria-label` on landmark/sectioning elements
   (`aria-current` already shipped with typed links).
+- M7.7 form presets + publish warnings (SPEC-0006 R6): provider enum
+  (Netlify `data-netlify`/`form-name`/honeypot injection, Formspree
+  `_gotcha`, generic untouched), full validation attribute surface
+  (pattern/autocomplete/absent types/novalidate/…), label-for control
+  picker (`PropertyHint.NodeRef`), and export pre-pass warnings (duplicate
+  ids, dangling labels, unlabeled controls, heading skips, multiple
+  `<h1>`/`<main>`). Strict budget rebalanced at the line (129.9→130.0 kB:
+  PWA toast lazy-loaded). Preview form testability deferred.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
