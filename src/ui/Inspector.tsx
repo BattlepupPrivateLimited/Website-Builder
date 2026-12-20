@@ -4,6 +4,7 @@ import {
   resolveEffectiveProps,
   resolveProperty,
 } from '../core/breakpoints';
+import { parseGroupsInput } from '../core/groups';
 import { uid } from '../core/document';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
@@ -80,6 +81,10 @@ interface InspectorProps {
   clips?: readonly { id: string; name: string }[];
   /** Form controls by HTML id for label-for pickers (SPEC-0006 M7.7). */
   controlOptions?: readonly { id: string; label: string }[];
+  /** Editor groups / unique-name edits for the selected node (SPEC-0008 G5/G11). */
+  onEditorMeta?: (patch: { groups?: string[]; uniqueName?: boolean }) => void;
+  /** Names claimed by 2+ unique-name nodes on this page (collision warning). */
+  uniqueNameCollisions?: readonly string[];
   /** Align/distribute/z-order ops for positioned nodes (M6 #41). */
   onAlign?: (op: AlignOp) => void;
   /** Toggle editor visibility for this node (hierarchy eye equivalent). */
@@ -195,6 +200,14 @@ export function isContextuallyVisible(
 }
 
 const ACTION_TRIGGERS: NodeAction['trigger'][] = ['click', 'hover', 'load', 'submit'];
+
+/** Godot signal vocabulary for trigger options (SPEC-0008 G4). */
+const TRIGGER_LABELS: Record<NodeAction['trigger'], string> = {
+  click: 'click (pressed)',
+  hover: 'hover (mouse entered)',
+  load: 'load (page ready)',
+  submit: 'submit (form sent)',
+};
 const ACTION_KINDS: NodeAction['kind'][] = [
   'show',
   'hide',
@@ -287,6 +300,8 @@ export function Inspector({
   pages,
   clips,
   controlOptions,
+  onEditorMeta,
+  uniqueNameCollisions,
   onAlign,
   onToggleHidden,
   focusProperty,
@@ -437,6 +452,42 @@ export function Inspector({
           <p className="constraint-warning" role="alert">
             ⚠ {constraintWarning}
           </p>
+        )}
+        {onEditorMeta && (
+          <div className="node-groups">
+            <label className="field-label" htmlFor="node-groups-input">
+              Groups
+            </label>
+            <span className="node-groups-row">
+              <input
+                id="node-groups-input"
+                type="text"
+                placeholder="nav, primary"
+                defaultValue={(node.editor?.groups ?? []).join(', ')}
+                key={`${node.id}:${(node.editor?.groups ?? []).join(',')}`}
+                onBlur={(event) => onEditorMeta({ groups: parseGroupsInput(event.currentTarget.value) })}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
+                }}
+              />
+              <button
+                type="button"
+                className={`button ghost node-unique-toggle${node.editor?.uniqueName ? ' is-active-toggle' : ''}`}
+                aria-pressed={Boolean(node.editor?.uniqueName)}
+                aria-label="Unique name in page"
+                title="Unique name (%) — must be the only name of its kind on this page"
+                onClick={() => onEditorMeta({ uniqueName: !(node.editor?.uniqueName ?? false) })}
+              >
+                %
+              </button>
+            </span>
+            {node.editor?.uniqueName && uniqueNameCollisions?.includes(node.name.trim()) && (
+              <p className="field-error" role="alert">
+                ⚠ “{node.name.trim()}” is already used by another unique node on this page.
+              </p>
+            )}
+            <p className="field-hint">Comma-separated editor groups (search / Select group; never exported).</p>
+          </div>
         )}
         {onMove && (
           <div className="node-move-actions" role="group" aria-label="Move node">
@@ -673,7 +724,7 @@ export function Inspector({
                 >
                   {ACTION_TRIGGERS.map((trigger) => (
                     <option key={trigger} value={trigger}>
-                      {trigger}
+                      {TRIGGER_LABELS[trigger]}
                     </option>
                   ))}
                 </select>

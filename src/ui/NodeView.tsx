@@ -194,6 +194,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
     'scene-node',
     !previewMode && (selectedIds.includes(node.id) || selectedIds.includes(selectId)) ? 'is-selected' : '',
     !previewMode && authoredOverflow ? 'is-overflow-container' : '',
+    !previewMode && effectiveProps['pointer-events'] === 'none' ? 'is-click-through' : '',
     dropMatches ? `is-drop-${dropTarget.zone}` : '',
   ]
     .filter(Boolean)

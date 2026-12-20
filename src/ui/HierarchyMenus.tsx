@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import type { ConnectionRow } from '../core/connections';
 import type { ComponentDef } from '../core/types';
 import type { PresetKind } from '../elements/presets';
+import { ConnectionsDialog } from './ConnectionsDialog';
 import { ElementPalette } from './ElementPalette';
 
 interface HierarchyMenusProps {
@@ -16,6 +18,13 @@ interface HierarchyMenusProps {
   onCreateFromSelection: () => void;
   onCreateBlankComponent: () => void;
   onManageComponents: () => void;
+  /** Page connections for the Connections dialog (SPEC-0008 G4). */
+  connections?: readonly ConnectionRow[];
+  onJumpToNode?: (nodeId: string) => void;
+  onRemoveAction?: (sourceId: string, actionId: string) => void;
+  /** Editor groups present on this page (G5 Select group). */
+  groups?: readonly { name: string; count: number }[];
+  onSelectGroup?: (name: string) => void;
 }
 
 type MenuKind = 'add' | 'more';
@@ -47,8 +56,14 @@ export function HierarchyMenus({
   onCreateFromSelection,
   onCreateBlankComponent,
   onManageComponents,
+  connections,
+  onJumpToNode,
+  onRemoveAction,
+  groups,
+  onSelectGroup,
 }: HierarchyMenusProps) {
   const [open, setOpen] = useState<MenuKind | null>(null);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -161,6 +176,31 @@ export function HierarchyMenus({
                 <button type="button" role="menuitem" onClick={() => run(() => onExpandAll(true))}>
                   Collapse all
                 </button>
+                {onSelectGroup && groups && groups.length > 0 && (
+                  <>
+                    <div className="hierarchy-menu-separator" role="separator" />
+                    <span className="palette-category">Select group</span>
+                    {groups.map((group) => (
+                      <button
+                        key={group.name}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => run(() => onSelectGroup(group.name))}
+                      >
+                        {group.name}{' '}
+                        <span className="hierarchy-component-count">{group.count}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {connections && (
+                  <>
+                    <div className="hierarchy-menu-separator" role="separator" />
+                    <button type="button" role="menuitem" onClick={() => run(() => setConnectionsOpen(true))}>
+                      Connections…
+                    </button>
+                  </>
+                )}
                 <div className="hierarchy-menu-separator" role="separator" />
                 <button
                   type="button"
@@ -213,6 +253,17 @@ export function HierarchyMenus({
         <span aria-hidden>⋯</span>
       </button>
       {popover}
+      {connectionsOpen && connections && (
+        <ConnectionsDialog
+          rows={connections}
+          onClose={() => setConnectionsOpen(false)}
+          onJump={(nodeId) => {
+            setConnectionsOpen(false);
+            onJumpToNode?.(nodeId);
+          }}
+          onRemove={(sourceId, actionId) => onRemoveAction?.(sourceId, actionId)}
+        />
+      )}
     </div>
   );
 }

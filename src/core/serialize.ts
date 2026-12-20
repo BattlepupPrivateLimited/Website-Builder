@@ -234,11 +234,18 @@ export function parseSceneNode(value: unknown, ctx = 'node'): SceneNode {
   if (value.editor !== undefined) {
     if (!isRecord(value.editor)) fail(`${ctx} (${id}): editor must be an object.`);
     const editor: SceneNode['editor'] = {};
-    for (const key of ['locked', 'hidden', 'collapsed'] as const) {
+    for (const key of ['locked', 'hidden', 'collapsed', 'uniqueName'] as const) {
       const flag = value.editor[key];
       if (flag === undefined) continue;
       if (typeof flag !== 'boolean') fail(`${ctx} (${id}): editor "${key}" must be a boolean.`);
       editor[key] = flag;
+    }
+    if (value.editor.groups !== undefined) {
+      if (!Array.isArray(value.editor.groups) || value.editor.groups.some((g) => typeof g !== 'string')) {
+        fail(`${ctx} (${id}): editor "groups" must be an array of strings.`);
+      }
+      const groups = (value.editor.groups as string[]).map((g) => g.trim()).filter(Boolean);
+      if (groups.length > 0) editor.groups = [...new Set(groups)];
     }
     if (Object.keys(editor).length > 0) node.editor = editor;
   }

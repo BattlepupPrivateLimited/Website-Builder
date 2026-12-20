@@ -491,6 +491,28 @@ export const positioningProps: PropertyDef[] = [
     group: 'Positioning',
     css: 'overflow-y',
   }),
+  exportedProp({
+    name: 'pointer-events',
+    label: 'Pointer Events',
+    type: 'enum',
+    default: '',
+    hint: PropertyHint.Enum,
+    hintString: ':Auto (default),auto:Responds to clicks,none:Clicks pass through',
+    group: 'Positioning',
+    css: 'pointer-events',
+    tooltip: 'Godot Mouse Filter: Pass/Ignore both export as click-through; children can opt back in.',
+  }),
+  exportedProp({
+    name: 'tabindex',
+    label: 'Tab Index',
+    type: 'number',
+    default: '',
+    hint: PropertyHint.Range,
+    hintString: '-1,10,1',
+    group: 'Positioning',
+    attr: 'tabindex',
+    tooltip: '-1 removes from tab order. Positive values break reading order (WCAG) — prefer DOM order.',
+  }),
 ];
 
 /** Transform component fields (Req 28, present-only; composed in resolveStyle). */

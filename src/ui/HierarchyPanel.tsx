@@ -67,7 +67,8 @@ export function visibleHierarchyIds(root: SceneNode, query: string): string[] {
   }
   const matches = (node: SceneNode) =>
     node.name.toLowerCase().includes(needle) ||
-    resolveNodeDef(node.type).label.toLowerCase().includes(needle);
+    resolveNodeDef(node.type).label.toLowerCase().includes(needle) ||
+    (node.editor?.groups ?? []).some((group) => group.toLowerCase().includes(needle));
   const visible = new Set<string>();
   const addSubtree = (node: SceneNode): void => {
     visible.add(node.id);
@@ -207,13 +208,26 @@ function TreeRow({
         <span className="tree-glyph" style={{ color: elementTint(node.type, 68) }}>
           {categoryGlyph(def.category)}
         </span>
-        <span className="tree-label">{node.name}</span>
+        <span className="tree-label">
+          {node.editor?.uniqueName ? '%' : ''}
+          {node.name}
+        </span>
         {warning && (
           <span className="tree-warning" title={warning} aria-label={`Nesting warning: ${warning}`}>
             ⚠
           </span>
         )}
         <span className="tree-type">{def.label}</span>
+        {node.editor?.groups?.[0] && <span className="tree-group">{node.editor.groups[0]}</span>}
+        {node.props['pointer-events'] === 'none' && <span className="tree-group">click-through</span>}
+        {node.actions?.length ? (
+          <span className="tree-connections" title={`${node.actions.length} connection${node.actions.length === 1 ? '' : 's'}`}>
+            <span aria-hidden>⚡</span>
+            <span className="sr-only">
+              has {node.actions.length} connection{node.actions.length === 1 ? '' : 's'}
+            </span>
+          </span>
+        ) : null}
         {onToggleHidden && (
           <button
             type="button"
