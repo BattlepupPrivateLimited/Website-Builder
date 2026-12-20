@@ -2383,6 +2383,36 @@ export function App() {
     );
   }, []);
 
+  const handleCreateChromePreset = (slot: 'header' | 'footer') => {
+    const node = capturableNode;
+    if (!node) {
+      showMessage('Select a single plain node first, then create the chrome preset from it.');
+      return;
+    }
+    const current = sessionRef.current;
+    const def = createComponentDefFromNode(node, {
+      name: slot === 'header' ? 'Site header' : 'Site footer',
+    });
+    setSession(
+      applyToProject(current, (project) => {
+        const withDef = upsertComponentDef(project, def);
+        const key = slot === 'header' ? 'headerId' : 'footerId';
+        return { ...withDef, chrome: { ...withDef.chrome, [key]: def.id } };
+      }),
+    );
+    showMessage(`Created “${def.name}” and assigned it as the site ${slot}.`);
+  };
+
+  const handlePageChrome = useCallback((field: 'header' | 'footer', value: boolean) => {
+    const current = sessionRef.current;
+    const currentPage = getActivePage(current);
+    const chrome = { ...currentPage.chrome };
+    if (value) delete chrome[field];
+    else chrome[field] = false;
+    const nextChrome = chrome.header === undefined && chrome.footer === undefined ? undefined : chrome;
+    setSession(applyToActivePage(current, () => ({ ...currentPage, chrome: nextChrome })));
+  }, []);
+
   const handlePageNavField = useCallback((field: 'navLabel' | 'navHidden', value: string | boolean) => {
     const current = sessionRef.current;
     setSession(
@@ -3067,6 +3097,8 @@ export function App() {
               onSettingsField={handleSettingsField}
               onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
               onNavField={handlePageNavField}
+              onCreateChromePreset={handleCreateChromePreset}
+              onPageChrome={handlePageChrome}
             />
             </Suspense>
           </div>

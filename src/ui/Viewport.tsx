@@ -10,7 +10,8 @@ import {
 } from 'react';
 import { effectivePropsByNodeId, sortBreakpoints } from '../core/breakpoints';
 import { expandComponentInstances, findComponentDef } from '../core/components';
-import { findNode } from '../core/document';
+import { composeChrome } from '../core/chrome';
+import { findNode, uid } from '../core/document';
 import { printFormatLabel } from '../core/project';
 import { trackKeyframes } from '../core/animations';
 import { tokenCssVarMap } from '../core/tokens';
@@ -398,7 +399,8 @@ const BreakpointFrame = memo(function BreakpointFrame({
 
   const expandedRoot = useMemo(() => {
     try {
-      return expandComponentInstances(page.root, project.components, project.breakpoints, resolvedTarget);
+      const { root: composedRoot } = composeChrome(project, page, page.root, uid);
+      return expandComponentInstances(composedRoot, project.components, project.breakpoints, resolvedTarget);
     } catch {
       // Unknown component / contract violation: show what renders and mark
       // the rest instead of blanking the canvas.

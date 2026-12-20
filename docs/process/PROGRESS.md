@@ -177,6 +177,11 @@
   drawer's Tokens tab (usage counts, create-from-selected with per-property
   checkboxes). Inspector preset select deferred (budget); panel Apply is
   the v1 surface.
+- M7.6 remainder chrome presets + canvas (SPEC-0006 R4): one-click
+  "Create header/footer from selection" in settings (captures the node as a
+  component and assigns it), per-page Show header/footer opt-out checkboxes,
+  and shared `composeChrome` core helper so canvas frames and export render
+  identical chrome trees (print sheets exempt).
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
