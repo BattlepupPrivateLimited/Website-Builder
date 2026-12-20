@@ -172,6 +172,11 @@
   warnings, Pointer Events (mouse_filter) with click-through canvas
   affordance, Tab Index with positive-value export warning. Inspector
   lazy-loaded (+prefetch) to hold the strict budget at 125.3 kB initial.
+- M7.9c style presets (SPEC-0006 R18): per-element-type bundles stored on
+  the project (additive v1), applied as ordinary prop writes from the
+  drawer's Tokens tab (usage counts, create-from-selected with per-property
+  checkboxes). Inspector preset select deferred (budget); panel Apply is
+  the v1 surface.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

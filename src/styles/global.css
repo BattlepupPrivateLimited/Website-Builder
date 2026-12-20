@@ -560,6 +560,14 @@ textarea {
 @container (max-width: 640px) {
   .token-resource-editor {
     grid-template-columns: 1fr;
+    grid-template-rows: none;
+  }
+
+  .token-inspector-pane,
+  .token-where-pane,
+  .token-presets-section {
+    grid-row: auto;
+    grid-column: auto;
   }
 
   .token-inspector-pane {
@@ -2944,6 +2952,53 @@ a:focus-visible,
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* --------------------------------------------------------- style presets */
+
+.token-resource-editor {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.token-inspector-pane,
+.token-where-pane {
+  grid-row: 1 / -1;
+}
+
+.token-presets-section {
+  grid-column: 1;
+  grid-row: 2;
+  max-height: 45%;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding: 10px 12px 12px 0;
+}
+
+.token-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 4px;
+}
+
+.token-preset-row .token-row-name {
+  flex: 0 1 auto;
+}
+
+.token-preset-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.token-preset-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 /* ------------------------------------------------------------ responsive */
