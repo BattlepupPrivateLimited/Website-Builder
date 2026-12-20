@@ -968,6 +968,13 @@ function collectPublishWarnings(expanded: ExpandedPage, warnings: string[], warn
     if (def.tag === 'main') mainCount += 1;
     const headingMatch = /^h([1-6])$/.exec(def.tag);
     if (headingMatch) headings.push(Number(headingMatch[1]));
+    const tabIndexValue = node.props['tabindex'];
+    if (typeof tabIndexValue === 'number' && tabIndexValue > 0) {
+      warn(
+        `tab:${node.id}`,
+        `Positive tab index (${tabIndexValue}) on page "${ctx}" breaks reading order — prefer DOM order.`,
+      );
+    }
     if (def.tag === 'input' || def.tag === 'select' || def.tag === 'textarea') {
       controls.push({
         id,

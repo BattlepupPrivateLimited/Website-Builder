@@ -209,6 +209,11 @@ export interface SceneEditorState {
   locked?: boolean;
   hidden?: boolean;
   collapsed?: boolean;
+  /** Editor-only group tags (SPEC-0008 parity G5): selection/search facets,
+   * never exported. */
+  groups?: string[];
+  /** Godot unique-name flag (G11): the name must be unique in this tree. */
+  uniqueName?: boolean;
 }
 
 export interface SceneNode {

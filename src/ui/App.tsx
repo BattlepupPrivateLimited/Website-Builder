@@ -75,6 +75,8 @@ import {
   type EditorSession,
 } from '../core/session';
 import { sampleClip, type AnimationClip } from '../core/animations';
+import { collectConnections } from '../core/connections';
+import { collectGroups, uniqueNameCollisions } from '../core/groups';
 import {
   collectTokenUsages,
   findToken,
@@ -115,11 +117,13 @@ import { loadEditorData, saveEditorData } from '../lib/storage';
 // Deferred surfaces (SPEC-0008 A1): loaded on first use, not in the initial bundle.
 const AssetsPanel = lazy(() => import('./AssetsPanel').then((m) => ({ default: m.AssetsPanel })));
 import { BottomDrawer } from './BottomDrawer';
-import { ComponentInspector } from './ComponentInspector';
+const ComponentInspector = lazy(() =>
+  import('./ComponentInspector').then((m) => ({ default: m.ComponentInspector })),
+);
 const ComponentsPanel = lazy(() => import('./ComponentsPanel').then((m) => ({ default: m.ComponentsPanel })));
 const HierarchyMenus = lazy(() => import('./HierarchyMenus').then((m) => ({ default: m.HierarchyMenus })));
 import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
-import { Inspector } from './Inspector';
+const Inspector = lazy(() => import('./Inspector').then((m) => ({ default: m.Inspector })));
 const NewPrintDialog = lazy(() => import('./NewPrintDialog').then((m) => ({ default: m.NewPrintDialog })));
 const PageMetaPanel = lazy(() => import('./PageMetaPanel').then((m) => ({ default: m.PageMetaPanel })));
 import { NodeContextMenu } from './NodeContextMenu';
@@ -319,6 +323,13 @@ export function App() {
   useEffect(() => {
     setAnimSample(null);
   }, [session.activePageId]);
+
+  // Prefetch deferred inspector chunks after first paint (still out of the
+  // initial budget graph — SPEC-0008 A1 headroom for parity UI).
+  useEffect(() => {
+    void import('./Inspector');
+    void import('./ComponentInspector');
+  }, []);
   const [snapOn, setSnapOn] = useState(true);
   const [dropTarget, setDropTarget] = useState<{ id: string; zone: DropZone } | null>(null);
   const [dragGhost, setDragGhost] = useState<{ x: number; y: number; label: string } | null>(null);
@@ -2284,6 +2295,43 @@ export function App() {
     [shouldCoalesce],
   );
 
+  const handleEditorMeta = useCallback((patch: { groups?: string[]; uniqueName?: boolean }) => {
+    const current = sessionRef.current;
+    const id = editingComponentId ? componentSelectionRef.current[0] : current.selection[0];
+    if (!id) return;
+    editNode(
+      id,
+      (n) => {
+        const editor = { ...n.editor };
+        if (patch.groups !== undefined) {
+          if (patch.groups.length > 0) editor.groups = patch.groups;
+          else delete editor.groups;
+        }
+        if (patch.uniqueName !== undefined) editor.uniqueName = patch.uniqueName;
+        return { ...n, editor: Object.keys(editor).length > 0 ? editor : undefined };
+      },
+      `editor-meta:${id}`,
+    );
+  }, [editingComponentId, editNode]);
+
+  const handleSelectGroup = (name: string) => {
+    const group = pageGroups.find((g) => g.name === name);
+    if (!group || group.nodeIds.length === 0) return;
+    try {
+      setSession(selectNodes(sessionRef.current, group.nodeIds));
+    } catch {
+      showMessage('Groups can only be selected on the page they belong to.');
+    }
+  };
+
+  const handleRemoveAction = (sourceId: string, actionId: string) => {
+    editNode(
+      sourceId,
+      (n) => ({ ...n, actions: (n.actions ?? []).filter((a) => a.id !== actionId) }),
+      `action-remove:${actionId}`,
+    );
+  };
+
   const handlePageNavField = useCallback((field: 'navLabel' | 'navHidden', value: string | boolean) => {
     const current = sessionRef.current;
     setSession(
@@ -2496,6 +2544,18 @@ export function App() {
     return options;
   }, [effectiveRoot]);
 
+  const pageGroups = useMemo(() => collectGroups(effectiveRoot), [effectiveRoot]);
+  const uniqueCollisions = useMemo(() => uniqueNameCollisions(effectiveRoot), [effectiveRoot]);
+  const connections = useMemo(
+    () =>
+      collectConnections(
+        effectiveRoot,
+        page.animations ?? [],
+        new Map(project.pages.map((entry) => [entry.id, snapshot.pages[entry.id]?.name ?? entry.slug])),
+      ),
+    [effectiveRoot, page.animations, project.pages, snapshot.pages],
+  );
+
   if (!booted) {
     return (
       <div className="app-shell app-loading">
@@ -2604,6 +2664,14 @@ export function App() {
                 onCreateFromSelection={createComponentFromSelection}
                 onCreateBlankComponent={createBlankComponent}
                 onManageComponents={() => setComponentsOpen(true)}
+                connections={connections}
+                onJumpToNode={(id) => {
+                  select(id);
+                  setHierarchyQuery('');
+                }}
+                onRemoveAction={handleRemoveAction}
+                groups={pageGroups}
+                onSelectGroup={handleSelectGroup}
               />
               </Suspense>
             }
@@ -2746,6 +2814,7 @@ export function App() {
               </div>
             </div>
           ) : selectedNode?.component ? (
+            <Suspense fallback={<div className="inspector-empty-state"><p>Loading inspector…</p></div>}>
             <ComponentInspector
               node={selectedNode}
               def={selectedInstanceDef}
@@ -2768,7 +2837,9 @@ export function App() {
                 )
               }
             />
+            </Suspense>
           ) : selectedNode ? (
+            <Suspense fallback={<div className="inspector-empty-state"><p>Loading inspector…</p></div>}>
             <Inspector
               node={selectedNode}
               canDelete={selectedNode.id !== effectiveRoot.id}
@@ -2831,6 +2902,8 @@ export function App() {
               }))}
               clips={page.animations?.map((clip) => ({ id: clip.id, name: clip.name }))}
               controlOptions={pageControlOptions}
+              onEditorMeta={handleEditorMeta}
+              uniqueNameCollisions={uniqueCollisions}
               onAlign={(op) => alignOp(op)}
               onToggleHidden={() =>
                 editNode(
@@ -2846,6 +2919,7 @@ export function App() {
               }
               onArrange={(command) => arrangeNode(selectedNode.id, command)}
             />
+            </Suspense>
           ) : (
             <div className="inspector-empty-state">
               <div className="empty-glyph">◇</div>

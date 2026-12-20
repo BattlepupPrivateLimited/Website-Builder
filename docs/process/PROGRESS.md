@@ -165,6 +165,13 @@
   (measured slide step, dot `aria-current` sync) in the exported WAAPI
   runtime and in canvas Preview; hierarchy menus lazy-loaded to hold the
   strict bundle budget (129.7 kB initial).
+- Godot-parity slice (SPEC-0006 R16/R17/R20 + designer G10): trigger
+  vocabulary (pressed/mouse entered/page ready), hierarchy ⚡ connection
+  badges, Connections dialog with jump/disconnect, editor groups
+  (search facet + Select group), `%` unique names with collision
+  warnings, Pointer Events (mouse_filter) with click-through canvas
+  affordance, Tab Index with positive-value export warning. Inspector
+  lazy-loaded (+prefetch) to hold the strict budget at 125.3 kB initial.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
