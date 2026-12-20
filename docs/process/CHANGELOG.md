@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.4.0...website-builder-v1.5.0) (2026-12-20)
+
+
+### Features
+
+* **editor:** CMS collections - typed items with template-page expansion ([#130](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/130)) ([9fc1eba](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/9fc1ebaccccf032961777fc2712754b4bffd83f8))
+* **editor:** SVG shape library and shape masks ([#127](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/127)) ([fca5f66](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/fca5f66aaaff05ad2744bd0741b37573696a37ac))
+
+
+### Bug Fixes
+
+* **editor:** block block children inside paragraphs and headings ([#125](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/125)) ([097d53e](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/097d53eb33de0d9e7f4be50ff45c759aab741d4d))
+
 ## [1.4.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.3.0...website-builder-v1.4.0) (2026-12-20)
 
 
