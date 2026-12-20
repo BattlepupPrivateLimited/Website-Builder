@@ -312,3 +312,38 @@ test('form provider preset exports Netlify markup', async ({ page }) => {
   expect(files['index.html']).toContain('name="form-f1"');
   expect(files['index.html']).toContain('name="form-name"');
 });
+
+test('collection template generates one exported page per item (M10)', async ({ page }) => {
+  const home = createPage({ id: 'home', name: 'Home', slug: '', title: 'Home' });
+  home.root.children = [{ ...createNode('heading'), props: { ...createNode('heading').props, text: 'Welcome' } }];
+  const template = createPage({ id: 'tpl', name: 'Post template', slug: 'blog', title: '{{title}}', collectionId: 'posts' });
+  const heading = {
+    ...createNode('heading'),
+    props: { ...createNode('heading').props, text: 'Placeholder', 'bind-field': 'title' },
+  };
+  template.root.children = [heading];
+  const project = createProject({ name: 'Blog', pages: [{ id: 'home', slug: '' }, { id: 'tpl', slug: 'blog' }] });
+  project.collections = [
+    {
+      id: 'posts',
+      name: 'Blog posts',
+      fields: [{ id: 'title', label: 'Title', type: 'text', required: true }],
+      items: [
+        { id: 'i1', slug: 'hello-world', fields: { title: 'Hello World' } },
+        { id: 'i2', slug: 'second', fields: { title: 'Second Post' } },
+      ],
+    },
+  ];
+  const seed = { project, pages: { home, tpl: template } };
+  await page.addInitScript((data) => {
+    localStorage.setItem('website-builder:project-v2', JSON.stringify(data));
+  }, seed);
+  await page.goto('/');
+  await expect(page.getByText('Website Builder', { exact: true })).toBeVisible();
+
+  const files = await exportSiteZip(page);
+  expect(files['blog/hello-world/index.html']).toContain('Hello World');
+  expect(files['blog/second/index.html']).toContain('Second Post');
+  expect(files['blog/hello-world/index.html']).not.toContain('Placeholder');
+  expect(files['blog/index.html']).toBeUndefined();
+});

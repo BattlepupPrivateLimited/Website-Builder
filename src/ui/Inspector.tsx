@@ -81,6 +81,8 @@ interface InspectorProps {
   clips?: readonly { id: string; name: string }[];
   /** Form controls by HTML id for label-for pickers (SPEC-0006 M7.7). */
   controlOptions?: readonly { id: string; label: string }[];
+  /** Collection fields of the active page's template (M10) for bind-field pickers. */
+  collectionFieldOptions?: readonly { id: string; label: string }[];
   /** Editor groups / unique-name edits for the selected node (SPEC-0008 G5/G11). */
   onEditorMeta?: (patch: { groups?: string[]; uniqueName?: boolean }) => void;
   /** Names claimed by 2+ unique-name nodes on this page (collision warning). */
@@ -300,6 +302,7 @@ export function Inspector({
   pages,
   clips,
   controlOptions,
+  collectionFieldOptions,
   onEditorMeta,
   uniqueNameCollisions,
   onAlign,
@@ -398,7 +401,7 @@ export function Inspector({
           badgeTone="accent"
           tokenGroups={tokenGroups}
           pages={pages}
-          controlOptions={controlOptions}
+          controlOptions={property.name === 'bind-field' ? collectionFieldOptions : controlOptions}
           onChange={(value) => onStateChange?.(stateTab, property.name, value)}
         />
       );
@@ -410,6 +413,7 @@ export function Inspector({
       property.name === 'href-page-id' ||
       property.name === 'href-fragment' ||
       property.name === 'provider' ||
+      property.name === 'bind-field' ||
       property.name === 'honeypot';
     const badge = isStructural ? null : badgeFor(property);
     const overriddenHere = !isStructural && active !== null && badge?.tone === 'accent';
@@ -422,7 +426,7 @@ export function Inspector({
         badgeTone={badge?.tone}
         tokenGroups={tokenGroups}
         pages={pages}
-        controlOptions={controlOptions}
+        controlOptions={property.name === 'bind-field' ? collectionFieldOptions : controlOptions}
         focusSignal={
           focusProperty?.property === property.name ? focusProperty.signal : undefined
         }

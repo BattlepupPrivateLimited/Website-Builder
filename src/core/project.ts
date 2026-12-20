@@ -143,6 +143,7 @@ export function createPage(
     id?: string;
     kind?: PageFile['kind'];
     printFormat?: PrintFormat;
+    collectionId?: string;
   } = {},
 ): PageFile {
   assertValidSlug(options.slug ?? '');
@@ -153,6 +154,9 @@ export function createPage(
     printFormat = { ...options.printFormat };
   } else if (options.printFormat) {
     throw new Error('printFormat requires kind "print".');
+  }
+  if (options.collectionId !== undefined && options.kind === 'print') {
+    throw new Error('Print pages cannot be collection templates.');
   }
   const name = options.name ?? 'Untitled page';
   const page: PageFile = {
@@ -167,6 +171,9 @@ export function createPage(
   if (printFormat) {
     page.kind = 'print';
     page.printFormat = printFormat;
+  }
+  if (options.collectionId !== undefined) {
+    page.collectionTemplate = { collectionId: options.collectionId };
   }
   return page;
 }

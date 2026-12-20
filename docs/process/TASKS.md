@@ -112,6 +112,6 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 - [ ] Connect-mode drag-to-wire (descoped: dialog + badges cover it)
 - [ ] Custom-code snippets (ADR-gated future candidate)
-- [ ] CMS collections / data-driven pages (M10 candidate)
+- [x] CMS collections / data-driven pages (M10 v1, SPEC-0009: typed fields/items, template-page expansion at export, bind-field bindings, settings editor; listing pages/relations deferred)
 - [ ] Deep component exposing + nested-node rich-text editing (future candidates)
 - [ ] README screenshot refresh (next release-docs pass)

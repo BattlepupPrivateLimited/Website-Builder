@@ -309,8 +309,34 @@ export interface ProjectFile {
   chrome?: ProjectChrome;
   /** Named style bundles (SPEC-0006 R18); omitted when none exist. */
   stylePresets?: StylePreset[];
+  /** CMS collections (M10): reusable data tables bound to template pages. */
+  collections?: CollectionDef[];
   pages: PageEntry[]; // order = navigation order
   assets?: AssetEntry[];
+}
+
+/** CMS field kinds (M10 v1): plain values only; no relations yet. */
+export type CollectionFieldType = 'text' | 'longtext' | 'number' | 'url' | 'date' | 'image';
+
+export interface CollectionField {
+  id: string;
+  label: string;
+  type: CollectionFieldType;
+  required?: boolean;
+}
+
+export interface CollectionItem {
+  id: string;
+  /** Single URL segment under the template page's base slug. */
+  slug: string;
+  fields: Record<string, string | number>;
+}
+
+export interface CollectionDef {
+  id: string;
+  name: string;
+  fields: CollectionField[];
+  items: CollectionItem[];
 }
 
 /** Page output kind (SPEC-0007 R5): web pages publish to the site; print
@@ -342,6 +368,13 @@ export interface PageFile {
   animations?: AnimationClip[];
   /** Per-page chrome opt-outs (SPEC-0006 R4); undefined fields inherit. */
   chrome?: PageChromeOptOut;
+  /**
+   * Collection template (M10): this page is a detail template — at export it
+   * generates one page per collection item under `<slug>/<item slug>` with
+   * `bind-field` node props replaced by item values. The template page
+   * itself is not exported under its own slug.
+   */
+  collectionTemplate?: { collectionId: string };
   root: SceneNode;
 }
 

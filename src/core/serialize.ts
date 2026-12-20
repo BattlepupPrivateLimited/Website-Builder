@@ -8,12 +8,14 @@ import {
   type AnimationEasing,
   type AnimationTrack,
 } from './animations';
+import { COLLECTION_FIELD_TYPES } from './collections';
 import { assertValidPrintFormat, assertValidSlug } from './project';
 import { assertValidTokenValue, tokenCssVar } from './tokens';
 import type {
   Breakpoint,
   BuilderDocument,
   CanvasRatio,
+  CollectionDef,
   ComponentDef,
   ComponentFile,
   PageChromeOptOut,
@@ -456,6 +458,13 @@ function parseProjectData(value: unknown): ProjectFile {
     if (assets.length === 0) assets = undefined;
   }
 
+  // CMS collections (M10): optional data tables; omitted when empty.
+  let collections: ProjectFile['collections'];
+  if (value.collections !== undefined) {
+    const parsed = parseCollections(value.collections);
+    if (parsed.length > 0) collections = parsed;
+  }
+
   // Style presets (SPEC-0006 R18): optional bundles; omitted when empty.
   let stylePresets: ProjectFile['stylePresets'];
   if (value.stylePresets !== undefined) {
@@ -491,8 +500,73 @@ function parseProjectData(value: unknown): ProjectFile {
     pages,
     ...(assets ? { assets } : {}),
     ...(chrome ? { chrome } : {}),
+    ...(collections ? { collections } : {}),
     ...(stylePresets ? { stylePresets } : {}),
   };
+}
+
+function parseCollections(value: unknown): CollectionDef[] {
+  if (!Array.isArray(value)) fail('project.collections: must be an array.');
+  const collectionIds = new Set<string>();
+  return value.map((raw, ci) => {
+    const ctx = `project.collections[${ci}]`;
+    if (!isRecord(raw)) fail(`${ctx}: must be an object.`);
+    const id = reqString(raw, 'id', ctx);
+    if (collectionIds.has(id)) fail(`duplicate collection id: ${id}`);
+    collectionIds.add(id);
+    const name = reqString(raw, 'name', ctx);
+    const fieldIds = new Set<string>();
+    const fields = reqArray(raw, 'fields', ctx).map((rawField, fi) => {
+      const fctx = `${ctx}.fields[${fi}]`;
+      if (!isRecord(rawField)) fail(`${fctx}: must be an object.`);
+      const fid = reqString(rawField, 'id', fctx);
+      if (fieldIds.has(fid)) fail(`duplicate collection field id: ${fid} in ${ctx}`);
+      fieldIds.add(fid);
+      const type = rawField.type;
+      if (typeof type !== 'string' || !(COLLECTION_FIELD_TYPES as readonly string[]).includes(type)) {
+        fail(`${fctx}: "type" must be one of ${COLLECTION_FIELD_TYPES.join(', ')}.`);
+      }
+      const field: CollectionDef['fields'][number] = {
+        id: fid,
+        label: reqString(rawField, 'label', fctx),
+        type: type as CollectionDef['fields'][number]['type'],
+      };
+      if (rawField.required !== undefined) {
+        if (typeof rawField.required !== 'boolean') fail(`${fctx}: "required" must be a boolean.`);
+        field.required = rawField.required;
+      }
+      return field;
+    });
+    const itemIds = new Set<string>();
+    const itemSlugs = new Set<string>();
+    const items = reqArray(raw, 'items', ctx).map((rawItem, ii) => {
+      const ictx = `${ctx}.items[${ii}]`;
+      if (!isRecord(rawItem)) fail(`${ictx}: must be an object.`);
+      const iid = reqString(rawItem, 'id', ictx);
+      if (itemIds.has(iid)) fail(`duplicate collection item id: ${iid} in ${ctx}`);
+      itemIds.add(iid);
+      const slug = reqString(rawItem, 'slug', ictx);
+      if (slug.includes('/')) fail(`${ictx}: item slug must be a single segment, got "${slug}".`);
+      try {
+        assertValidSlug(slug);
+      } catch (error) {
+        fail(error instanceof Error ? error.message : `${ictx}: invalid slug.`);
+      }
+      if (itemSlugs.has(slug)) fail(`duplicate collection item slug: ${slug} in ${ctx}`);
+      itemSlugs.add(slug);
+      if (!isRecord(rawItem.fields)) fail(`${ictx}: "fields" must be an object.`);
+      const fields: Record<string, string | number> = {};
+      for (const [key, fieldValue] of Object.entries(rawItem.fields)) {
+        if (!fieldIds.has(key)) fail(`${ictx}: unknown field "${key}" (not declared in ${ctx}).`);
+        if (typeof fieldValue !== 'string' && typeof fieldValue !== 'number') {
+          fail(`${ictx}.fields.${key}: expected string or number.`);
+        }
+        fields[key] = fieldValue;
+      }
+      return { id: iid, slug, fields };
+    });
+    return { id, name, fields, items };
+  });
 }
 
 function parseStylePresets(value: unknown): StylePreset[] {
@@ -649,6 +723,14 @@ function parsePageData(value: unknown): PageFile {
       }
     }
     if (parsedChrome.header !== undefined || parsedChrome.footer !== undefined) page.chrome = parsedChrome;
+  }
+  // Collection template (M10): optional binding to a project collection.
+  if (value.collectionTemplate !== undefined) {
+    if (!isRecord(value.collectionTemplate)) fail('page: "collectionTemplate" must be an object.');
+    if (page.kind === 'print') fail('page: print pages cannot be collection templates.');
+    page.collectionTemplate = {
+      collectionId: reqString(value.collectionTemplate, 'collectionId', 'page.collectionTemplate'),
+    };
   }
   return page;
 }

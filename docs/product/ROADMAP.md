@@ -114,9 +114,10 @@ Decided at programme closeout (2026-12-20); none block the M7–M9 exits above.
   discoverability; revisit only if wiring friction is reported.
 - **Custom code snippets** (SPEC-0006 R22): future candidate, still gated
   on its own security ADR before any field exists.
-- **CMS collections** (data-driven pages): M10 candidate — the largest
-  remaining format change (`collections[]` + field refs), sequenced after
-  the publish path proved out here.
+- **CMS collections** (data-driven pages): **implemented (M10 v1,
+  SPEC-0009)** — typed fields/items, template pages generating one page per
+  item at export, `bind-field` node bindings, settings editor. Listing
+  pages, relations and Markdown fields remain future candidates.
 - **Deep component exposing + nested-node rich-text editing**: future
   candidates. Today: root exposing + slots, and inline formatting via
   manually nested phrasing nodes (Strong/Em/Link…) in the hierarchy.

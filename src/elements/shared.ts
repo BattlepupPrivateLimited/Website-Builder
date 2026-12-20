@@ -602,6 +602,19 @@ export const universalProps: PropertyDef[] = [
     attr: 'id',
     tooltip: 'Anchor target emitted on this element, e.g. team. Link Fragment fields can point here.',
   }),
+  // CMS field binding (M10): stored on the node, consumed by collection
+  // template expansion at export (no attr/css of its own). Advanced-folded:
+  // only meaningful on collection template pages.
+  exportedProp({
+    name: 'bind-field',
+    label: 'Bind Field',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.NodeRef,
+    group: 'Content',
+    usage: INSPECTOR_USAGE | PropertyUsage.Advanced,
+    tooltip: 'On a collection template page, replace this element’s text (or an image’s source) with the current collection item’s value for the chosen field.',
+  }),
 ];
 
 /** Property names consumed directly by `resolveStyle` (no own css slot). */

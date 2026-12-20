@@ -28,5 +28,6 @@ it into code. Issues implement specs; ADRs record architectural decisions made a
 | [SPEC-0006](SPEC-0006-m7-publish-ready.md) | M7 publish-ready sites + Godot workflow parity (links, chrome, forms, folder export, signals/groups/presets) | implemented |
 | [SPEC-0007](SPEC-0007-drawer-print-tokens.md) | Editor layout v2: bottom drawer, print designs (A4/Letter HTML), token resources + dependency map | implemented |
 | [SPEC-0008](SPEC-0008-animations-radial.md) | Radial container, animation clips & timeline editor (CSS-first export) | implemented |
+| [SPEC-0009](SPEC-0009-cms-collections.md) | CMS collections: typed fields/items, template pages generating one page per item at export, bind-field node bindings | implemented |
 
 Template: [SPEC-0000-template.md](SPEC-0000-template.md).
