@@ -16,7 +16,8 @@ vi.mock('virtual:pwa-register/react', () => ({
   }),
 }));
 
-import { InstallButton, UpdateToast } from './PwaControls';
+import { InstallButton } from './PwaControls';
+import { UpdateToast } from './PwaUpdateToast';
 import { INSTALL_DISMISSED_KEY } from './pwa';
 
 function fakeInstallEvent(outcome: 'accepted' | 'dismissed' = 'accepted') {

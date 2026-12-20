@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
-import { InstallButton } from './PwaControls';
+import { Suspense, lazy, useRef, useState } from 'react';
+
+// Deferred (SPEC-0008 A1 budget): only relevant once the browser offers install.
+const InstallButton = lazy(() => import('./PwaControls').then((m) => ({ default: m.InstallButton })));
 
 interface ToolbarProps {
   canUndo: boolean;
@@ -124,7 +126,9 @@ export function Toolbar({
             }}
           />
         </label>
-        <InstallButton />
+        <Suspense fallback={null}>
+          <InstallButton />
+        </Suspense>
         <button
           className="button ghost toolbar-icon-button"
           onClick={onSettings}

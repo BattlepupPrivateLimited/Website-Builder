@@ -16,6 +16,7 @@ import type {
   CanvasRatio,
   ComponentDef,
   ComponentFile,
+  PageChromeOptOut,
   PageEntry,
   PageFile,
   ProjectFile,
@@ -342,7 +343,14 @@ function parseProjectData(value: unknown): ProjectFile {
     const slug = entry.slug;
     if (typeof slug !== 'string') fail(`project.pages[${i}]: "slug" must be a string.`);
     assertValidSlug(slug);
-    return { id: reqString(entry, 'id', `project.pages[${i}]`), slug };
+    const parsed: PageEntry = { id: reqString(entry, 'id', `project.pages[${i}]`), slug };
+    const navLabel = optString(entry, 'navLabel', `project.pages[${i}]`);
+    if (navLabel !== undefined) parsed.navLabel = navLabel;
+    if (entry.navHidden !== undefined) {
+      if (typeof entry.navHidden !== 'boolean') fail(`project.pages[${i}]: "navHidden" must be a boolean.`);
+      parsed.navHidden = entry.navHidden;
+    }
+    return parsed;
   });
   const pageIds = new Set<string>();
   const slugs = new Set<string>();
@@ -424,6 +432,20 @@ function parseProjectData(value: unknown): ProjectFile {
     if (assets.length === 0) assets = undefined;
   }
 
+  // Shared chrome (SPEC-0006 R4): optional component refs; omitted when empty.
+  let chrome: ProjectFile['chrome'];
+  if (value.chrome !== undefined) {
+    if (!isRecord(value.chrome)) fail('project.chrome: must be an object.');
+    const headerId = optString(value.chrome, 'headerId', 'project.chrome');
+    const footerId = optString(value.chrome, 'footerId', 'project.chrome');
+    if (headerId !== undefined || footerId !== undefined) {
+      chrome = {
+        ...(headerId !== undefined ? { headerId } : {}),
+        ...(footerId !== undefined ? { footerId } : {}),
+      };
+    }
+  }
+
   return {
     version: 1,
     id: reqString(value, 'id', 'project'),
@@ -437,6 +459,7 @@ function parseProjectData(value: unknown): ProjectFile {
     components,
     pages,
     ...(assets ? { assets } : {}),
+    ...(chrome ? { chrome } : {}),
   };
 }
 
@@ -561,6 +584,18 @@ function parsePageData(value: unknown): PageFile {
   }
   if (value.animations !== undefined) {
     page.animations = parseAnimations(value.animations);
+  }
+  if (value.chrome !== undefined) {
+    if (!isRecord(value.chrome)) fail('page: "chrome" must be an object.');
+    const parsedChrome: PageChromeOptOut = {};
+    for (const field of ['header', 'footer'] as const) {
+      const flag = value.chrome[field];
+      if (flag !== undefined) {
+        if (typeof flag !== 'boolean') fail(`page.chrome: "${field}" must be a boolean.`);
+        parsedChrome[field] = flag;
+      }
+    }
+    if (parsedChrome.header !== undefined || parsedChrome.footer !== undefined) page.chrome = parsedChrome;
   }
   return page;
 }

@@ -221,6 +221,22 @@ export interface SceneNode {
 export interface PageEntry {
   id: string;
   slug: string; // "" for home, "about", "blog/post"
+  /** Navigation label override (defaults to the page name; SPEC-0006 R5). */
+  navLabel?: string;
+  /** Hidden from derived navigation (page still publishes; SPEC-0006 R5). */
+  navHidden?: boolean;
+}
+
+/** Shared site chrome (SPEC-0006 R4): component ids composed around every
+ * web page at export; per-page opt-outs live on PageFile.chrome. */
+export interface ProjectChrome {
+  headerId?: string;
+  footerId?: string;
+}
+
+export interface PageChromeOptOut {
+  header?: boolean;
+  footer?: boolean;
 }
 
 export interface ProjectSettings {
@@ -257,6 +273,8 @@ export interface ProjectFile {
   canvasRatios: CanvasRatio[];
   tokens: TokenGroup[];
   components: ComponentDef[];
+  /** Shared header/footer chrome components (SPEC-0006 R4); omitted = none. */
+  chrome?: ProjectChrome;
   pages: PageEntry[]; // order = navigation order
   assets?: AssetEntry[];
 }
@@ -288,6 +306,8 @@ export interface PageFile {
   printFormat?: PrintFormat;
   /** Animation clips (SPEC-0008 A3): per-page AnimationPlayer-style library. */
   animations?: AnimationClip[];
+  /** Per-page chrome opt-outs (SPEC-0006 R4); undefined fields inherit. */
+  chrome?: PageChromeOptOut;
   root: SceneNode;
 }
 

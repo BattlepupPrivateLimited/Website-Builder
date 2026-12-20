@@ -1,4 +1,5 @@
-import { expandComponentInstances } from '../core/components';
+import { createInstance, expandComponentInstances } from '../core/components';
+import { uid } from '../core/document';
 import { resolveEffectiveProps, sortBreakpoints } from '../core/breakpoints';
 import { collectAssetReferenceCounts, normalizeAssetRef, relativizeAssetRef } from '../core/assets';
 import { printFormatLabel } from '../core/project';
@@ -126,9 +127,37 @@ function expandPage(project: ProjectFile, page: PageFile, warnings: string[] = [
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   const levels: (string | null)[] = [null, ...enabled.map((bp) => bp.id)];
 
+  // Shared chrome (SPEC-0006 R4): project header/footer component instances
+  // compose around the page root (per-page opt-out via page.chrome), so
+  // typed links inside chrome resolve per page depth at export (M7.3).
+  const chromeInstance = (componentId: string | undefined): SceneNode | null => {
+    if (!componentId) return null;
+    const def = project.components.find((d) => d.id === componentId);
+    if (!def) {
+      warnings.push(`Chrome component "${componentId}" was not found (skipped in export).`);
+      return null;
+    }
+    return createInstance(def, { id: uid() });
+  };
+  const headerInstance =
+    page.chrome?.header === false ? null : chromeInstance(project.chrome?.headerId);
+  const footerInstance =
+    page.chrome?.footer === false ? null : chromeInstance(project.chrome?.footerId);
+  const effectiveRoot: SceneNode =
+    headerInstance || footerInstance
+      ? {
+          ...page.root,
+          children: [
+            ...(headerInstance ? [headerInstance] : []),
+            ...page.root.children,
+            ...(footerInstance ? [footerInstance] : []),
+          ],
+        }
+      : page.root;
+
   const expandedLevels = levels.map((level) => {
     try {
-      return expandComponentInstances(page.root, project.components, project.breakpoints, level);
+      return expandComponentInstances(effectiveRoot, project.components, project.breakpoints, level);
     } catch (error) {
       throw new Error(`Page "${page.name}": ${error instanceof Error ? error.message : 'component expansion failed'}`);
     }
@@ -1089,6 +1118,7 @@ export function exportPrintPage(
 
   // Base layer only: a breakpoint-free clone keeps media diffs out entirely.
   const printProject: ProjectFile = { ...project, breakpoints: [] };
+  delete printProject.chrome; // site chrome never appears on a printed sheet
   const expanded = expandPage(printProject, page, warnings);
 
   let actionCount = 0;

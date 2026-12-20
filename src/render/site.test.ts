@@ -376,3 +376,51 @@ describe('print pages in site export (SPEC-0007 R9 guard)', () => {
     expect(() => exportSite(project, { flyer }, {})).toThrow(/no web pages/);
   });
 });
+
+describe('shared chrome (SPEC-0006 R4)', () => {
+  it('composes header/footer around every web page, honours opt-out, resolves chrome links per depth', () => {
+    const { project, pages, assets } = sampleProject();
+    const link = {
+      ...createNode('link'),
+      props: { ...createNode('link').props, 'href-page-id': 'home' },
+    };
+    const nav = {
+      ...createNode('nav'),
+      props: { ...createNode('nav').props, 'aria-label': 'Primary' },
+      children: [link],
+    };
+    const headerDef = createComponentDef({
+      id: 'site-header',
+      name: 'Site header',
+      root: { ...createNode('section'), children: [heading('Site header'), nav] },
+    });
+    const footerDef = createComponentDef({
+      id: 'site-footer',
+      name: 'Site footer',
+      root: { ...createNode('section'), children: [heading('Footer text')] },
+    });
+    project.components = [headerDef, footerDef];
+    project.chrome = { headerId: 'site-header', footerId: 'site-footer' };
+    pages.about.chrome = { footer: false };
+
+    const { files, warnings } = exportSite(project, pages, assets);
+    expect(warnings).toEqual([]);
+    const home = files['index.html'] as string;
+    expect(home).toContain('Site header');
+    expect(home).toContain('Footer text');
+    expect(home).toContain('aria-label="Primary"');
+    expect(home).toContain('href="index.html"');
+    const about = files['about/index.html'] as string;
+    expect(about).toContain('Site header');
+    expect(about).not.toContain('Footer text');
+    expect(about).toContain('href="../index.html"');
+  });
+
+  it('warns and skips unknown chrome components', () => {
+    const { project, pages, assets } = sampleProject();
+    project.chrome = { headerId: 'missing-def' };
+    const { files, warnings } = exportSite(project, pages, assets);
+    expect(files['index.html']).toBeDefined();
+    expect(warnings.some((w) => w.includes('Chrome component "missing-def" was not found'))).toBe(true);
+  });
+});

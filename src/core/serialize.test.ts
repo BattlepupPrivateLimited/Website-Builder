@@ -267,3 +267,54 @@ describe('print pages (SPEC-0007 R5)', () => {
     expect(parsePage(text).kind).toBeUndefined();
   });
 });
+
+describe('shared chrome + nav fields (SPEC-0006 R4/R5)', () => {
+  it('round-trips project chrome, entry nav fields and page opt-outs', () => {
+    const home = createPage({ id: 'home', name: 'Home', slug: '' });
+    home.chrome = { footer: false };
+    const project = createProject({
+      id: 'p',
+      name: 'S',
+      pages: [
+        { id: 'home', slug: '', navLabel: 'Start' },
+        { id: 'about', slug: 'about', navHidden: true },
+      ],
+    });
+    project.chrome = { headerId: 'site-header', footerId: 'site-footer' };
+    const parsedProject = parseProject(serializeProject(project));
+    expect(parsedProject.chrome).toEqual({ headerId: 'site-header', footerId: 'site-footer' });
+    expect(parsedProject.pages[0].navLabel).toBe('Start');
+    expect(parsedProject.pages[1].navHidden).toBe(true);
+    expect(serializeProject(parsedProject)).toBe(serializeProject(project));
+    expect(parsePage(serializePage(home)).chrome).toEqual({ footer: false });
+  });
+
+  it('rejects malformed chrome fields', () => {
+    const project = createProject({ id: 'p', name: 'S', pages: [{ id: 'home', slug: '' }] });
+    project.chrome = { headerId: 'h' };
+    const mutateProject = (fn: (data: Record<string, unknown>) => void) => {
+      const data = JSON.parse(serializeProject(project)) as Record<string, unknown>;
+      fn(data);
+      return JSON.stringify(data);
+    };
+    expect(() =>
+      parseProject(mutateProject((d) => { (d.chrome as Record<string, unknown>).headerId = 42; })),
+    ).toThrow(/chrome/);
+    const home = createPage({ id: 'home', name: 'Home', slug: '' });
+    home.chrome = { footer: false };
+    const mutatePage = (fn: (data: Record<string, unknown>) => void) => {
+      const data = JSON.parse(serializePage(home)) as Record<string, unknown>;
+      fn(data);
+      return JSON.stringify(data);
+    };
+    expect(() =>
+      parsePage(mutatePage((d) => { (d.chrome as Record<string, unknown>).footer = 'yes'; })),
+    ).toThrow(/chrome/);
+  });
+
+  it('omits chrome keys entirely when unset', () => {
+    const project = createProject({ id: 'p', name: 'S', pages: [{ id: 'home', slug: '' }] });
+    expect(serializeProject(project)).not.toContain('"chrome"');
+    expect(serializeProject(project)).not.toContain('"navLabel"');
+  });
+});

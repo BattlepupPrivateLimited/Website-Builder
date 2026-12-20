@@ -146,6 +146,12 @@
   one click creates/updates the track and sets a key at the playhead from
   the current value (◆ marks already-keyed properties). Kept out of the
   initial bundle to protect the strict budget.
+- M7.5 shared chrome + nav (SPEC-0006 R4/R5): project header/footer
+  component refs composed around every web page at export (per-page
+  opt-outs, typed chrome links resolve per depth, unknown refs warn),
+  print export stays chrome-free; `navLabel`/`navHidden` page-entry fields
+  with settings UI; `aria-label` on landmark/sectioning elements
+  (`aria-current` already shipped with typed links).
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
