@@ -3,9 +3,9 @@ import type { NodeAction, SceneNode } from '../core/types';
 
 /**
  * Composite preset components (SPEC-0005 Req 14, M6 #43): Card, Hero,
- * Modal and a static Carousel shell built from existing primitives as
- * plain editable node groups (no linked component definitions).
- * Carousel sliding behaviour is deferred (static shell in M6).
+ * Modal and a functional Carousel (SPEC-0006 M7.6: prev/next/dot actions
+ * drive the Slides track transform in Preview and the exported runtime)
+ * built from existing primitives as plain editable node groups.
  */
 
 export const PRESET_KINDS = ['card', 'hero', 'modal', 'carousel'] as const;
@@ -140,23 +140,32 @@ function createCarousel(): SceneNode {
   const first = slide('Slide one', 'First slide of the carousel.');
   const second = slide('Slide two', 'Second slide of the carousel.');
   const third = slide('Slide three', 'Third slide of the carousel.');
+  const track = node(
+    'stack',
+    'Slides',
+    { display: 'flex', direction: 'row', gap: '16px', overflow: 'hidden', 'carousel-loop': true },
+    [first, second, third],
+  );
   const previous = node('button', 'Carousel Previous', { text: 'Previous' });
-  previous.actions = [action({ trigger: 'click', kind: 'scroll-to', targetId: first.id })];
+  previous.actions = [action({ trigger: 'click', kind: 'carousel-prev', targetId: track.id })];
   const next = node('button', 'Carousel Next', { text: 'Next' });
-  next.actions = [action({ trigger: 'click', kind: 'scroll-to', targetId: third.id })];
+  next.actions = [action({ trigger: 'click', kind: 'carousel-next', targetId: track.id })];
+  const dots = [first, second, third].map((_, index) => {
+    const dot = node('button', `Carousel Dot ${index + 1}`, { text: String(index + 1), 'carousel-index': index });
+    dot.actions = [
+      action({ trigger: 'click', kind: 'carousel-go-to', targetId: track.id, index }),
+    ];
+    return dot;
+  });
   return node(
     'stack',
     'Carousel',
     { display: 'flex', direction: 'column', gap: '12px', padding: '16px' },
     [
-      node(
-        'stack',
-        'Slides',
-        { display: 'flex', direction: 'row', gap: '16px', overflow: 'hidden' },
-        [first, second, third],
-      ),
+      track,
       node('stack', 'Carousel Controls', { display: 'flex', direction: 'row', gap: '8px' }, [
         previous,
+        ...dots,
         next,
       ]),
     ],

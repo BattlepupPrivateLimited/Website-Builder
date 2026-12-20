@@ -167,9 +167,20 @@ export const INTERACTIVE_STATES: readonly InteractiveState[] = ['hover', 'focus'
 export interface NodeAction {
   id: string;
   trigger: 'click' | 'hover' | 'load' | 'submit';
-  kind: 'show' | 'hide' | 'toggle' | 'scroll-to' | 'navigate' | 'play-animation';
+  kind:
+    | 'show'
+    | 'hide'
+    | 'toggle'
+    | 'scroll-to'
+    | 'navigate'
+    | 'play-animation'
+    | 'carousel-prev'
+    | 'carousel-next'
+    | 'carousel-go-to';
   /** Target node id (same page) for show/hide/toggle/scroll-to; clip id on
-   * the same page for play-animation (SPEC-0008 A6). */
+   * the same page for play-animation (SPEC-0008 A6); carousel track node
+   * id for carousel-prev/next/go-to (SPEC-0006 M7.6). */
+  index?: number;
   targetId?: string;
   /** Target page id for navigate-to-page. */
   pageId?: string;

@@ -290,6 +290,31 @@ describe('CSS keyframe export (SPEC-0008 A5)', () => {
     expect(exported.warnings.some((w) => w.includes('missing clip "nope"'))).toBe(true);
   });
 
+  it('wires the carousel preset into runtime entries with loop, dots and index', async () => {
+    const { createPreset } = await import('../elements/presets');
+    const carousel = createPreset('carousel');
+    const page = createPage({ id: 'home', name: 'Home', slug: '', title: 'Home' });
+    page.root.children = [carousel];
+    const project = createProject({ id: 'p', name: 'S', pages: [{ id: 'home', slug: '' }] });
+    const { files } = exportSite(project, { home: page }, {});
+    const runtime = files['runtime.js'] as string;
+    expect(runtime).toContain('"kind":"carousel-next"');
+    expect(runtime).toContain('"kind":"carousel-prev"');
+    expect(runtime).toContain('"kind":"carousel-go-to"');
+    expect(runtime).toContain('"loop":true');
+    expect(runtime).toContain('"index":2');
+    expect(runtime).toContain('"selector":".n-home-');
+    // index survives serialization
+    const parsed = parsePage(serializePage(page));
+    const actions: unknown[] = [];
+    const collect = (n: (typeof parsed.root.children)[number]): void => {
+      actions.push(...(n.actions ?? []));
+      n.children.forEach(collect);
+    };
+    parsed.root.children.forEach(collect);
+    expect(actions).toContainEqual(expect.objectContaining({ kind: 'carousel-go-to', index: 1 }));
+  });
+
   it('suppresses animations in print export', () => {
     const print = createPage({
       id: 'flyer',

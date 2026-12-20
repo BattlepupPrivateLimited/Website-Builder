@@ -429,6 +429,8 @@ const BreakpointFrame = memo(function BreakpointFrame({
   >([]);
   /** Main-axis of a flex parent: the handle there edits flex-basis. */
   const [basisAxis, setBasisAxis] = useState<ResizeAxis | null>(null);
+  /** Carousel index per rendered track element (Preview parity, M7.6). */
+  const carouselIndexRef = useRef(new Map<HTMLElement, number>());
   /** Print: content exceeds the clipped sheet (SPEC-0007 R7 overflow chip). */
   const [sheetOverflow, setSheetOverflow] = useState(false);
   useEffect(() => {
@@ -575,6 +577,37 @@ const BreakpointFrame = memo(function BreakpointFrame({
   };
 
   const performAction = (action: NodeAction) => {
+    if (
+      action.kind === 'carousel-prev' ||
+      action.kind === 'carousel-next' ||
+      action.kind === 'carousel-go-to'
+    ) {
+      const canvas = canvasRef.current;
+      if (!canvas || !action.targetId) return;
+      const trackEl = findRenderedNode(canvas, action.targetId, instanceIds);
+      if (!trackEl || trackEl.children.length === 0) return;
+      const count = trackEl.children.length;
+      const trackNode = findNode(page.root, action.targetId);
+      const loop = trackNode?.props['carousel-loop'] === true;
+      let idx = carouselIndexRef.current.get(trackEl) ?? 0;
+      if (action.kind === 'carousel-next') idx = idx + 1 >= count ? (loop ? 0 : count - 1) : idx + 1;
+      else if (action.kind === 'carousel-prev') idx = idx - 1 < 0 ? (loop ? count - 1 : 0) : idx - 1;
+      else idx = Math.min(count - 1, Math.max(0, action.index ?? 0));
+      carouselIndexRef.current.set(trackEl, idx);
+      const step =
+        count > 1
+          ? (trackEl.children[1] as HTMLElement).offsetLeft - (trackEl.children[0] as HTMLElement).offsetLeft
+          : trackEl.clientWidth;
+      trackEl.style.transition = 'transform 300ms ease';
+      trackEl.style.transform = `translateX(${-idx * step}px)`;
+      trackEl.parentElement?.querySelectorAll('[data-carousel-index]').forEach((dotEl) => {
+        const dotIndex = Number(dotEl.getAttribute('data-carousel-index'));
+        if (dotIndex === idx) dotEl.setAttribute('aria-current', 'true');
+        else dotEl.removeAttribute('aria-current');
+        (dotEl as HTMLElement).style.outline = dotIndex === idx ? '2px solid currentColor' : '';
+      });
+      return;
+    }
     if (action.kind === 'play-animation') {
       // Preview parity (SPEC-0008 A6): WAAPI playback on the canvas elements.
       const clip = page.animations?.find((c) => c.id === action.targetId);

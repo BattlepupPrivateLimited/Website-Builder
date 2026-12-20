@@ -202,6 +202,9 @@ const ACTION_KINDS: NodeAction['kind'][] = [
   'scroll-to',
   'navigate',
   'play-animation',
+  'carousel-prev',
+  'carousel-next',
+  'carousel-go-to',
 ];
 
 interface InspectorGroupProps {
@@ -755,6 +758,7 @@ export function Inspector({
                   )}
                 </>
               ) : (
+                <>
                 <label>
                   Target node
                   <select
@@ -770,6 +774,21 @@ export function Inspector({
                     ))}
                   </select>
                 </label>
+                {action.kind === 'carousel-go-to' && (
+                  <label>
+                    Index
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`Action ${index + 1} index`}
+                      value={action.index ?? 0}
+                      onChange={(event) =>
+                        updateAction(index, { index: Math.max(0, Math.trunc(Number(event.target.value)) || 0) })
+                      }
+                    />
+                  </label>
+                )}
+                </>
               )}
               <button
                 type="button"

@@ -181,6 +181,10 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
   if (def.tag === 'iframe' && !('sandbox' in reactAttributes)) reactAttributes.sandbox = '';
   // An option's selected state is expressed via the parent select's value in React.
   if (def.tag === 'option') delete reactAttributes.selected;
+  // Carousel dot marker for Preview dot-sync (SPEC-0006 M7.6).
+  if (typeof node.props['carousel-index'] === 'number') {
+    reactAttributes['data-carousel-index'] = String(node.props['carousel-index']);
+  }
 
   const dropMatches =
     dropTarget !== null &&

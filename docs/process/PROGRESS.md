@@ -160,6 +160,11 @@
   ids, dangling labels, unlabeled controls, heading skips, multiple
   `<h1>`/`<main>`). Strict budget rebalanced at the line (129.9→130.0 kB:
   PWA toast lazy-loaded). Preview form testability deferred.
+- M7.6 functional carousel (SPEC-0006): preset rewired to
+  `carousel-prev/next/go-to` actions driving a loop-aware track transform
+  (measured slide step, dot `aria-current` sync) in the exported WAAPI
+  runtime and in canvas Preview; hierarchy menus lazy-loaded to hold the
+  strict bundle budget (129.7 kB initial).
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal
