@@ -1,6 +1,13 @@
 import { assertValidAssetPath } from './assets';
 import { sortBreakpoints } from './breakpoints';
 import { assertSlotContract } from './components';
+import {
+  ANIMATION_EASINGS,
+  validateAnimationClip,
+  type AnimationClip,
+  type AnimationEasing,
+  type AnimationTrack,
+} from './animations';
 import { assertValidPrintFormat, assertValidSlug } from './project';
 import { assertValidTokenValue, tokenCssVar } from './tokens';
 import type {
@@ -433,6 +440,70 @@ function parseProjectData(value: unknown): ProjectFile {
   };
 }
 
+function parseAnimations(value: unknown): AnimationClip[] {
+  if (!Array.isArray(value)) fail('page: "animations" must be an array.');
+  const clips: AnimationClip[] = value.map((rawClip, ci) => {
+    const ctx = `page.animations[${ci}]`;
+    if (!isRecord(rawClip)) fail(`${ctx} must be an object.`);
+    if (typeof rawClip.duration !== 'number') fail(`${ctx}: "duration" must be a number.`);
+    for (const flag of ['loop', 'autoplay'] as const) {
+      if (rawClip[flag] !== undefined && typeof rawClip[flag] !== 'boolean') {
+        fail(`${ctx}: "${flag}" must be a boolean.`);
+      }
+    }
+    if (!Array.isArray(rawClip.tracks)) fail(`${ctx}: "tracks" must be an array.`);
+    const tracks: AnimationTrack[] = (rawClip.tracks as unknown[]).map((rawTrack, ti) => {
+      const tctx = `${ctx}.tracks[${ti}]`;
+      if (!isRecord(rawTrack)) fail(`${tctx} must be an object.`);
+      if (!Array.isArray(rawTrack.keys)) fail(`${tctx}: "keys" must be an array.`);
+      const keys = (rawTrack.keys as unknown[]).map((rawKey, ki) => {
+        if (!isRecord(rawKey)) fail(`${tctx}.keys[${ki}] must be an object.`);
+        if (typeof rawKey.at !== 'number' || !Number.isFinite(rawKey.at)) {
+          fail(`${tctx}.keys[${ki}]: "at" must be a finite number.`);
+        }
+        let easing: AnimationEasing | undefined;
+        if (rawKey.easing !== undefined) {
+          if (typeof rawKey.easing !== 'string' || !(ANIMATION_EASINGS as readonly string[]).includes(rawKey.easing)) {
+            fail(`${tctx}.keys[${ki}]: unknown easing "${String(rawKey.easing)}".`);
+          }
+          easing = rawKey.easing as AnimationEasing;
+        }
+        return {
+          at: rawKey.at,
+          value: parsePropertyValue(rawKey.value, `${tctx}.keys[${ki}]`),
+          ...(easing ? { easing } : {}),
+        };
+      });
+      return {
+        id: reqString(rawTrack, 'id', tctx),
+        nodeId: reqString(rawTrack, 'nodeId', tctx),
+        property: reqString(rawTrack, 'property', tctx),
+        keys,
+      };
+    });
+    const clip: AnimationClip = {
+      id: reqString(rawClip, 'id', ctx),
+      name: reqString(rawClip, 'name', ctx),
+      duration: rawClip.duration,
+      loop: rawClip.loop === true,
+      autoplay: rawClip.autoplay === true,
+      tracks,
+    };
+    try {
+      validateAnimationClip(clip);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'Invalid animation clip.');
+    }
+    return clip;
+  });
+  const seen = new Set<string>();
+  for (const clip of clips) {
+    if (seen.has(clip.id)) fail(`Duplicate animation clip id "${clip.id}".`);
+    seen.add(clip.id);
+  }
+  return clips;
+}
+
 function parsePageData(value: unknown): PageFile {
   if (!isRecord(value)) fail('Page file must be an object.');
   assertVersion(value, 'page');
@@ -487,6 +558,9 @@ function parsePageData(value: unknown): PageFile {
     page.printFormat = printFormat;
   } else if (value.printFormat !== undefined) {
     fail('page: "printFormat" requires kind "print".');
+  }
+  if (value.animations !== undefined) {
+    page.animations = parseAnimations(value.animations);
   }
   return page;
 }
