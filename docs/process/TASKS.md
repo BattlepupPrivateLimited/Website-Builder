@@ -107,3 +107,11 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] A6 `play-animation` action kind (WAAPI runtime) + Preview parity
 - [x] A7 Inspector Animate affordances
 - [x] A8 Final styling pass (editor chrome polish; README/hero screenshot refresh deferred to next release-docs pass)
+
+## Deferred after M9 (descoped at programme closeout — see ROADMAP)
+
+- [ ] Connect-mode drag-to-wire (descoped: dialog + badges cover it)
+- [ ] Custom-code snippets (ADR-gated future candidate)
+- [ ] CMS collections / data-driven pages (M10 candidate)
+- [ ] Deep component exposing + nested-node rich-text editing (future candidates)
+- [ ] README screenshot refresh (next release-docs pass)

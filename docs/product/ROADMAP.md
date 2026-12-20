@@ -104,3 +104,21 @@ recovery, and a final editor styling pass on finished shapes.
 clip scrubs, plays and loops in the timeline and exports as `@keyframes`
 with a reduced-motion override. — Met (A1–A8 through #121 + final styling pass, 2026-12-20; GitHub milestone
 #10 closed at programme closeout).
+
+## Deferred after M9 (explicitly descoped / future candidates)
+
+Decided at programme closeout (2026-12-20); none block the M7–M9 exits above.
+
+- **Connect-mode drag-to-wire** (signals G4 remainder): descoped — the
+  Connections dialog, hierarchy ⚡ badges and inspector pickers cover
+  discoverability; revisit only if wiring friction is reported.
+- **Custom code snippets** (SPEC-0006 R22): future candidate, still gated
+  on its own security ADR before any field exists.
+- **CMS collections** (data-driven pages): M10 candidate — the largest
+  remaining format change (`collections[]` + field refs), sequenced after
+  the publish path proved out here.
+- **Deep component exposing + nested-node rich-text editing**: future
+  candidates. Today: root exposing + slots, and inline formatting via
+  manually nested phrasing nodes (Strong/Em/Link…) in the hierarchy.
+- **README screenshot refresh**: next release-docs pass (screenshots still
+  show the pre-drawer layout).

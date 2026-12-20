@@ -1,6 +1,6 @@
 # SPEC-0006: M7 publish-ready sites + Godot workflow parity
 
-- **Status**: accepted
+- **Status**: implemented
 - **Owner**: user (product decisions recorded below), maintainer (milestone)
 - **Milestone**: M7 - Publish-ready sites (GitHub milestone #8)
 - **Issues**: #70 (tracking, milestone #8)

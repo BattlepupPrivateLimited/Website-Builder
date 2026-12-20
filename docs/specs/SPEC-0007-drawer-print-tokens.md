@@ -1,6 +1,6 @@
 # SPEC-0007: Editor layout v2 — bottom drawer, print designs, token resources
 
-- **Status**: accepted
+- **Status**: implemented
 - **Owner**: user (product decisions recorded below), maintainer (milestone)
 - **Milestone**: M8 - Editor layout, print & tokens (GitHub milestone #9)
 - **Issues**: #77 (tracking, milestone #9)
