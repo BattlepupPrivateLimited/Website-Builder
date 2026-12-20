@@ -132,6 +132,11 @@
   library, transport + scrub + speed, track lanes with draggable key
   diamonds, explicit Set-key capture; scrub/play drives canvas overrides
   through the sampling core. CSS keyframe export (A5) follows.
+- M9 A5 CSS keyframe export (SPEC-0008 R7): merged per-node `@keyframes`
+  (per-segment timing functions, token values as `var()`), autoplay
+  bindings only, reduced-motion override for every bound class, zero JS
+  for animation-only sites; print export suppresses animations entirely.
+  Trigger playback (A6) and inspector affordances (A7) follow.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

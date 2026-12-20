@@ -100,7 +100,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] A2 Radial container def/props + shared placement + canvas/export + arrange-as-radial
 - [x] A3 Animation model + parser + sampling core + unit tests
 - [x] A4 Timeline editor (drawer Animation tab, transport/scrub/keyframes)
-- [ ] A5 CSS keyframe export + reduced-motion override
+- [x] A5 CSS keyframe export + reduced-motion override
 - [ ] A6 `play-animation` action kind (WAAPI runtime) + Preview parity
 - [ ] A7 Inspector Animate affordances
 - [ ] A8 Final styling pass (editor chrome polish, README/hero refresh)

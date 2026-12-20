@@ -9,7 +9,8 @@ import {
   wrapClipTime,
 } from './animations';
 import { createNode } from './document';
-import { createPage } from './project';
+import { createPage, createProject } from './project';
+import { exportPrintPage, exportSite } from '../render/site';
 import { parsePage, serializePage } from './serialize';
 import { tokenRef } from './tokens';
 import type { AnimationClip, PropertyValue } from './types';
@@ -172,5 +173,99 @@ describe('animation serialization (SPEC-0008 A3)', () => {
     const names = animatableProperties(heading).map((p) => p.name);
     expect(names).toContain('font-size');
     expect(names).not.toContain('text');
+  });
+});
+
+describe('CSS keyframe export (SPEC-0008 A5)', () => {
+  function siteWithClip(clipOverrides: Partial<AnimationClip> = {}) {
+    const heading = { ...createNode('heading'), id: 'h1', props: { ...createNode('heading').props, text: 'Hi' } };
+    const page = createPage({ id: 'home', name: 'Home', slug: '', title: 'Home' });
+    page.root.children = [heading];
+    page.animations = [
+      {
+        id: 'intro',
+        name: 'Intro',
+        duration: 2,
+        loop: false,
+        autoplay: true,
+        tracks: [
+          {
+            id: 't1',
+            nodeId: 'h1',
+            property: 'font-size',
+            keys: [
+              { at: 0, value: '40px', easing: 'ease-in' },
+              { at: 2, value: '20px' },
+            ],
+          },
+          {
+            id: 't2',
+            nodeId: 'h1',
+            property: 'color',
+            keys: [
+              { at: 0, value: tokenRef('color/bg') },
+              { at: 1, value: tokenRef('color/primary') },
+            ],
+          },
+        ],
+        ...clipOverrides,
+      },
+    ];
+    const project = createProject({ id: 'p', name: 'S', pages: [{ id: 'home', slug: '' }] });
+    return { project, page };
+  }
+
+  it('emits merged keyframes, autoplay binding and reduced-motion override, zero JS', () => {
+    const { project, page } = siteWithClip();
+    const { files } = exportSite(project, { home: page }, {});
+    const css = files['styles.css'] as string;
+    expect(css).toContain('@keyframes wb-intro-n-home-h1');
+    expect(css).toContain('font-size: 40px;');
+    expect(css).toContain('animation-timing-function: ease-in;');
+    expect(css).toContain('color: var(--color-bg);');
+    expect(css).toContain('50% {');
+    expect(css).toContain('animation: wb-intro-n-home-h1 2s 1;');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(css).toContain('.n-home-h1 {\n    animation: none;');
+    expect(files['runtime.js']).toBeUndefined();
+  });
+
+  it('emits keyframes without binding for non-autoplay clips; loop uses infinite', () => {
+    const dormant = siteWithClip({ autoplay: false });
+    const css1 = exportSite(dormant.project, { home: dormant.page }, {}).files['styles.css'] as string;
+    expect(css1).toContain('@keyframes wb-intro-n-home-h1');
+    expect(css1).not.toContain('animation: wb-intro-n-home-h1');
+    expect(css1).not.toContain('prefers-reduced-motion');
+
+    const looping = siteWithClip({ loop: true });
+    const css2 = exportSite(looping.project, { home: looping.page }, {}).files['styles.css'] as string;
+    expect(css2).toContain('animation: wb-intro-n-home-h1 2s infinite;');
+  });
+
+  it('suppresses animations in print export', () => {
+    const print = createPage({
+      id: 'flyer',
+      name: 'Flyer',
+      slug: 'flyer',
+      title: 'Flyer',
+      kind: 'print',
+      printFormat: { widthMm: 210, heightMm: 297, orientation: 'portrait', marginMm: 10 },
+    });
+    const heading = { ...createNode('heading'), id: 'h1', props: { ...createNode('heading').props, text: 'Hi' } };
+    print.root.children = [heading];
+    print.animations = [
+      {
+        id: 'intro',
+        name: 'Intro',
+        duration: 1,
+        loop: false,
+        autoplay: true,
+        tracks: [{ id: 't1', nodeId: 'h1', property: 'opacity', keys: [{ at: 0, value: 0 }, { at: 1, value: 1 }] }],
+      },
+    ];
+    const project = createProject({ id: 'p', name: 'S', pages: [{ id: 'flyer', slug: 'flyer' }] });
+    const { html } = exportPrintPage(project, print, {});
+    expect(html).not.toContain('@keyframes wb-');
+    expect(html).not.toContain('animation: wb-');
   });
 });
