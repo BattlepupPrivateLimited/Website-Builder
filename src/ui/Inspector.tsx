@@ -76,6 +76,8 @@ interface InspectorProps {
   pageNodes?: readonly InspectorNodeOption[];
   /** Project pages for navigate-to-page. */
   pages?: readonly InspectorPageOption[];
+  /** Page animation clips for play-animation actions (SPEC-0008 A6). */
+  clips?: readonly { id: string; name: string }[];
   /** Align/distribute/z-order ops for positioned nodes (M6 #41). */
   onAlign?: (op: AlignOp) => void;
   /** Toggle editor visibility for this node (hierarchy eye equivalent). */
@@ -191,7 +193,14 @@ export function isContextuallyVisible(
 }
 
 const ACTION_TRIGGERS: NodeAction['trigger'][] = ['click', 'hover', 'load', 'submit'];
-const ACTION_KINDS: NodeAction['kind'][] = ['show', 'hide', 'toggle', 'scroll-to', 'navigate'];
+const ACTION_KINDS: NodeAction['kind'][] = [
+  'show',
+  'hide',
+  'toggle',
+  'scroll-to',
+  'navigate',
+  'play-animation',
+];
 
 interface InspectorGroupProps {
   id: string;
@@ -271,6 +280,7 @@ export function Inspector({
   onActionsChange,
   pageNodes,
   pages,
+  clips,
   onAlign,
   onToggleHidden,
   focusProperty,
@@ -669,7 +679,10 @@ export function Inspector({
                     const kind = event.target.value as NodeAction['kind'];
                     updateAction(index, {
                       kind,
-                      targetId: kind === 'navigate' ? undefined : action.targetId,
+                      targetId:
+                        kind === 'navigate' || (kind === 'play-animation') !== (action.kind === 'play-animation')
+                          ? undefined
+                          : action.targetId,
                       pageId: kind === 'navigate' ? action.pageId : undefined,
                       url: kind === 'navigate' ? action.url : undefined,
                     });
@@ -682,7 +695,26 @@ export function Inspector({
                   ))}
                 </select>
               </label>
-              {action.kind === 'navigate' ? (
+              {action.kind === 'play-animation' ? (
+                <label>
+                  Clip
+                  <select
+                    aria-label={`Action ${index + 1} clip`}
+                    value={action.targetId ?? ''}
+                    onChange={(event) => updateAction(index, { targetId: event.target.value || undefined })}
+                  >
+                    <option value="">Choose clip…</option>
+                    {(clips ?? []).map((clip) => (
+                      <option key={clip.id} value={clip.id}>
+                        {clip.name}
+                      </option>
+                    ))}
+                    {action.targetId && !(clips ?? []).some((clip) => clip.id === action.targetId) && (
+                      <option value={action.targetId}>{action.targetId} (missing clip)</option>
+                    )}
+                  </select>
+                </label>
+              ) : action.kind === 'navigate' ? (
                 <>
                   <label>
                     Destination

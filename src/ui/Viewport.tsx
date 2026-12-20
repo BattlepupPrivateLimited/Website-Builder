@@ -12,6 +12,7 @@ import { effectivePropsByNodeId, sortBreakpoints } from '../core/breakpoints';
 import { expandComponentInstances, findComponentDef } from '../core/components';
 import { findNode } from '../core/document';
 import { printFormatLabel } from '../core/project';
+import { trackKeyframes } from '../core/animations';
 import { tokenCssVarMap } from '../core/tokens';
 import {
   INTERACTIVE_STATES,
@@ -574,6 +575,26 @@ const BreakpointFrame = memo(function BreakpointFrame({
   };
 
   const performAction = (action: NodeAction) => {
+    if (action.kind === 'play-animation') {
+      // Preview parity (SPEC-0008 A6): WAAPI playback on the canvas elements.
+      const clip = page.animations?.find((c) => c.id === action.targetId);
+      const canvas = canvasRef.current;
+      if (!clip || !canvas) return;
+      for (const track of clip.tracks) {
+        const el = findRenderedNode(canvas, track.nodeId, instanceIds);
+        if (!el || typeof el.animate !== 'function') continue;
+        const node = findNode(page.root, track.nodeId);
+        const cssName = node
+          ? resolveNodeDef(node.type).properties.find((p) => p.name === track.property)?.css
+          : undefined;
+        if (!cssName) continue;
+        el.animate(trackKeyframes(track, cssName, clip.duration), {
+          duration: clip.duration * 1000,
+          iterations: clip.loop ? Infinity : 1,
+        });
+      }
+      return;
+    }
     if (action.kind === 'navigate') {
       onPreviewNavigate?.(action);
       return;

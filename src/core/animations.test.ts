@@ -63,6 +63,27 @@ describe('easing + interpolation', () => {
     expect(applyEasing(undefined, 2)).toBe(1);
   });
 
+  it('builds WAAPI keyframes with camelCase props, offsets and segment easing', async () => {
+    const { trackKeyframes } = await import('./animations');
+    const frames = trackKeyframes(
+      {
+        id: 't',
+        nodeId: 'n',
+        property: 'background-color',
+        keys: [
+          { at: 0, value: '#000000', easing: 'ease-in' },
+          { at: 1, value: '#ffffff' },
+          { at: 2, value: tokenRef('color/primary'), easing: 'ease-out' },
+        ],
+      },
+      'background-color',
+      2,
+    );
+    expect(frames[0]).toEqual({ offset: 0, backgroundColor: '#000000', easing: 'ease-in' });
+    expect(frames[1]).toEqual({ offset: 0.5, backgroundColor: '#ffffff' });
+    expect(frames[2]).toEqual({ offset: 1, backgroundColor: 'var(--color-primary)' });
+  });
+
   it('interpolates numbers, same-unit lengths and colours; steps the rest', () => {
     expect(interpolateValue(10, 20, 0.25)).toBe(12.5);
     expect(interpolateValue('10px', '20px', 0.5)).toBe('15px');
@@ -240,6 +261,33 @@ describe('CSS keyframe export (SPEC-0008 A5)', () => {
     const looping = siteWithClip({ loop: true });
     const css2 = exportSite(looping.project, { home: looping.page }, {}).files['styles.css'] as string;
     expect(css2).toContain('animation: wb-intro-n-home-h1 2s infinite;');
+  });
+
+  it('emits play-animation runtime entries with WAAPI keyframes; missing clip warns', () => {
+    const { project, page } = siteWithClip();
+    const button = {
+      ...createNode('button'),
+      actions: [{ id: 'a1', trigger: 'click' as const, kind: 'play-animation' as const, targetId: 'intro' }],
+    };
+    page.root.children = [...page.root.children, button];
+    const { files } = exportSite(project, { home: page }, {});
+    const runtime = files['runtime.js'] as string;
+    expect(runtime).toContain('"kind":"play-animation"');
+    expect(runtime).toContain('"color":"var(--color-bg)"');
+    expect(runtime).toContain('"offset":0.5');
+    expect(runtime).toContain('"duration":2000');
+
+    const orphan = siteWithClip();
+    orphan.page.root.children = [
+      ...orphan.page.root.children,
+      {
+        ...createNode('button'),
+        actions: [{ id: 'a9', trigger: 'click' as const, kind: 'play-animation' as const, targetId: 'nope' }],
+      },
+    ];
+    const exported = exportSite(orphan.project, { home: orphan.page }, {});
+    expect(exported.files['runtime.js']).toBeUndefined();
+    expect(exported.warnings.some((w) => w.includes('missing clip "nope"'))).toBe(true);
   });
 
   it('suppresses animations in print export', () => {

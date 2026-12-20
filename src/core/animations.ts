@@ -1,5 +1,5 @@
 import { resolveNodeDef } from './registry';
-import { isTokenRef } from './tokens';
+import { formatPropertyValue, isTokenRef } from './tokens';
 import type {
   AnimationClip,
   AnimationEasing,
@@ -198,6 +198,32 @@ export function validateAnimationClip(clip: AnimationClip): void {
       }
     }
   }
+}
+
+function camelizeCss(name: string): string {
+  return name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+}
+
+/**
+ * WAAPI keyframe objects for one track (SPEC-0008 A6): offsets normalised
+ * to the clip duration, properties camelCased for Element.animate(),
+ * per-key easing carried on the segment-starting keyframe (WAAPI-native).
+ */
+export function trackKeyframes(
+  track: AnimationTrack,
+  cssName: string,
+  duration: number,
+  resolve: ValueResolver = identity,
+): Array<Record<string, string | number>> {
+  const keys = [...track.keys].sort((a, b) => a.at - b.at);
+  return keys.map((key, index) => {
+    const keyframe: Record<string, string | number> = {
+      offset: duration > 0 ? key.at / duration : 0,
+      [camelizeCss(cssName)]: formatPropertyValue(resolve(key.value)),
+    };
+    if (key.easing && index < keys.length - 1) keyframe.easing = key.easing;
+    return keyframe;
+  });
 }
 
 /** Properties of a node that can be keyframed (CSS-mapped, non-content). */
