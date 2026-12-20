@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.4.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.3.0...website-builder-v1.4.0) (2026-12-20)
+
+
+### Features
+
+* **core:** animation clips model, sampling and validation ([#99](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/99)) ([4aac4ff](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/4aac4ffaf80ab31c8d67133ee643c969c5e69fd4))
+* **core:** collect token usages with provenance, fix stateProps undercount ([#83](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/83)) ([c7cc30e](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/c7cc30e35ae137c464dc3e2664f3c570105d1613))
+* **editor:** animation timeline editor in the bottom drawer ([#101](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/101)) ([5059a40](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/5059a404bd27d7659ce474eea48de43d171ff131))
+* **editor:** bottom drawer for tokens and assets, full-height hierarchy ([#81](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/81)) ([d80e822](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/d80e822a0e0aca5315854a7466dad2c72ddfdc9e))
+* **editor:** chrome presets from selection with canvas composition ([#119](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/119)) ([95090fd](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/95090fd9e58744c9d8f9e69974e76b04a6f78a3c))
+* **editor:** final polish pass - scrollbars, focus coverage, empty-state guidance ([#123](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/123)) ([a8e3288](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/a8e3288b1ce37da0d5dee505c7124d339ff580e6))
+* **editor:** form provider presets, label picker and publish warnings ([#111](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/111)) ([961ad64](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/961ad6429f831ed3f1bef79ae45bd6824ba381b3))
+* **editor:** functional carousel with runtime index state and preview parity ([#113](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/113)) ([35132e6](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/35132e6052e3858d04f1465e4041cb1739ab4b8b))
+* **editor:** Godot parity — connections dialog, groups, unique names, pointer events and tab index ([#115](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/115)) ([774799e](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/774799e83f952fa748d79249c10572f428c90c4d))
+* **editor:** key-a-property affordances in the animation panel ([#107](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/107)) ([e839f06](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/e839f06f531110104305c0710c7da75a6d42e535))
+* **editor:** play-animation action with WAAPI runtime and Preview parity ([#105](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/105)) ([aa7fccf](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/aa7fccfa99dad5666c4a72460e704f063b6074ed))
+* **editor:** print canvas with true-size clipped sheet and safe-area guide ([#89](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/89)) ([0c65ca0](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/0c65ca066cede0e9d5d979f14adabcec014b086e))
+* **editor:** print design model, create dialog and page groups ([#87](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/87)) ([137e8ea](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/137e8ea755e3f3b7f94a7d8104ca459e926e1023))
+* **editor:** radial container layout shared by canvas and export ([#97](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/97)) ([a798caa](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/a798caaa0cb40fbfababc73574f6ac2af737bd48))
+* **editor:** scope position controls and make stack order swaps real ([#68](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/68)) ([eac093d](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/eac093d213cfc91d406e916fa47626fd17df09cd))
+* **editor:** shared site chrome and navigation fields ([#109](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/109)) ([57862f9](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/57862f9989a7ecfc5415f367d389d8839b125cb8))
+* **editor:** style presets — per-type bundles applied as ordinary props ([#117](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/117)) ([099942a](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/099942a6e86e50e39c2510c6e0eed09ab7d6c77c))
+* **editor:** token resource editor with where-used jumps and dependency graph ([#85](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/85)) ([c8de6b9](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/c8de6b9cf9cb35114623b6d57d7e69f1c8e106de))
+* **editor:** typed link destinations for pages and anchors ([#73](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/73)) ([6393be1](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/6393be1a03632ff75bc841048491cbace3370829))
+* **io:** export site to folder with managed dist-site cleanup ([#93](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/93)) ([279724f](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/279724f6866934c57b01cdb7da3a0668d5689f3c))
+* **renderer:** CSS keyframe export for animation clips with reduced-motion override ([#103](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/103)) ([c741d6b](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/c741d6b0f5d61b508b886e665a88541870c9d5b3))
+* **renderer:** srcset/data-URL safety parity and head SEO depth ([#75](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/75)) ([da2139c](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/da2139cc62cc1a290fc0846758dd87df355ad876))
+* **renderer:** standalone print HTML export with embedded assets ([#91](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/91)) ([0f99d16](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/0f99d160b8b0fae84d85108238f94b24ae56ffc3))
+
+
+### Performance Improvements
+
+* **editor:** code-split initial bundle under strict budget (126.7 kB) ([#95](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/95)) ([af7ba3b](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/af7ba3bc5ebf623682c06025ec4db5cbe05f1f95))
+
 ## [1.3.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.2.0...website-builder-v1.3.0) (2026-12-14)
 
 
