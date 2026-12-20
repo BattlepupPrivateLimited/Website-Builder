@@ -24,7 +24,7 @@ import {
   syncSlotsFromRoot,
   upsertComponentDef,
 } from '../core/components';
-import { findConstraintViolations } from '../core/constraints';
+import { canBeChildOf, findConstraintViolations } from '../core/constraints';
 import {
   createNode,
   findNode,
@@ -773,7 +773,7 @@ export function App() {
       const selection = def ? componentSelectionRef.current : current.selection;
       const selected = selection[0] ? findNode(root, selection[0]) : undefined;
       const parent =
-        selected && resolveNodeDef(selected.type).allowChildren !== false
+        selected && canBeChildOf(selected, node.type)
           ? selected
           : selected
             ? (findParent(root, selected.id) ?? root)
