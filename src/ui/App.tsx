@@ -2761,6 +2761,7 @@ export function App() {
                 slug: entry.slug,
                 name: snapshot.pages[entry.id]?.name ?? entry.slug ?? entry.id,
               }))}
+              clips={page.animations?.map((clip) => ({ id: clip.id, name: clip.name }))}
               onAlign={(op) => alignOp(op)}
               onToggleHidden={() =>
                 editNode(

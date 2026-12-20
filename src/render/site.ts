@@ -10,7 +10,8 @@ import { resolveNodeDef } from '../core/registry';
 import { formatPropertyValue, tokensToCss } from '../core/tokens';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
 import { INTERACTIVE_STATES, isPseudoType, type PageFile, type ProjectFile, type SceneNode } from '../core/types';
-import { buildRuntimeScript, type RuntimeActionEntry } from './runtime';
+import { trackKeyframes } from '../core/animations';
+import { buildRuntimeScript, type RuntimeActionEntry, type RuntimeAnimation } from './runtime';
 import {
   pseudoStyleDeclarations,
   resolveAttributes,
@@ -742,6 +743,38 @@ function collectRuntimeEntries(
         } else {
           continue;
         }
+      } else if (action.kind === 'play-animation') {
+        const clip = expanded.page.animations?.find((c) => c.id === action.targetId);
+        if (!clip) {
+          if (warnCtx) {
+            warnOnce(
+              warnCtx,
+              `anim:${action.targetId ?? ''}`,
+              `Play-animation action targets missing clip "${action.targetId ?? ''}" (skipped in export).`,
+            );
+          }
+          continue;
+        }
+        const animations: RuntimeAnimation[] = [];
+        for (const track of clip.tracks) {
+          const className = animationClassFor(expanded, track.nodeId);
+          if (!className) continue;
+          const expandedId = [...expanded.classByNodeId.entries()].find(([, c]) => c === className)?.[0];
+          const node = expandedId ? byId.get(expandedId) : undefined;
+          if (!node) continue;
+          const cssName = resolveNodeDef(node.type).properties.find((p) => p.name === track.property)?.css;
+          if (!cssName) continue;
+          const keyframes = trackKeyframes(track, cssName, clip.duration);
+          if (keyframes.length === 0) continue;
+          animations.push({
+            target: `.${className}`,
+            keyframes,
+            duration: clip.duration * 1000,
+            iterations: clip.loop ? 'infinite' : 1,
+          });
+        }
+        if (animations.length === 0) continue;
+        entry.animations = animations;
       } else {
         if (!action.targetId) continue;
         const targetClass = expanded.classByNodeId.get(action.targetId);

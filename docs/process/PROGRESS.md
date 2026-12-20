@@ -137,6 +137,10 @@
   bindings only, reduced-motion override for every bound class, zero JS
   for animation-only sites; print export suppresses animations entirely.
   Trigger playback (A6) and inspector affordances (A7) follow.
+- M9 A6 trigger playback (SPEC-0008 R8): `play-animation` node action with
+  clip picker in Interactions, WAAPI runtime entries (per-track keyframes,
+  loop-aware), missing-clip export warnings, and Preview parity via
+  WAAPI on canvas elements. A7 inspector affordances follow.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

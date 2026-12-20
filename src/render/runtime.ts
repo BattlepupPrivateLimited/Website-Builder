@@ -7,11 +7,22 @@
  * keyed by the `data-page` attribute of the `<script>` tag that loaded
  * it. Selectors are the exported node classes (`n-<page>-<id>`).
  */
+export interface RuntimeAnimation {
+  /** CSS selector for the animated element(s). */
+  target: string;
+  /** WAAPI keyframes (camelCase properties, offset/easing members). */
+  keyframes: Array<Record<string, string | number>>;
+  duration: number;
+  iterations: number | 'infinite';
+}
+
 export interface RuntimeActionEntry {
   /** CSS selector for the source (trigger) element. */
   source: string;
   trigger: 'click' | 'hover' | 'load' | 'submit';
-  kind: 'show' | 'hide' | 'toggle' | 'scroll-to' | 'navigate';
+  kind: 'show' | 'hide' | 'toggle' | 'scroll-to' | 'navigate' | 'play-animation';
+  /** WAAPI animations to play (play-animation kind, SPEC-0008 A6). */
+  animations?: RuntimeAnimation[];
   /** CSS selector for the target element (show/hide/toggle/scroll-to). */
   target?: string;
   /** Display value restored by show/toggle (the node's natural display). */
@@ -28,6 +39,19 @@ const RUNTIME_BODY = `(function () {
   function perform(action) {
     if (action.kind === 'navigate') {
       if (action.href) window.location.href = action.href;
+      return;
+    }
+    if (action.kind === 'play-animation') {
+      (action.animations || []).forEach(function (anim) {
+        document.querySelectorAll(anim.target).forEach(function (el) {
+          if (el.animate) {
+            el.animate(anim.keyframes, {
+              duration: anim.duration,
+              iterations: anim.iterations === 'infinite' ? Infinity : anim.iterations,
+            });
+          }
+        });
+      });
       return;
     }
     if (!action.target) return;
