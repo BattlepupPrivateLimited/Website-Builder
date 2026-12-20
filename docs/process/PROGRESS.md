@@ -160,6 +160,12 @@
   ids, dangling labels, unlabeled controls, heading skips, multiple
   `<h1>`/`<main>`). Strict budget rebalanced at the line (129.9→130.0 kB:
   PWA toast lazy-loaded). Preview form testability deferred.
+- M7.12 e2e golden flows (14 Playwright tests): typed-link rename survival,
+  chrome preset creation, print create+export, animation tab scrub, and
+  Netlify form markup — all verified end-to-end through the real UI and
+  exported ZIP/HTML. Caught a real bug: structural props (link destination,
+  form provider/honeypot) written at a breakpoint scope exported their
+  base values; the inspector now pins them to base props.
 - M7.6 functional carousel (SPEC-0006): preset rewired to
   `carousel-prev/next/go-to` actions driving a loop-aware track transform
   (measured slide step, dot `aria-current` sync) in the exported WAAPI

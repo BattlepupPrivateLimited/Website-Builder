@@ -403,13 +403,21 @@ export function Inspector({
         />
       );
     }
-    const badge = badgeFor(property);
-    const overriddenHere = active !== null && badge?.tone === 'accent';
+    // Structural props (link destinations, form provider) are consumed from
+    // base props at export, so they always read/write base regardless of
+    // scope — a breakpoint override here would silently never export.
+    const isStructural =
+      property.name === 'href-page-id' ||
+      property.name === 'href-fragment' ||
+      property.name === 'provider' ||
+      property.name === 'honeypot';
+    const badge = isStructural ? null : badgeFor(property);
+    const overriddenHere = !isStructural && active !== null && badge?.tone === 'accent';
     return (
       <InspectorField
         key={property.name}
         property={property}
-        value={effectiveProps[property.name]}
+        value={isStructural ? node.props[property.name] : effectiveProps[property.name]}
         badgeText={badge?.text}
         badgeTone={badge?.tone}
         tokenGroups={tokenGroups}
@@ -424,7 +432,7 @@ export function Inspector({
             : undefined
         }
         onChange={(value) =>
-          active
+          active && !isStructural
             ? onChangeAtBreakpoint(active.id, property.name, value)
             : onChange(property.name, value)
         }

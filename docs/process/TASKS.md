@@ -85,7 +85,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] M7.9c Style presets (per-element-type bundles over tokens)
 - [ ] M7.10 Rich text (BBCode-lite) / deep component exposing (per Q2/Q3)
 - [ ] M7.11 Custom-code snippets (only after security ADR)
-- [ ] M7.12 Playwright golden flows for M7 publish paths + docs closeout
+- [x] M7.12 Playwright golden flows for M7 publish paths + docs closeout (14 flows: typed-link rename, chrome preset, print create+export, timeline scrub, form provider; caught and fixed structural props writing breakpoint overrides the exporter never sees)
 
 ## M8 - Editor layout, print & tokens (SPEC-0007 draft, decisions pending)
 
