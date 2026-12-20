@@ -195,3 +195,30 @@ describe('PageLink destination picker (SPEC-0006 R1)', () => {
     expect(screen.getByRole('option', { name: 'ghost (missing page)' })).toBeTruthy();
   });
 });
+
+describe('NodeRef control picker (SPEC-0006 M7.7)', () => {
+  const forProp = exportedProp({
+    name: 'for',
+    label: 'Linked Control ID',
+    type: 'string',
+    default: '',
+    hint: PropertyHint.NodeRef,
+  });
+  const controls = [{ id: 'email', label: 'Text Input · Email' }];
+
+  afterEach(() => cleanup());
+
+  it('lists controls by HTML id and writes the id', () => {
+    const onChange = vi.fn();
+    render(<InspectorField property={forProp} value="" controlOptions={controls} onChange={onChange} />);
+    const select = screen.getByLabelText('Linked Control ID') as HTMLSelectElement;
+    expect(screen.getByRole('option', { name: 'Text Input · Email (#email)' })).toBeTruthy();
+    fireEvent.change(select, { target: { value: 'email' } });
+    expect(onChange).toHaveBeenCalledWith('email');
+  });
+
+  it('shows a missing-control option for a dangling id', () => {
+    render(<InspectorField property={forProp} value="ghost" controlOptions={controls} onChange={() => undefined} />);
+    expect(screen.getByRole('option', { name: 'ghost (missing control)' })).toBeTruthy();
+  });
+});

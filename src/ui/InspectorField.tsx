@@ -23,6 +23,8 @@ interface InspectorFieldProps {
   onChange: (value: unknown) => void;
   /** Project pages for PageLink (page destination) fields. */
   pages?: readonly InspectorPageOptionRef[];
+  /** Form controls (by HTML id) for NodeRef (label-for) fields. */
+  controlOptions?: readonly { id: string; label: string }[];
   /** Override status shown under the control, e.g. "Overridden here". */
   badgeText?: string;
   badgeTone?: 'accent' | 'muted';
@@ -41,6 +43,7 @@ interface InspectorFieldProps {
 export function isTokenEligible(property: PropertyDef): boolean {
   return (
     property.hint !== PropertyHint.PageLink &&
+    property.hint !== PropertyHint.NodeRef &&
     (property.type === 'string' ||
       property.type === 'color' ||
       property.hint === PropertyHint.CssLength)
@@ -48,7 +51,7 @@ export function isTokenEligible(property: PropertyDef): boolean {
 }
 
 /** One Godot-style property row: label + widget chosen from type/hint. */
-export function InspectorField({ property, value, onChange, pages, badgeText, badgeTone, onReset, tokenGroups, focusSignal }: InspectorFieldProps) {
+export function InspectorField({ property, value, onChange, pages, controlOptions, badgeText, badgeTone, onReset, tokenGroups, focusSignal }: InspectorFieldProps) {
   const id = `prop-${property.name}`;
   useEffect(() => {
     if (focusSignal === undefined) return;
@@ -178,6 +181,28 @@ export function InspectorField({ property, value, onChange, pages, badgeText, ba
       break;
 
     default: {
+      // Control picker (SPEC-0006 M7.7): stores the target control's HTML id.
+      if (property.hint === PropertyHint.NodeRef) {
+        const current = String(displayValue ?? '');
+        const known = (controlOptions ?? []).some((option) => option.id === current);
+        control = (
+          <select
+            id={id}
+            value={current}
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
+          >
+            <option value="">Not linked</option>
+            {(controlOptions ?? []).map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label} (#{option.id})
+              </option>
+            ))}
+            {current !== '' && !known && <option value={current}>{current} (missing control)</option>}
+          </select>
+        );
+        break;
+      }
       // Page destination picker (SPEC-0006 R1): stores the page id, resolved
       // to a depth-correct href at export; empty = use the Destination URL.
       if (property.hint === PropertyHint.PageLink) {

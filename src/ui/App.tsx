@@ -127,7 +127,7 @@ import { applyArrange, isPositionedNode, stackOrderSwap, type ArrangeCommand } f
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
-import { UpdateToast } from './PwaUpdateToast';
+const UpdateToast = lazy(() => import('./PwaUpdateToast').then((m) => ({ default: m.UpdateToast })));
 const TokenPanel = lazy(() => import('./TokenPanel').then((m) => ({ default: m.TokenPanel })));
 const AnimationPanel = lazy(() => import('./AnimationPanel').then((m) => ({ default: m.AnimationPanel })));
 import { Toolbar } from './Toolbar';
@@ -2477,6 +2477,25 @@ export function App() {
     return options;
   }, [effectiveRoot]);
 
+  const pageControlOptions = useMemo(() => {
+    const options: { id: string; label: string }[] = [];
+    const walk = (node: SceneNode): void => {
+      const def = resolveNodeDef(node.type);
+      if (def.tag === 'input' || def.tag === 'select' || def.tag === 'textarea') {
+        const htmlId = node.props.id;
+        if (typeof htmlId === 'string' && htmlId.trim() !== '') {
+          options.push({ id: htmlId, label: `${def.label} · ${node.name}` });
+        }
+      }
+      for (const child of node.children) walk(child);
+      if (node.component?.slots) {
+        for (const slotChildren of Object.values(node.component.slots)) slotChildren.forEach(walk);
+      }
+    };
+    walk(effectiveRoot);
+    return options;
+  }, [effectiveRoot]);
+
   if (!booted) {
     return (
       <div className="app-shell app-loading">
@@ -2510,7 +2529,9 @@ export function App() {
         dirty={dirty}
         draftFailed={draftFailed}
       />
-      <UpdateToast />
+      <Suspense fallback={null}>
+        <UpdateToast />
+      </Suspense>
       {statusMessage && (
         <div className="app-status" role="status">
           <span>{statusMessage}</span>
@@ -2796,6 +2817,7 @@ export function App() {
                 name: snapshot.pages[entry.id]?.name ?? entry.slug ?? entry.id,
               }))}
               clips={page.animations?.map((clip) => ({ id: clip.id, name: clip.name }))}
+              controlOptions={pageControlOptions}
               onAlign={(op) => alignOp(op)}
               onToggleHidden={() =>
                 editNode(

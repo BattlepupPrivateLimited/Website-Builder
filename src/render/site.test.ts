@@ -4,7 +4,7 @@ import { createNode } from '../core/document';
 import { createPage, createProject } from '../core/project';
 import { setOverride } from '../core/breakpoints';
 import { tokenRef } from '../core/tokens';
-import type { SceneNode } from '../core/types';
+import type { PropertyValue, SceneNode } from '../core/types';
 import { registerBuiltinNodes } from '../elements';
 import { unzipBytes, zipFiles } from '../lib/zip';
 import { exportSite } from './site';
@@ -422,5 +422,89 @@ describe('shared chrome (SPEC-0006 R4)', () => {
     const { files, warnings } = exportSite(project, pages, assets);
     expect(files['index.html']).toBeDefined();
     expect(warnings.some((w) => w.includes('Chrome component "missing-def" was not found'))).toBe(true);
+  });
+});
+
+describe('form presets + publish warnings (SPEC-0006 M7.7)', () => {
+  function formPage(formProps: Record<string, PropertyValue>, children: SceneNode[]) {
+    const { project, pages, assets } = sampleProject();
+    const form = {
+      ...createNode('form'),
+      id: 'f1',
+      props: { ...createNode('form').props, ...formProps },
+      children,
+    };
+    pages.home.root.children = [form];
+    return { project, pages, assets, form };
+  }
+
+  it('emits Netlify Forms markup with generated name, form-name and honeypot', () => {
+    const email = {
+      ...createNode('input'),
+      props: { ...createNode('input').props, id: 'email', name: 'email', type: 'email', required: true },
+    };
+    const { project, pages, assets } = formPage(
+      { provider: 'netlify', method: 'post', honeypot: true },
+      [email],
+    );
+    const { files } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+    expect(home).toContain('data-netlify="true"');
+    expect(home).toContain('name="form-f1"');
+    expect(home).toContain('<input type="hidden" name="form-name" value="form-f1" />');
+    expect(home).toContain('data-honeypot="bot-field"');
+    expect(home).toContain('<input type="hidden" name="bot-field" />');
+    expect(home).toContain('required=""');
+  });
+
+  it('emits Formspree honeypot without Netlify attrs; generic injects nothing', () => {
+    const spree = formPage(
+      { provider: 'formspree', method: 'post', action: 'https://formspree.io/f/x', honeypot: true },
+      [],
+    );
+    const spreeHtml = exportSite(spree.project, spree.pages, spree.assets).files['index.html'] as string;
+    expect(spreeHtml).toContain('name="_gotcha"');
+    expect(spreeHtml).not.toContain('data-netlify');
+    expect(spreeHtml).not.toContain('form-name');
+
+    const generic = formPage({ provider: 'generic', method: 'post', action: '/thanks/' }, []);
+    const genericHtml = exportSite(generic.project, generic.pages, generic.assets).files['index.html'] as string;
+    expect(genericHtml).not.toContain('form-name');
+    expect(genericHtml).not.toContain('_gotcha');
+  });
+
+  it('warns on duplicate ids, dangling labels, unlabeled controls and heading skips', () => {
+    const dup = (id: string) => ({
+      ...createNode('heading'),
+      props: { ...createNode('heading').props, id, text: 'H' },
+    });
+    const label = {
+      ...createNode('label'),
+      props: { ...createNode('label').props, for: 'ghost', text: 'Missing' },
+    };
+    const unlabeled = {
+      ...createNode('input'),
+      props: { ...createNode('input').props, name: 'email', type: 'email' },
+    };
+    const h = (level: string) => ({ ...createNode(level), props: { ...createNode(level).props, text: 'H' } });
+    const { project, pages, assets } = formPage({}, [
+      dup('dup'),
+      { ...createNode('heading'), props: { ...createNode('heading').props, id: 'dup' } },
+      label,
+      unlabeled,
+      h('heading'),
+      { ...createNode('heading-4'), props: { ...createNode('heading-4').props, text: 'H4' } },
+      h('heading-1'),
+      h('heading-1'),
+      createNode('main'),
+      createNode('main'),
+    ]);
+    const { warnings } = exportSite(project, pages, assets);
+    expect(warnings.some((w) => w.includes('Duplicate element id "dup"'))).toBe(true);
+    expect(warnings.some((w) => w.includes('missing control id "ghost"'))).toBe(true);
+    expect(warnings.some((w) => w.includes('no associated label'))).toBe(true);
+    expect(warnings.some((w) => w.includes('Heading level skips'))).toBe(true);
+    expect(warnings.some((w) => w.includes('2 <h1> elements'))).toBe(true);
+    expect(warnings.some((w) => w.includes('2 <main> elements'))).toBe(true);
   });
 });
