@@ -11,6 +11,9 @@ import {
   textProps,
 } from './shared';
 
+/** Accessible name for landmark/sectioning elements (SPEC-0006 R5). */
+const ariaLabelProp = stringAttrProp('aria-label', 'Accessible name');
+
 /**
  * The built-in element library. Each definition is the artist-facing version
  * of an HTML element: it owns the tag, sensible base styles and the property
@@ -205,7 +208,7 @@ const coreNodeDefs: NodeDef[] = [
     description: 'A fixed-height container that scrolls its content. In Preview it clips and scrolls; while editing it stays open so you can design downwards.',
     allowChildren: true,
     baseStyle: { display: 'flex', flexDirection: 'column' },
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
     defaults: {
       name: 'Scroll Area',
       props: { height: '320px', overflow: 'auto', gap: '12px', padding: '0px' },
@@ -378,7 +381,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'header',
     description: 'Introductory band, typically holding the site title and navigation.',
     allowChildren: true,
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
     defaults: { props: { padding: '0px' } },
   },
   {
@@ -388,7 +391,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'nav',
     description: 'A set of navigation links.',
     allowChildren: true,
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
     defaults: { props: { direction: 'row', gap: '16px' } },
   },
   {
@@ -398,7 +401,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'main',
     description: 'The dominant content of the page. Use once per page.',
     allowChildren: true,
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
     defaults: { props: { padding: '0px', gap: '16px' } },
   },
   {
@@ -408,7 +411,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'footer',
     description: 'Closing band with credits, links or contact details.',
     allowChildren: true,
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
     defaults: { props: { padding: '0px' } },
   },
   {
@@ -418,7 +421,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'aside',
     description: 'Tangentially related content, like a sidebar.',
     allowChildren: true,
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
   },
   {
     type: 'article',
@@ -427,7 +430,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'article',
     description: 'A self-contained piece of content, such as a post or card.',
     allowChildren: true,
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps],
   },
   // --- Text additions ------------------------------------------------------
   {
@@ -1095,7 +1098,7 @@ function containerDef(
     tag,
     description,
     allowChildren: true,
-    properties: [...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps, ...extraProperties],
+    properties: [ariaLabelProp, ...layoutProps, ...spacingProps, ...sizeProps, ...appearanceProps, ...extraProperties],
   };
 }
 

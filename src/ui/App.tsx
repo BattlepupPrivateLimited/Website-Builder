@@ -127,7 +127,7 @@ import { applyArrange, isPositionedNode, stackOrderSwap, type ArrangeCommand } f
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
-import { UpdateToast } from './PwaControls';
+import { UpdateToast } from './PwaUpdateToast';
 const TokenPanel = lazy(() => import('./TokenPanel').then((m) => ({ default: m.TokenPanel })));
 const AnimationPanel = lazy(() => import('./AnimationPanel').then((m) => ({ default: m.AnimationPanel })));
 import { Toolbar } from './Toolbar';
@@ -2233,7 +2233,10 @@ export function App() {
   }, []);
 
   const handleSettingsField = useCallback(
-    (field: 'name' | 'baseUrl' | 'language' | 'favicon', value: string): string | undefined => {
+    (
+      field: 'name' | 'baseUrl' | 'language' | 'favicon' | 'chromeHeader' | 'chromeFooter',
+      value: string,
+    ): string | undefined => {
       const current = sessionRef.current;
       const currentProject = current.history.present.project;
       let nextProject = currentProject;
@@ -2256,6 +2259,15 @@ export function App() {
         if (trimmed === '') delete settings.baseUrl;
         else settings.baseUrl = trimmed;
         nextProject = { ...currentProject, settings };
+      } else if (field === 'chromeHeader' || field === 'chromeFooter') {
+        const chrome = { ...currentProject.chrome };
+        const key = field === 'chromeHeader' ? 'headerId' : 'footerId';
+        if (value.trim() === '') delete chrome[key];
+        else chrome[key] = value;
+        const withChrome = { ...currentProject };
+        if (chrome.headerId || chrome.footerId) withChrome.chrome = chrome;
+        else delete withChrome.chrome;
+        nextProject = withChrome;
       } else {
         const settings = { ...currentProject.settings };
         if (value.trim() === '') delete settings.favicon;
@@ -2271,6 +2283,28 @@ export function App() {
     },
     [shouldCoalesce],
   );
+
+  const handlePageNavField = useCallback((field: 'navLabel' | 'navHidden', value: string | boolean) => {
+    const current = sessionRef.current;
+    setSession(
+      applyToProject(current, (project) => ({
+        ...project,
+        pages: project.pages.map((entry) => {
+          if (entry.id !== current.activePageId) return entry;
+          const next = { ...entry };
+          if (field === 'navLabel') {
+            if (typeof value === 'string' && value.trim() !== '') next.navLabel = value;
+            else delete next.navLabel;
+          } else if (value === true) {
+            next.navHidden = true;
+          } else {
+            delete next.navHidden;
+          }
+          return next;
+        }),
+      })),
+    );
+  }, []);
 
   const handleAddPage = () => {
     const name = window.prompt('Page name');
@@ -2867,6 +2901,7 @@ export function App() {
               onSlugChange={handleSlugChange}
               onSettingsField={handleSettingsField}
               onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
+              onNavField={handlePageNavField}
             />
             </Suspense>
           </div>

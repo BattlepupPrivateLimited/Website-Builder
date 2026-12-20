@@ -9,9 +9,14 @@ interface PageMetaPanelProps {
   onPageField: (field: 'name' | 'title' | 'description' | 'socialImage', value: string) => void;
   /** Returns an error message when the slug is rejected (collision/invalid/home). */
   onSlugChange: (slug: string) => string | undefined;
-  onSettingsField: (field: 'name' | 'baseUrl' | 'language' | 'favicon', value: string) => string | undefined;
+  onSettingsField: (
+    field: 'name' | 'baseUrl' | 'language' | 'favicon' | 'chromeHeader' | 'chromeFooter',
+    value: string,
+  ) => string | undefined;
   /** Print designs only (SPEC-0007 R8): reopen the format dialog to edit. */
   onEditPrintFormat?: () => void;
+  /** Derived-navigation fields for web pages (SPEC-0006 R5). */
+  onNavField?: (field: 'navLabel' | 'navHidden', value: string | boolean) => void;
 }
 
 function isValidBaseUrl(value: string): boolean {
@@ -30,7 +35,7 @@ function isValidBaseUrl(value: string): boolean {
  * Slug commits on blur/Enter with inline errors; the home slug is fixed.
  * Print designs (SPEC-0007 R8) swap URL fields for format summary + edit.
  */
-export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSettingsField, onEditPrintFormat }: PageMetaPanelProps) {
+export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSettingsField, onEditPrintFormat, onNavField }: PageMetaPanelProps) {
   const [slugDraft, setSlugDraft] = useState(page.slug);
   const [slugError, setSlugError] = useState<string | undefined>(undefined);
   const [baseUrlDraft, setBaseUrlDraft] = useState(project.settings.baseUrl ?? '');
@@ -64,6 +69,7 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
 
   const isHome = page.slug === '';
   const isPrint = page.kind === 'print';
+  const navEntry = project.pages.find((entry) => entry.id === page.id);
   const format = page.printFormat;
 
   return (
@@ -143,6 +149,33 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
           <p className="field-hint">Lowercase words joined by - and /</p>
         )}
       </div>
+      {onNavField && (
+        <>
+          <div className="field">
+            <label className="field-label" htmlFor="page-meta-navlabel">
+              Navigation label
+            </label>
+            <div className="field-control">
+              <input
+                id="page-meta-navlabel"
+                type="text"
+                value={navEntry?.navLabel ?? ''}
+                placeholder={page.name}
+                onChange={(e) => onNavField('navLabel', e.target.value)}
+              />
+            </div>
+            <p className="field-hint">Leave empty to use the page name in derived navigation.</p>
+          </div>
+          <label className="anim-check">
+            <input
+              type="checkbox"
+              checked={navEntry?.navHidden ?? false}
+              onChange={(e) => onNavField('navHidden', e.target.checked)}
+            />{' '}
+            Hide from navigation
+          </label>
+        </>
+      )}
       <div className="field">
         <label className="field-label" htmlFor="page-meta-description">
           Description
@@ -240,6 +273,43 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
             onChange={(e) => onSettingsField('favicon', e.target.value)}
           />
         </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="project-chrome-header">
+          Header component
+        </label>
+        <div className="field-control">
+          <select
+            id="project-chrome-header"
+            value={project.chrome?.headerId ?? ''}
+            onChange={(e) => onSettingsField('chromeHeader', e.target.value)}
+          >
+            <option value="">None</option>
+            {project.components.map((def) => (
+              <option key={def.id} value={def.id}>{def.name}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor="project-chrome-footer">
+          Footer component
+        </label>
+        <div className="field-control">
+          <select
+            id="project-chrome-footer"
+            value={project.chrome?.footerId ?? ''}
+            onChange={(e) => onSettingsField('chromeFooter', e.target.value)}
+          >
+            <option value="">None</option>
+            {project.components.map((def) => (
+              <option key={def.id} value={def.id}>{def.name}</option>
+            ))}
+          </select>
+        </div>
+        {project.components.length === 0 && (
+          <p className="field-hint">Create a component first (hierarchy ⋯ menu) to use it as site chrome.</p>
+        )}
       </div>
       </CollapsibleSection>
     </>
