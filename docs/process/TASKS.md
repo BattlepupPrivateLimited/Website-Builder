@@ -81,7 +81,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [ ] M7.8 Godot quick wins: honest eye toggle, pointer events, Fill/Expand chips + min/max sizes, anchor per-edge offsets/grid
 - [x] M7.9a Signals presentation (vocabulary, hierarchy badges, Connections dialog + jump/disconnect; Connect-mode drag deferred)
 - [x] M7.9b Groups + `%` unique names + pointer-events (mouse_filter) + focus basics (tabindex)
-- [ ] M7.9c Style presets (per-element-type bundles over tokens)
+- [x] M7.9c Style presets (per-element-type bundles over tokens)
 - [ ] M7.10 Rich text (BBCode-lite) / deep component exposing (per Q2/Q3)
 - [ ] M7.11 Custom-code snippets (only after security ADR)
 - [ ] M7.12 Playwright golden flows for M7 publish paths + docs closeout

@@ -41,6 +41,7 @@ import {
   setCollapsedSubtree,
   swapWithSibling,
   ungroupNode,
+  uid,
   updateNode,
   type DropZone,
 } from '../core/document';
@@ -75,6 +76,8 @@ import {
   type EditorSession,
 } from '../core/session';
 import { sampleClip, type AnimationClip } from '../core/animations';
+import { countStylePresetUses } from '../core/style-presets';
+import type { StylePreset } from '../core/types';
 import { collectConnections } from '../core/connections';
 import { collectGroups, uniqueNameCollisions } from '../core/groups';
 import {
@@ -497,6 +500,14 @@ export function App() {
   // One memoized usage walk per document change (SPEC-0007 S2), replacing
   // per-token full-tree walks on every render; counts include stateProps.
   const tokenUsages = useMemo(() => collectTokenUsages(project, snapshot.pages), [project, snapshot.pages]);
+
+  const presetUses = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const preset of project.stylePresets ?? []) {
+      map.set(preset.id, countStylePresetUses(project, snapshot.pages, preset));
+    }
+    return map;
+  }, [project, snapshot.pages]);
   // -- M4 IO derivations -------------------------------------------------------
 
   const currentKey = useMemo(() => {
@@ -2332,6 +2343,46 @@ export function App() {
     );
   };
 
+  const handleApplyStylePreset = useCallback(
+    (presetId: string) => {
+      const current = sessionRef.current;
+      const preset = current.history.present.project.stylePresets?.find((p) => p.id === presetId);
+      const nodeId = editingComponentId ? componentSelectionRef.current[0] : current.selection[0];
+      if (!preset || !nodeId) return;
+      editNode(
+        nodeId,
+        (n) => {
+          if (n.type !== preset.elementType) return n;
+          const stateProps = preset.stateProps
+            ? (Object.fromEntries(
+                Object.entries(preset.stateProps).map(([state, values]) => [
+                  state,
+                  { ...n.stateProps?.[state as keyof NonNullable<typeof n.stateProps>], ...values },
+                ]),
+              ) as NonNullable<typeof n.stateProps>)
+            : n.stateProps;
+          return {
+            ...n,
+            props: { ...n.props, ...preset.props },
+            ...(stateProps ? { stateProps } : {}),
+          };
+        },
+        `preset:${presetId}`,
+      );
+    },
+    [editingComponentId, editNode],
+  );
+
+  const handleCreateStylePreset = useCallback((data: Omit<StylePreset, 'id'>) => {
+    const current = sessionRef.current;
+    setSession(
+      applyToProject(current, (project) => ({
+        ...project,
+        stylePresets: [...(project.stylePresets ?? []), { ...data, id: uid() }],
+      })),
+    );
+  }, []);
+
   const handlePageNavField = useCallback((field: 'navLabel' | 'navHidden', value: string | boolean) => {
     const current = sessionRef.current;
     setSession(
@@ -2761,6 +2812,11 @@ export function App() {
                   onUpsert={handleUpsertToken}
                   onRemove={handleRemoveToken}
                   usages={tokenUsages}
+                presets={project.stylePresets ?? []}
+                presetUses={presetUses}
+                selectedNode={selectedNode ?? null}
+                onApplyPreset={handleApplyStylePreset}
+                onCreatePreset={handleCreateStylePreset}
                   onJump={handleTokenJump}
                 />
               </Suspense>

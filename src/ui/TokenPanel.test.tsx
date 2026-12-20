@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TokenUsageEntry } from '../core/tokens';
 import type { TokenGroup } from '../core/types';
+import { registerBuiltinNodes } from '../elements';
 import { TokenPanel } from './TokenPanel';
+
+registerBuiltinNodes();
 
 afterEach(() => cleanup());
 
@@ -103,6 +106,62 @@ describe('TokenPanel resource editor (SPEC-0007 S3)', () => {
     expect(onUpsert).toHaveBeenCalledWith(
       'color',
       expect.objectContaining({ id: 'color/primary-copy', name: 'Primary copy', value: '#7b6cf6' }),
+    );
+  });
+
+  it('applies a matching style preset and creates one from the selected node', () => {
+    const onApplyPreset = vi.fn();
+    const onCreatePreset = vi.fn();
+    const buttonNode = {
+      id: 'b1',
+      type: 'button',
+      name: 'Save',
+      props: { 'background-color': '#7b6cf6', color: '#ffffff' },
+      children: [],
+    } as never;
+    render(
+      <TokenPanel
+        bare
+        groups={groups}
+        onUpsert={vi.fn()}
+        onRemove={vi.fn()}
+        usages={usages}
+        presets={[
+          {
+            id: 'btn-primary',
+            name: 'Primary button',
+            elementType: 'button',
+            props: { 'background-color': '#7b6cf6' },
+          },
+          {
+            id: 'card-surface',
+            name: 'Card surface',
+            elementType: 'section',
+            props: { 'background-color': '#ffffff' },
+          },
+        ]}
+        presetUses={new Map([['btn-primary', 2]])}
+        selectedNode={buttonNode}
+        onApplyPreset={onApplyPreset}
+        onCreatePreset={onCreatePreset}
+      />,
+    );
+    expect(screen.getByText(/2 uses/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply preset Primary button' }));
+    expect(onApplyPreset).toHaveBeenCalledWith('btn-primary');
+    expect(
+      (screen.getByRole('button', { name: 'Apply preset Card surface' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /New preset from selected/ }));
+    fireEvent.change(screen.getByLabelText('Preset name'), { target: { value: 'Brand button' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create preset' }));
+    expect(onCreatePreset).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Brand button',
+        elementType: 'button',
+        props: expect.objectContaining({ 'background-color': '#7b6cf6' }),
+      }),
     );
   });
 

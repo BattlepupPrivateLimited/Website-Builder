@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { tokenCssVar, type TokenUsageEntry } from '../core/tokens';
-import type { Token, TokenGroup } from '../core/types';
+import { resolveNodeDef } from '../core/registry';
+import { formatPropertyValue, tokenCssVar, type TokenUsageEntry } from '../core/tokens';
+import type { PropertyValue, SceneNode, StylePreset, Token, TokenGroup } from '../core/types';
 import { slugify } from '../lib/download';
 import { CollapsibleSection } from './CollapsibleSection';
 
@@ -15,6 +16,13 @@ interface TokenPanelProps {
   usages: ReadonlyMap<string, readonly TokenUsageEntry[]>;
   /** Jump to a usage's page/component node (SPEC-0007 R11). */
   onJump?: (entry: TokenUsageEntry) => void;
+  /** Style presets (SPEC-0006 R18) + usage counts. */
+  presets?: readonly StylePreset[];
+  presetUses?: ReadonlyMap<string, number>;
+  /** Authored selected node: preset apply eligibility + create source. */
+  selectedNode?: SceneNode | null;
+  onApplyPreset?: (presetId: string) => void;
+  onCreatePreset?: (preset: Omit<StylePreset, 'id'>) => void;
 }
 
 const TOKEN_TYPES = ['color', 'spacing', 'font-size', 'radius', 'shadow', ''] as const;
@@ -148,7 +156,7 @@ function TokenGraph({
  * pane with jumps, and a dependency graph in the maximized drawer. Token
  * ids stay immutable (renaming would break TokenRefs) — shown read-only.
  */
-export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, onJump }: TokenPanelProps) {
+export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, onJump, presets = [], presetUses, selectedNode = null, onApplyPreset, onCreatePreset }: TokenPanelProps) {
   const flat: TokenWithGroup[] = useMemo(
     () => groups.flatMap((group) => group.tokens.map((token) => ({ ...token, groupId: group.id, groupName: group.name }))),
     [groups],
@@ -348,6 +356,54 @@ export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, o
     [usages, tokenIds],
   );
 
+  const [creatingPreset, setCreatingPreset] = useState(false);
+  const [presetName, setPresetName] = useState('');
+  const [presetChecks, setPresetChecks] = useState<Record<string, boolean>>({});
+  const presetCandidates = useMemo(() => {
+    if (!selectedNode) return [];
+    const def = resolveNodeDef(selectedNode.type);
+    const cssNames = new Set(def.properties.filter((p) => p.css).map((p) => p.name));
+    const out: { scope: string; property: string; value: PropertyValue }[] = [];
+    for (const [property, value] of Object.entries(selectedNode.props)) {
+      if (cssNames.has(property)) out.push({ scope: 'base', property, value });
+    }
+    if (selectedNode.stateProps) {
+      for (const [state, values] of Object.entries(selectedNode.stateProps)) {
+        for (const [property, value] of Object.entries(values ?? {})) {
+          if (cssNames.has(property)) out.push({ scope: state, property, value });
+        }
+      }
+    }
+    return out;
+  }, [selectedNode]);
+
+  const openPresetCreate = () => {
+    setPresetName('');
+    setPresetChecks(Object.fromEntries(presetCandidates.map((c) => [`${c.scope}:${c.property}`, true])));
+    setCreatingPreset(true);
+  };
+
+  const submitPreset = () => {
+    if (!selectedNode || !onCreatePreset) return;
+    const props: Record<string, PropertyValue> = {};
+    const stateProps: StylePreset['stateProps'] = {};
+    for (const candidate of presetCandidates) {
+      if (!presetChecks[`${candidate.scope}:${candidate.property}`]) continue;
+      if (candidate.scope === 'base') props[candidate.property] = candidate.value;
+      else {
+        const bucket = (stateProps[candidate.scope as keyof NonNullable<StylePreset['stateProps']>] ??= {});
+        bucket[candidate.property] = candidate.value;
+      }
+    }
+    onCreatePreset({
+      name: presetName.trim() || 'Preset',
+      elementType: selectedNode.type,
+      props,
+      ...(Object.keys(stateProps).length > 0 ? { stateProps } : {}),
+    });
+    setCreatingPreset(false);
+  };
+
   const groupedEntries = useMemo(() => {
     const map = new Map<string, { label: string; entries: TokenUsageEntry[] }>();
     for (const entry of selectedEntries) {
@@ -443,6 +499,101 @@ export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, o
             </div>
           ))
         )}
+      </div>
+
+      {/* -- Style presets (SPEC-0006 R18) -- */}
+      <div className="token-presets-section">
+        <h3 className="token-group-title">Style presets</h3>
+        {presets.length === 0 ? (
+          <p className="panel-hint">No presets yet. Select a node and create one from its current style.</p>
+        ) : (
+          <ul className="token-listbox">
+            {presets.map((preset) => {
+              const uses = presetUses?.get(preset.id) ?? 0;
+              const eligible = selectedNode?.type === preset.elementType;
+              return (
+                <li key={preset.id} className="token-preset-row">
+                  <span className="token-row-name">{preset.name}</span>
+                  <span className="token-row-value">
+                    {preset.elementType}
+                    {uses > 0 ? ` · ${uses} use${uses === 1 ? '' : 's'}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="button ghost"
+                    disabled={!eligible || !onApplyPreset}
+                    aria-label={`Apply preset ${preset.name}`}
+                    title={
+                      eligible
+                        ? 'Write the preset values onto the selected node'
+                        : `Select a ${preset.elementType} node first`
+                    }
+                    onClick={() => onApplyPreset?.(preset.id)}
+                  >
+                    Apply
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {onCreatePreset &&
+          (creatingPreset ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitPreset();
+              }}
+            >
+              <div className="token-field">
+                <label htmlFor="preset-name">Preset name</label>
+                <input
+                  id="preset-name"
+                  type="text"
+                  value={presetName}
+                  autoFocus
+                  onChange={(event) => setPresetName(event.target.value)}
+                  placeholder="Primary button"
+                />
+              </div>
+              <div className="token-preset-checks">
+                {presetCandidates.map((candidate) => {
+                  const key = `${candidate.scope}:${candidate.property}`;
+                  return (
+                    <label key={key} className="token-preset-check">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(presetChecks[key])}
+                        onChange={(event) =>
+                          setPresetChecks((current) => ({ ...current, [key]: event.target.checked }))
+                        }
+                      />
+                      <span>
+                        {candidate.scope === 'base' ? 'Base' : candidate.scope} · {candidate.property}:{' '}
+                        {formatPropertyValue(candidate.value)}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="token-inspector-actions">
+                <button type="submit" className="button ghost">Create preset</button>
+                <button type="button" className="button ghost" onClick={() => setCreatingPreset(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="button ghost"
+              disabled={!selectedNode}
+              title={selectedNode ? 'Bundle the selected node’s current style as a preset' : 'Select a node first'}
+              onClick={openPresetCreate}
+            >
+              + New preset from selected
+            </button>
+          ))}
       </div>
 
       {/* -- Inspector pane -- */}

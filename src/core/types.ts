@@ -257,6 +257,20 @@ export interface PageChromeOptOut {
   footer?: boolean;
 }
 
+/**
+ * Named style bundle for one element type (SPEC-0006 R18/M7.9c): applying a
+ * preset writes its values as ordinary props (no live link), so Reset and
+ * per-node edits stay honest. Stored on the project, never exported.
+ */
+export interface StylePreset {
+  id: string;
+  name: string;
+  /** NodeDef type id this preset applies to (per-type in v1). */
+  elementType: string;
+  props: Record<string, PropertyValue>;
+  stateProps?: Partial<Record<InteractiveState, Record<string, PropertyValue>>>;
+}
+
 export interface ProjectSettings {
   baseUrl?: string;
   favicon?: string;
@@ -293,6 +307,8 @@ export interface ProjectFile {
   components: ComponentDef[];
   /** Shared header/footer chrome components (SPEC-0006 R4); omitted = none. */
   chrome?: ProjectChrome;
+  /** Named style bundles (SPEC-0006 R18); omitted when none exist. */
+  stylePresets?: StylePreset[];
   pages: PageEntry[]; // order = navigation order
   assets?: AssetEntry[];
 }

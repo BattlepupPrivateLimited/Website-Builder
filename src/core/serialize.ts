@@ -22,6 +22,7 @@ import type {
   ProjectFile,
   PropertyValue,
   SceneNode,
+  StylePreset,
   TokenGroup,
 } from './types';
 
@@ -455,6 +456,13 @@ function parseProjectData(value: unknown): ProjectFile {
     if (assets.length === 0) assets = undefined;
   }
 
+  // Style presets (SPEC-0006 R18): optional bundles; omitted when empty.
+  let stylePresets: ProjectFile['stylePresets'];
+  if (value.stylePresets !== undefined) {
+    const parsed = parseStylePresets(value.stylePresets);
+    if (parsed.length > 0) stylePresets = parsed;
+  }
+
   // Shared chrome (SPEC-0006 R4): optional component refs; omitted when empty.
   let chrome: ProjectFile['chrome'];
   if (value.chrome !== undefined) {
@@ -483,7 +491,29 @@ function parseProjectData(value: unknown): ProjectFile {
     pages,
     ...(assets ? { assets } : {}),
     ...(chrome ? { chrome } : {}),
+    ...(stylePresets ? { stylePresets } : {}),
   };
+}
+
+function parseStylePresets(value: unknown): StylePreset[] {
+  if (!Array.isArray(value)) fail('project.stylePresets: must be an array.');
+  const seen = new Set<string>();
+  return value.map((entry, i) => {
+    const ctx = `project.stylePresets[${i}]`;
+    if (!isRecord(entry)) fail(`${ctx}: must be an object.`);
+    const id = reqString(entry, 'id', ctx);
+    if (seen.has(id)) fail(`duplicate style preset id: ${id}`);
+    seen.add(id);
+    const preset: StylePreset = {
+      id,
+      name: reqString(entry, 'name', ctx),
+      elementType: reqString(entry, 'elementType', ctx),
+      props: parseProps(entry.props, ctx),
+    };
+    const stateProps = parseStateProps(entry.stateProps, `${ctx}.stateProps`);
+    if (stateProps) preset.stateProps = stateProps;
+    return preset;
+  });
 }
 
 function parseAnimations(value: unknown): AnimationClip[] {
