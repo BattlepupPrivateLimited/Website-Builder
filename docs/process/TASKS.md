@@ -77,6 +77,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] M7.4 Export site to folder (`dist-site/`, managed cleanup, ZIP fallback)
 - [x] M7.5 Shared chrome (project header/footer components + per-page opt-out) + nav fields/aria
 - [x] M7.6 Functional carousel (runtime index state + preset rewiring)
+- [x] M7.6b Chrome preset creation (from selection) + canvas chrome composition + per-page opt-out UI
 - [x] M7.7 Form provider presets (Netlify/Formspree/generic) + publish warnings (Preview form testability deferred — canvas controls stay read-only by design)
 - [ ] M7.8 Godot quick wins: honest eye toggle, pointer events, Fill/Expand chips + min/max sizes, anchor per-edge offsets/grid
 - [x] M7.9a Signals presentation (vocabulary, hierarchy badges, Connections dialog + jump/disconnect; Connect-mode drag deferred)

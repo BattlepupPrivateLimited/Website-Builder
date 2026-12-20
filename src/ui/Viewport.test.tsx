@@ -66,4 +66,53 @@ describe('Viewport overflow modes', () => {
     expect(container.textContent).toContain('A4 portrait · 210×297mm · margin 10mm');
     expect(container.textContent).toContain('Print · 1 sheet');
   });
+
+  it('composes shared chrome onto web canvases but never onto print sheets (M7.6)', async () => {
+    const { createComponentDef } = await import('../core/components');
+    const { createNode } = await import('../core/document');
+    const headerDef = createComponentDef({
+      id: 'site-header',
+      name: 'Site header',
+      root: {
+        ...createNode('section'),
+        children: [{ ...createNode('heading'), props: { ...createNode('heading').props, text: 'Site header' } }],
+      },
+    });
+    const web = createPage({ name: 'Home', slug: '' });
+    web.root.children = [{ ...createNode('heading'), props: { ...createNode('heading').props, text: 'Body content' } }];
+    const project = createProject({ pages: [{ id: web.id, slug: '' }] });
+    project.components = [headerDef];
+    project.chrome = { headerId: 'site-header' };
+    const { container, rerender } = render(
+      <Viewport
+        project={project}
+        page={web}
+        selectedIds={[]}
+        activeBreakpointId={project.breakpoints[0].id}
+        onSelect={vi.fn()}
+        onActivateBreakpoint={vi.fn()}
+      />,
+    );
+    expect(container.textContent).toContain('Site header');
+    expect(container.textContent).toContain('Body content');
+
+    const print = createPage({
+      name: 'Flyer',
+      slug: 'flyer',
+      kind: 'print',
+      printFormat: { widthMm: 210, heightMm: 297, orientation: 'portrait', marginMm: 10 },
+    });
+    print.root.children = web.root.children;
+    rerender(
+      <Viewport
+        project={project}
+        page={print}
+        selectedIds={[]}
+        activeBreakpointId={project.breakpoints[0].id}
+        onSelect={vi.fn()}
+        onActivateBreakpoint={vi.fn()}
+      />,
+    );
+    expect(container.textContent).not.toContain('Site header');
+  });
 });

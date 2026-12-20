@@ -17,6 +17,10 @@ interface PageMetaPanelProps {
   onEditPrintFormat?: () => void;
   /** Derived-navigation fields for web pages (SPEC-0006 R5). */
   onNavField?: (field: 'navLabel' | 'navHidden', value: string | boolean) => void;
+  /** Create a chrome preset component from the current selection (M7.6). */
+  onCreateChromePreset?: (slot: 'header' | 'footer') => void;
+  /** Per-page chrome opt-outs (M7.6): false hides that slot on this page. */
+  onPageChrome?: (field: 'header' | 'footer', value: boolean) => void;
 }
 
 function isValidBaseUrl(value: string): boolean {
@@ -35,7 +39,7 @@ function isValidBaseUrl(value: string): boolean {
  * Slug commits on blur/Enter with inline errors; the home slug is fixed.
  * Print designs (SPEC-0007 R8) swap URL fields for format summary + edit.
  */
-export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSettingsField, onEditPrintFormat, onNavField }: PageMetaPanelProps) {
+export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSettingsField, onEditPrintFormat, onNavField, onCreateChromePreset, onPageChrome }: PageMetaPanelProps) {
   const [slugDraft, setSlugDraft] = useState(page.slug);
   const [slugError, setSlugError] = useState<string | undefined>(undefined);
   const [baseUrlDraft, setBaseUrlDraft] = useState(project.settings.baseUrl ?? '');
@@ -176,6 +180,30 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
           </label>
         </>
       )}
+      {onPageChrome && (project.chrome?.headerId || project.chrome?.footerId) && (
+        <>
+          {project.chrome?.headerId && (
+            <label className="anim-check">
+              <input
+                type="checkbox"
+                checked={page.chrome?.header !== false}
+                onChange={(e) => onPageChrome('header', e.target.checked)}
+              />{' '}
+              Show header on this page
+            </label>
+          )}
+          {project.chrome?.footerId && (
+            <label className="anim-check">
+              <input
+                type="checkbox"
+                checked={page.chrome?.footer !== false}
+                onChange={(e) => onPageChrome('footer', e.target.checked)}
+              />{' '}
+              Show footer on this page
+            </label>
+          )}
+        </>
+      )}
       <div className="field">
         <label className="field-label" htmlFor="page-meta-description">
           Description
@@ -309,6 +337,16 @@ export function PageMetaPanel({ page, project, onPageField, onSlugChange, onSett
         </div>
         {project.components.length === 0 && (
           <p className="field-hint">Create a component first (hierarchy ⋯ menu) to use it as site chrome.</p>
+        )}
+        {onCreateChromePreset && (
+          <div className="token-inspector-actions">
+            <button type="button" className="button ghost" onClick={() => onCreateChromePreset('header')}>
+              Create header from selection
+            </button>
+            <button type="button" className="button ghost" onClick={() => onCreateChromePreset('footer')}>
+              Create footer from selection
+            </button>
+          </div>
         )}
       </div>
       </CollapsibleSection>
