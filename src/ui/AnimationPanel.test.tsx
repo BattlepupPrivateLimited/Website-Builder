@@ -121,4 +121,27 @@ describe('AnimationPanel (SPEC-0008 A4)', () => {
     const after = onAnimationsChange.mock.calls.at(-1)?.[0] as AnimationClip[];
     expect(after[0].tracks[0].keys.map((k) => k.at)).toEqual([0]);
   });
+
+  it('keys a selected-node property from the affordance list (A7)', () => {
+    const { page, heading } = fixture();
+    page.animations = [
+      { id: 'c1', name: 'Intro', duration: 2, loop: false, autoplay: false, tracks: [] },
+    ];
+    const onAnimationsChange = vi.fn();
+    render(
+      <AnimationPanel
+        page={page}
+        selectedNode={heading}
+        onAnimationsChange={onAnimationsChange}
+        onSample={vi.fn()}
+        onSelectNode={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Key Font Size at playhead' }));
+    const next = onAnimationsChange.mock.calls.at(-1)?.[0] as AnimationClip[];
+    expect(next[0].tracks).toHaveLength(1);
+    expect(next[0].tracks[0]).toMatchObject({ nodeId: heading.id, property: 'font-size' });
+    expect(next[0].tracks[0].keys[0].at).toBe(0);
+    expect(next[0].tracks[0].keys[0].value).toBe(heading.props['font-size'] ?? expect.anything());
+  });
 });

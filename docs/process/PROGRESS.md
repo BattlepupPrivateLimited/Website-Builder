@@ -141,6 +141,11 @@
   clip picker in Interactions, WAAPI runtime entries (per-track keyframes,
   loop-aware), missing-clip export warnings, and Preview parity via
   WAAPI on canvas elements. A7 inspector affordances follow.
+- M9 A7 animate affordances (SPEC-0008 R9): "Key a property" section in the
+  lazy Animation panel lists the selected node's animatable properties —
+  one click creates/updates the track and sets a key at the playhead from
+  the current value (◆ marks already-keyed properties). Kept out of the
+  initial bundle to protect the strict budget.
 - M7.3 typed link destinations (SPEC-0006 R1/R2, #72): consumed
   `href-page-id`/`href-fragment` props resolved via `pageHref` at export
   (depth/root-alias-safe, fragment validation, `aria-current`), universal

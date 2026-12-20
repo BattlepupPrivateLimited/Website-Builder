@@ -102,5 +102,5 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] A4 Timeline editor (drawer Animation tab, transport/scrub/keyframes)
 - [x] A5 CSS keyframe export + reduced-motion override
 - [x] A6 `play-animation` action kind (WAAPI runtime) + Preview parity
-- [ ] A7 Inspector Animate affordances
+- [x] A7 Inspector Animate affordances
 - [ ] A8 Final styling pass (editor chrome polish, README/hero refresh)
