@@ -4,7 +4,7 @@ import { createNode } from '../core/document';
 import { createPage, createProject } from '../core/project';
 import { setOverride } from '../core/breakpoints';
 import { tokenRef } from '../core/tokens';
-import type { SceneNode } from '../core/types';
+import type { PropertyValue, SceneNode } from '../core/types';
 import { registerBuiltinNodes } from '../elements';
 import { unzipBytes, zipFiles } from '../lib/zip';
 import { exportSite } from './site';
@@ -426,7 +426,7 @@ describe('shared chrome (SPEC-0006 R4)', () => {
 });
 
 describe('form presets + publish warnings (SPEC-0006 M7.7)', () => {
-  function formPage(formProps: Record<string, unknown>, children: SceneNode[]) {
+  function formPage(formProps: Record<string, PropertyValue>, children: SceneNode[]) {
     const { project, pages, assets } = sampleProject();
     const form = {
       ...createNode('form'),
