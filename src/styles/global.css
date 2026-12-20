@@ -2026,6 +2026,46 @@ textarea:focus-visible,
   line-height: 1.5;
 }
 
+.collections-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.collection-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.collection-field-row,
+.collection-add-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.collection-field-row span {
+  flex: 1;
+  font-size: 12px;
+}
+
+.collection-add-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.collection-item {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* ---------------------------------------------------------- M4 project IO */
 
 .app-loading {

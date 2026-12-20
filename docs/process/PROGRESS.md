@@ -14,7 +14,8 @@
   computed polygon/star points, and Mask Shape clipping on appearance-bearing
   elements). Deferred by design: Connect-mode drag, custom
   code (ADR-gated), CMS collections (M10 candidate), deep exposing/RichText
-  nested-node editing, README screenshot refresh.
+  nested-node editing, README screenshot refresh. CMS collections shipped
+  as M10 v1 (SPEC-0009) on `feat/cms-collections`.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
   v1.2.0 (#53), v1.3.0 (#58) published; release PR #69 (v1.4.0) open.
   Post-M6 editor work #52–#68 shipped without milestone assignment.

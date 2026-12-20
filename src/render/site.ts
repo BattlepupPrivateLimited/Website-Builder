@@ -1,4 +1,5 @@
 import { composeChrome } from '../core/chrome';
+import { expandCollectionTemplate } from '../core/collections';
 import { expandComponentInstances } from '../core/components';
 import { uid } from '../core/document';
 import { resolveEffectiveProps, sortBreakpoints } from '../core/breakpoints';
@@ -1015,17 +1016,32 @@ export function exportSite(
   assetBytes: Record<string, Uint8Array>,
 ): SiteExport {
   const orderedPages: PageFile[] = [];
+  const expansionWarnings: string[] = [];
+  // Reserved slugs: every authored page slug (templates included — their
+  // base becomes the item prefix, and a collision means a skipped item).
+  const reservedSlugs = new Set<string>();
+  for (const entry of project.pages) {
+    const page = pages[entry.id];
+    if (page && page.kind !== 'print') reservedSlugs.add(page.slug);
+  }
   for (const entry of project.pages) {
     const page = pages[entry.id];
     if (!page) throw new Error(`Missing page file for entry "${entry.id}".`);
     // Print designs are not web pages (SPEC-0007 R9): excluded from the site
     // tree, sitemap and home/404 alias at this single filtering point.
     if (page.kind === 'print') continue;
+    // Collection templates (M10): replaced by one generated page per item.
+    if (page.collectionTemplate) {
+      const { pages: generated, warnings } = expandCollectionTemplate(project, page, reservedSlugs);
+      expansionWarnings.push(...warnings);
+      orderedPages.push(...generated);
+      continue;
+    }
     orderedPages.push(page);
   }
   if (orderedPages.length === 0) throw new Error('Cannot export a project with no web pages.');
 
-  const warnings: string[] = [];
+  const warnings: string[] = [...expansionWarnings];
   const manifestPaths = new Set((project.assets ?? []).map((a) => a.path));
 
   // Missing-bytes / dangling-reference warnings (deduplicated by path).

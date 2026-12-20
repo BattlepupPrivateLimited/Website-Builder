@@ -47,6 +47,7 @@ import {
 } from '../core/document';
 import { createPreset, type PresetKind } from '../elements/presets';
 import { assertValidPrintFormat, assertValidSlug, createPage, createProject } from '../core/project';
+import { getCollection } from '../core/collections';
 import {
   bundleFromSnapshot,
   filesToProject,
@@ -96,6 +97,7 @@ import {
   type InteractiveState,
   type NodeAction,
   type PageFile,
+  type ProjectFile,
   type PropertyValue,
   type SceneNode,
   type Token,
@@ -2224,6 +2226,24 @@ export function App() {
     [shouldCoalesce],
   );
 
+  const handleCollectionsChange = useCallback((collections: NonNullable<ProjectFile['collections']>) => {
+    const current = sessionRef.current;
+    const currentProject = current.history.present.project;
+    const nextProject: ProjectFile =
+      collections.length > 0 ? { ...currentProject, collections } : { ...currentProject, collections: undefined };
+    setSession(applyToProject(current, () => nextProject));
+  }, []);
+
+  const handleCollectionTemplate = useCallback((collectionId: string) => {
+    const current = sessionRef.current;
+    const currentPage = getActivePage(current);
+    const nextPage: PageFile = {
+      ...currentPage,
+      collectionTemplate: collectionId.trim() === '' ? undefined : { collectionId },
+    };
+    setSession(applyToActivePage(current, () => nextPage));
+  }, []);
+
   const handleSlugChange = useCallback((slug: string): string | undefined => {
     const current = sessionRef.current;
     const currentPage = getActivePage(current);
@@ -2625,6 +2645,13 @@ export function App() {
     return options;
   }, [effectiveRoot]);
 
+  const collectionFieldOptions = useMemo(() => {
+    const collectionId = page.collectionTemplate?.collectionId;
+    if (!collectionId) return [];
+    const collection = getCollection(project, collectionId);
+    return (collection?.fields ?? []).map((f) => ({ id: f.id, label: `${f.label} (${f.type})` }));
+  }, [page.collectionTemplate, project]);
+
   const pageGroups = useMemo(() => collectGroups(effectiveRoot), [effectiveRoot]);
   const uniqueCollisions = useMemo(() => uniqueNameCollisions(effectiveRoot), [effectiveRoot]);
   const connections = useMemo(
@@ -2988,6 +3015,7 @@ export function App() {
               }))}
               clips={page.animations?.map((clip) => ({ id: clip.id, name: clip.name }))}
               controlOptions={pageControlOptions}
+              collectionFieldOptions={collectionFieldOptions}
               onEditorMeta={handleEditorMeta}
               uniqueNameCollisions={uniqueCollisions}
               onAlign={(op) => alignOp(op)}
@@ -3113,6 +3141,8 @@ export function App() {
               onNavField={handlePageNavField}
               onCreateChromePreset={handleCreateChromePreset}
               onPageChrome={handlePageChrome}
+              onCollectionsChange={handleCollectionsChange}
+              onCollectionTemplate={handleCollectionTemplate}
             />
             </Suspense>
           </div>
