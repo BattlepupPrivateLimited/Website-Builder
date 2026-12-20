@@ -27,6 +27,8 @@ export enum PropertyHint {
   Url = 'url',
   /** Internal page picker (options supplied by the inspector page context). */
   PageLink = 'page-link',
+  /** Node-reference picker (options supplied as HTML ids by the inspector). */
+  NodeRef = 'node-ref',
 }
 
 /** Godot-style usage flags. Combine with bitwise OR. */

@@ -78,6 +78,8 @@ interface InspectorProps {
   pages?: readonly InspectorPageOption[];
   /** Page animation clips for play-animation actions (SPEC-0008 A6). */
   clips?: readonly { id: string; name: string }[];
+  /** Form controls by HTML id for label-for pickers (SPEC-0006 M7.7). */
+  controlOptions?: readonly { id: string; label: string }[];
   /** Align/distribute/z-order ops for positioned nodes (M6 #41). */
   onAlign?: (op: AlignOp) => void;
   /** Toggle editor visibility for this node (hierarchy eye equivalent). */
@@ -281,6 +283,7 @@ export function Inspector({
   pageNodes,
   pages,
   clips,
+  controlOptions,
   onAlign,
   onToggleHidden,
   focusProperty,
@@ -377,6 +380,7 @@ export function Inspector({
           badgeTone="accent"
           tokenGroups={tokenGroups}
           pages={pages}
+          controlOptions={controlOptions}
           onChange={(value) => onStateChange?.(stateTab, property.name, value)}
         />
       );
@@ -392,6 +396,7 @@ export function Inspector({
         badgeTone={badge?.tone}
         tokenGroups={tokenGroups}
         pages={pages}
+        controlOptions={controlOptions}
         focusSignal={
           focusProperty?.property === property.name ? focusProperty.signal : undefined
         }

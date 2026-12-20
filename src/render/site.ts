@@ -599,6 +599,24 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string
   const attributes = resolveAttributes(def, node);
   const content = resolveContent(def, node);
 
+  // Form providers (SPEC-0006 M7.7): Netlify/Formspree markup injected here;
+  // `provider`/`honeypot` are consumed props (no attr of their own).
+  const formInjected: string[] = [];
+  if (def.tag === 'form') {
+    const provider = stringProp(node, 'provider');
+    if (provider === 'netlify') {
+      attributes['data-netlify'] = 'true';
+      if (!attributes.name) attributes.name = `form-${sanitizeClassPart(node.id)}`;
+      formInjected.push(`<input type="hidden" name="form-name" value="${escapeAttr(attributes.name)}" />`);
+      if (node.props.honeypot === true) {
+        attributes['data-honeypot'] = 'bot-field';
+        formInjected.push('<input type="hidden" name="bot-field" />');
+      }
+    } else if (provider === 'formspree' && node.props.honeypot === true) {
+      formInjected.push('<input type="hidden" name="_gotcha" />');
+    }
+  }
+
   // Typed link destination (SPEC-0006 R1): a consumed page-id prop resolves
   // to a depth-correct href here; the authored href string stays the
   // external/asset fallback. A fragment without a page targets this page.
@@ -659,6 +677,9 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string
   for (const child of node.children) {
     if (isPseudoType(child.type)) continue;
     inner.push(renderNode(child, ctx, indent + 1));
+  }
+  if (formInjected.length > 0) {
+    inner.splice(0, 0, ...formInjected.map((injected) => `${pad}  ${injected}`));
   }
   if (inner.length === 0) return `${pad}${open}></${def.tag}>`;
   return `${pad}${open}>\n${inner.join('\n')}\n${pad}</${def.tag}>`;
@@ -893,6 +914,86 @@ function renderPageHtml(
 }
 
 /**
+ * Publish-readiness warnings (SPEC-0006 M7.7, reviewer F5/F8): duplicate
+ * element ids, dangling label `for`, unlabeled controls, skipped heading
+ * levels, multiple `<h1>`/`<main>`. Guidance only — warnings never block
+ * export, and common patterns (h2-first pages, no `<main>`) stay silent.
+ */
+function collectPublishWarnings(expanded: ExpandedPage, warnings: string[], warned: Set<string>): void {
+  const ctx = expanded.page.slug || 'home';
+  const warn = (key: string, message: string) => {
+    const dedupeKey = `${ctx}:${key}`;
+    if (warned.has(dedupeKey)) return;
+    warned.add(dedupeKey);
+    warnings.push(message);
+  };
+  const idCounts = new Map<string, number>();
+  const labelFors = new Set<string>();
+  const controls: { id: string; name: string; tag: string; type: string; inLabel: boolean }[] = [];
+  const headings: number[] = [];
+  let mainCount = 0;
+
+  const walk = (node: SceneNode, inLabel: boolean): void => {
+    const def = resolveNodeDef(node.type);
+    const id = stringProp(node, 'id');
+    if (id) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+    if (def.tag === 'label') {
+      const forValue = stringProp(node, 'for');
+      if (forValue) labelFors.add(forValue);
+    }
+    if (def.tag === 'main') mainCount += 1;
+    const headingMatch = /^h([1-6])$/.exec(def.tag);
+    if (headingMatch) headings.push(Number(headingMatch[1]));
+    if (def.tag === 'input' || def.tag === 'select' || def.tag === 'textarea') {
+      controls.push({
+        id,
+        name: stringProp(node, 'name'),
+        tag: def.tag,
+        type: def.tag === 'input' ? stringProp(node, 'type') || 'text' : def.tag,
+        inLabel,
+      });
+    }
+    const childInLabel = inLabel || def.tag === 'label';
+    for (const child of node.children) walk(child, childInLabel);
+  };
+  walk(expanded.baseRoot, false);
+
+  for (const [id, count] of idCounts) {
+    if (count > 1) warn(`dup:${id}`, `Duplicate element id "${id}" appears ${count} times on page "${ctx}".`);
+  }
+  for (const forValue of labelFors) {
+    if (!idCounts.has(forValue)) {
+      warn(`label:${forValue}`, `Label on page "${ctx}" points to missing control id "${forValue}".`);
+    }
+  }
+  for (const control of controls) {
+    if (['hidden', 'submit', 'button', 'reset', 'image'].includes(control.type)) continue;
+    const labeled = control.inLabel || (control.id !== '' && labelFors.has(control.id));
+    if (!labeled) {
+      warn(
+        `ctl:${control.id || control.name || control.tag}`,
+        `Form control <${control.tag}>${control.name ? ` name="${control.name}"` : ''} on page "${ctx}" has no associated label.`,
+      );
+    }
+  }
+  if (headings.length > 0 && headings[0] > 2) {
+    warn('first-heading', `First heading on page "${ctx}" is <h${headings[0]}> (expected <h1> or <h2>).`);
+  }
+  let h1Count = 0;
+  headings.forEach((level, index) => {
+    if (level === 1) h1Count += 1;
+    if (index > 0 && level > headings[index - 1] + 1) {
+      warn(
+        `skip:${index}`,
+        `Heading level skips from <h${headings[index - 1]}> to <h${level}> on page "${ctx}".`,
+      );
+    }
+  });
+  if (h1Count > 1) warn('multi-h1', `Page "${ctx}" has ${h1Count} <h1> elements (expected at most one).`);
+  if (mainCount > 1) warn('main', `Page "${ctx}" has ${mainCount} <main> elements (expected at most one).`);
+}
+
+/**
  * Export the whole project as a static file tree. Asset files are copied
  * for manifest entries that have bytes; missing referenced assets produce
  * warnings but never block the export (Q17).
@@ -949,6 +1050,9 @@ export function exportSite(
     });
     idsBySlug.set(exp.page.slug, ids);
   }
+
+  const publishWarned = new Set<string>();
+  for (const exp of expanded) collectPublishWarnings(exp, warnings, publishWarned);
 
   // Sanitized class names must stay unique across the shared stylesheet
   // (slugs a-b vs a/b, ids with separators) — fail loudly instead of

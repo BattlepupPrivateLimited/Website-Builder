@@ -43,6 +43,8 @@ describe('built-in element library', () => {
         if (property.name === 'href-page-id' || property.name === 'href-fragment') continue;
         // Radial placement props are consumed by core/radial.ts (SPEC-0008 A2).
         if (property.name.startsWith('radial-')) continue;
+        // Form provider/honeypot are consumed by the site renderer (SPEC-0006 M7.7).
+        if (property.name === 'provider' || property.name === 'honeypot') continue;
         // Pseudo content becomes the CSS `content` declaration (M6 #42).
         if ((def.type === 'pseudo-before' || def.type === 'pseudo-after') && property.name === 'content') continue;
         expect(
