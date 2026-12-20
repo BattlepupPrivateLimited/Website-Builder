@@ -3011,6 +3011,20 @@ export function App() {
               <div className="empty-glyph">◇</div>
               <h2>Nothing selected</h2>
               <p>Pick a node in the hierarchy or click something in the preview.</p>
+              <ul className="inspector-shortcuts">
+                <li>
+                  <kbd>+</kbd> in the hierarchy adds elements, presets and components
+                </li>
+                <li>
+                  <kbd>Ctrl+G</kbd> groups the selection · <kbd>Ctrl+Z</kbd> undo
+                </li>
+                <li>
+                  <kbd>Alt</kbd>-drag moves visually · <kbd>Space</kbd>-drag pans the canvas
+                </li>
+                <li>
+                  The bottom drawer holds tokens, assets and the animation timeline
+                </li>
+              </ul>
             </div>
           )}
         </aside>

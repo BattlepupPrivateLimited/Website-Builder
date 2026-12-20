@@ -81,6 +81,7 @@ gated on a security ADR; CMS collections deferred to an M8 candidate.
 a functional carousel exports to a folder and renders correctly standalone on
 any static host; e2e golden flows cover the publish paths. — Owner decisions
 confirmed 2026-12-18 (links first tranche); GitHub milestone #8, issue #70.
+— Met (#121, 2026-12-20).
 
 ## M8 - Editor layout, print & tokens (proposed, SPEC-0007 draft)
 
@@ -91,8 +92,7 @@ against Godot 4, Figma variables and MDN Paged Media; decisions pending.
 
 **Exit:** tokens/assets edited in the bottom drawer; a flyer builds on a
 true-size clipped A4 sheet and exports as one print-true HTML file; every
-token shows its usages and jumps to them. — Confirmed 2026-12-18; GitHub
-milestone #9, issue #77.
+token shows its usages and jumps to them. — Met (#119/#117, 2026-12-20; GitHub milestone #9 closed at programme closeout).
 
 ## M9 - Motion & radial layout (proposed, SPEC-0008)
 
@@ -102,5 +102,5 @@ recovery, and a final editor styling pass on finished shapes.
 
 **Exit:** children arrange on a ring identically in canvas and export; a
 clip scrubs, plays and loops in the timeline and exports as `@keyframes`
-with a reduced-motion override. — Agent-directed per owner instruction
-2026-12-18 (autonomous, industry-practice-led).
+with a reduced-motion override. — Met (A1–A8 through #121 + final styling pass, 2026-12-20; GitHub milestone
+#10 closed at programme closeout).

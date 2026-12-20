@@ -106,4 +106,4 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] A5 CSS keyframe export + reduced-motion override
 - [x] A6 `play-animation` action kind (WAAPI runtime) + Preview parity
 - [x] A7 Inspector Animate affordances
-- [ ] A8 Final styling pass (editor chrome polish, README/hero refresh)
+- [x] A8 Final styling pass (editor chrome polish; README/hero screenshot refresh deferred to next release-docs pass)
