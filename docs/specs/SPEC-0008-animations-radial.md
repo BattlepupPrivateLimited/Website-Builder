@@ -1,7 +1,6 @@
 # SPEC-0008: Radial container, animation clips & timeline
 
-- **Status**: accepted (owner directive 2026-12-18: proceed autonomously on
-  industry practice; no further confirmation rounds for this spec)
+- **Status**: implemented (accepted agent-side per owner directive 2026-12-18)
 - **Owner**: maintainer (agent-executed), user (direction)
 - **Milestone**: M9 - Motion & radial layout (GitHub milestone #10)
 - **Issues**: #78 (tracking, milestone #10)

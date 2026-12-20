@@ -777,6 +777,11 @@ const BreakpointFrame = memo(function BreakpointFrame({
                   style={{ inset: `${(printFormat.marginMm * 96) / 25.4}px` }}
                 />
               )}
+              {!printFormat && page.root.children.length === 0 && !previewMode && (
+                <div className="canvas-empty-hint" aria-hidden>
+                  Empty page — use + in the hierarchy to add elements
+                </div>
+              )}
               {selectionBoxes.map((selectionBox) => (
                 <div
                   key={selectionBox.id}

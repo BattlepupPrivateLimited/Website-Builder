@@ -6,27 +6,18 @@
 
 ## Now
 
-- **Milestone**: M7 - Publish-ready sites (GitHub milestone #8) — SPEC-0006
-  accepted 2026-12-18 on branch `docs/spec-0006-m7-publish-ready`. Owner
-  decisions: links first; signals presentation-only; rich text as nested
-  inline nodes; deep exposing sequenced; groups/`%` + style-preset defaults
-  adopted; custom code ADR-gated. Tracking issue #70; stray M4 milestone #5
-  closed.
-- **SPEC-0008 (proposed M9)**: radial container + animation clips/timeline
-  accepted agent-side per owner directive 2026-12-18 (autonomous,
-  industry-practice-led; final styling pass last). Research: MDN CSS
-  Animations/WAAPI, Godot AnimationPlayer.
-- **SPEC-0007 / M8 (GitHub milestone #9, tracking #77)**: bottom drawer /
-  print formats / token-resource editor accepted 2026-12-18. Decisions:
-  Godot-style folded drawer, centre-column (hierarchy owns the left panel),
-  print = PageFile kind + standalone HTML, margin-only v1, token dependency
-  graph now (list retained), token IDs immutable v1. First slice S1 drawer.
+- **Milestone**: Programme complete — M7 (milestone #8), M8 (#9) and M9 (#10)
+  all slices merged through #121 plus the A8 styling pass on
+  `style/final-pass`. Next: release via release-please (v1.5.0 line covers
+  #69+), then maintenance. Deferred by design: Connect-mode drag, custom
+  code (ADR-gated), CMS collections (M10 candidate), deep exposing/RichText
+  nested-node editing, README screenshot refresh.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
   v1.2.0 (#53), v1.3.0 (#58) published; release PR #69 (v1.4.0) open.
   Post-M6 editor work #52–#68 shipped without milestone assignment.
-  Baseline verified 2026-12-18: 300 Vitest tests + 9 Playwright golden
-  flows green, `npm run build` green; JS bundle 137.8 kB gzip over the
-  130 kB budget (warn-only, see SPEC-0006 R11).
+  Programme baseline verified 2026-12-20: 387 Vitest tests + 14 Playwright
+  golden flows green, `npm run build` green, strict bundle budget green
+  (initial JS 126.4 kB / 130 kB, CSS 7.7 / 8 kB).
 
 ## Done
 
