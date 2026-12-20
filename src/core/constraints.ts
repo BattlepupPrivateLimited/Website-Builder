@@ -17,6 +17,18 @@ import { isPseudoType, type SceneNode } from './types';
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'link', 'meta', 'source', 'col', 'wbr']);
 
+/**
+ * Phrasing containers (HTML content model): `<p>` and headings may only
+ * contain phrasing content — browsers auto-close them before block
+ * children, which breaks both the canvas (hydration errors) and exports.
+ */
+const PHRASING_CONTAINER_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const PHRASING_TAGS = new Set([
+  'a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'em', 'i', 'img',
+  'input', 'kbd', 'label', 'mark', 'q', 'ruby', 's', 'samp', 'select', 'small',
+  'span', 'strong', 'sub', 'sup', 'textarea', 'time', 'u', 'var', 'wbr', 'audio', 'video',
+]);
+
 /** Tags whose elements cannot render children in HTML at all. */
 export function isVoidTag(tag: string): boolean {
   return VOID_TAGS.has(tag);
@@ -58,6 +70,9 @@ export function parentViolation(parent: SceneNode, childType: string): string | 
     return `${childDef.label} must be placed inside ${allowed
       .map((t) => resolveNodeDef(t).label)
       .join(' or ')} — ${parentDef.label} is not a valid parent.`;
+  }
+  if (PHRASING_CONTAINER_TAGS.has(parentDef.tag) && !PHRASING_TAGS.has(childDef.tag)) {
+    return `${parentDef.label} (${parentDef.tag}) can only contain text and phrasing elements — ${childDef.label} (${childDef.tag}) is not one.`;
   }
   return null;
 }

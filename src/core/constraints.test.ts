@@ -83,4 +83,24 @@ describe('hybrid nesting constraints (SPEC-0005 Req 8/9)', () => {
     expect(pastedIds).toHaveLength(0);
     expect(skipped[0]).toContain('List Item');
   });
+
+  it('blocks block children inside phrasing containers (p/headings) but allows phrasing runs', () => {
+    const paragraph = createNode('paragraph');
+    expect(parentViolation(paragraph, 'paragraph')).toContain('phrasing');
+    expect(parentViolation(paragraph, 'stack')).toContain('phrasing');
+    expect(parentViolation(createNode('heading'), 'heading')).toContain('phrasing');
+    expect(canBeChildOf(paragraph, 'span')).toBe(true);
+    expect(canBeChildOf(paragraph, 'strong')).toBe(true);
+    expect(canBeChildOf(paragraph, 'link')).toBe(true);
+    expect(canBeChildOf(createNode('stack'), 'paragraph')).toBe(true);
+  });
+
+  it('insertNode throws for a block child under a paragraph; grandfathered nesting only warns', () => {
+    const paragraph = { ...createNode('paragraph'), children: [createNode('paragraph')] };
+    const root = pageWith(paragraph);
+    expect(findConstraintViolations(root).map((v) => v.message).join(' ')).toContain('phrasing');
+    expect(() => insertNode(root, paragraph.id, createNode('stack'))).toThrow(/phrasing/);
+    const inserted = insertNode(root, paragraph.id, createNode('strong'));
+    expect(findNode(inserted, paragraph.id)?.children).toHaveLength(2);
+  });
 });
