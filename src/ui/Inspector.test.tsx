@@ -85,6 +85,17 @@ describe('contextual inspector controls', () => {
     expect(isContextuallyVisible(prop('order'), 'block', 'flex')).toBe(true);
     expect(isContextuallyVisible(prop('flex-grow'), 'block', '')).toBe(false);
   });
+
+  it('shows per-edge offsets only for edges pinned by the anchor (R15)', () => {
+    expect(isContextuallyVisible(prop('offset-left'), 'block', undefined, '')).toBe(false);
+    expect(isContextuallyVisible(prop('offset-left'), 'block', undefined, 'top-left')).toBe(true);
+    expect(isContextuallyVisible(prop('offset-right'), 'block', undefined, 'top-left')).toBe(false);
+    expect(isContextuallyVisible(prop('offset-top'), 'block', undefined, 'top-center')).toBe(true);
+    expect(isContextuallyVisible(prop('offset-left'), 'block', undefined, 'center')).toBe(false);
+    for (const edge of ['offset-left', 'offset-right', 'offset-top', 'offset-bottom']) {
+      expect(isContextuallyVisible(prop(edge), 'block', undefined, 'stretch')).toBe(true);
+    }
+  });
 });
 
 describe('Inspector breakpoint editing', () => {

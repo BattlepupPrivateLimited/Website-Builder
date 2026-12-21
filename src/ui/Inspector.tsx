@@ -20,7 +20,7 @@ import {
   type TokenGroup,
 } from '../core/types';
 import { InspectorField } from './InspectorField';
-import { AlignGrid } from './AlignGrid';
+import { AlignGrid, AnchorGrid } from './AlignGrid';
 import { ArrangeControls } from './ArrangeControls';
 import { isPositionedNode, type AlignCell, type ArrangeCommand } from './arrange';
 
@@ -174,19 +174,59 @@ function groupProperties(properties: PropertyDef[]): [string, PropertyDef[]][] {
   return [...groups.entries()].sort(([a], [b]) => orderOf(a) - orderOf(b));
 }
 
+type AnchorEdge = 'top' | 'right' | 'bottom' | 'left';
+
+/** Edges pinned by an anchor value (stretch pins all four; center pins none). */
+function pinnedAnchorEdges(anchor: string): AnchorEdge[] {
+  if (anchor === 'stretch') return ['top', 'right', 'bottom', 'left'];
+  if (!anchor) return [];
+  const edges: AnchorEdge[] = [];
+  if (anchor.startsWith('top-')) edges.push('top');
+  if (anchor.startsWith('bottom-')) edges.push('bottom');
+  if (anchor.startsWith('center-') || anchor === 'center') {
+    if (anchor.endsWith('-left')) edges.push('left');
+    if (anchor.endsWith('-right')) edges.push('right');
+  }
+  if (anchor === 'top-left' || anchor === 'bottom-left') edges.push('left');
+  if (anchor === 'top-right' || anchor === 'bottom-right') edges.push('right');
+  return edges;
+}
+
+const OFFSET_EDGE_PROPS: Record<string, AnchorEdge> = {
+  'offset-top': 'top',
+  'offset-right': 'right',
+  'offset-bottom': 'bottom',
+  'offset-left': 'left',
+};
+
+/** Props consumed from base props at export (never breakpoint-overridden). */
+function isStructuralProperty(name: string): boolean {
+  return (
+    name === 'href-page-id' ||
+    name === 'href-fragment' ||
+    name === 'provider' ||
+    name === 'bind-field' ||
+    name === 'honeypot'
+  );
+}
+
 /**
  * Contextual visibility (Req 20): flex-only and grid-only controls follow the
  * node's display (container props) or its parent's display (item props).
  * Shared props (gap/justify/align/align-content, align-self/order) show for
  * both. An unknown parent (`undefined`) keeps item props visible; an explicit
- * empty parent display (the page root) hides them.
+ * empty parent display (the page root) hides them. Per-edge offset props
+ * (R15) show only for edges pinned by the node's anchor.
  */
 export function isContextuallyVisible(
   property: PropertyDef,
   display: string,
   parentDisplay?: string,
+  anchor = '',
 ): boolean {
   const name = property.name;
+  const edge = OFFSET_EDGE_PROPS[name];
+  if (edge) return pinnedAnchorEdges(anchor).includes(edge);
   const ownFlex = isFlexDisplay(display);
   const ownGrid = isGridDisplay(display);
   if (FLEX_ONLY_CONTAINER_PROPS.has(name)) return ownFlex;
@@ -350,6 +390,7 @@ export function Inspector({
     resolveProperty(node, breakpoints, active.id, property).source === active.id;
 
   const ownDisplay = String(effectiveProps.display ?? def.baseStyle?.display ?? '');
+  const ownAnchor = String(effectiveProps.anchor ?? '');
   // Positioning controls only make sense for a placed node; stack order is
   // always available (z-index also applies to flex/grid items).
   const positioned = isPositionedNode(node, effectiveProps);
@@ -357,7 +398,7 @@ export function Inspector({
   // Overrides-only = overridden at the active breakpoint; disabled at Base.
   const needle = propertyQuery.trim().toLowerCase();
   const visibleProperties = def.properties.filter(isInspectorProperty).filter((property) => {
-    if (!isContextuallyVisible(property, ownDisplay, parentDisplay)) return false;
+    if (!isContextuallyVisible(property, ownDisplay, parentDisplay, ownAnchor)) return false;
     if (
       needle &&
       !`${property.label} ${property.name}`.toLowerCase().includes(needle)
@@ -389,6 +430,16 @@ export function Inspector({
     onActionsChange(actions.map((a, i) => (i === index ? { ...a, ...patch } : a)));
   };
 
+  const writeProperty = (property: string, value: unknown) => {
+    if (stateTab !== 'default') {
+      onStateChange?.(stateTab, property, value);
+    } else if (active && !isStructuralProperty(property)) {
+      onChangeAtBreakpoint(active.id, property, value);
+    } else {
+      onChange(property, value);
+    }
+  };
+
   const renderField = (property: PropertyDef) => {
     if (stateTab !== 'default') {
       const stateValue = node.stateProps?.[stateTab]?.[property.name];
@@ -409,12 +460,7 @@ export function Inspector({
     // Structural props (link destinations, form provider) are consumed from
     // base props at export, so they always read/write base regardless of
     // scope — a breakpoint override here would silently never export.
-    const isStructural =
-      property.name === 'href-page-id' ||
-      property.name === 'href-fragment' ||
-      property.name === 'provider' ||
-      property.name === 'bind-field' ||
-      property.name === 'honeypot';
+    const isStructural = isStructuralProperty(property.name);
     const badge = isStructural ? null : badgeFor(property);
     const overriddenHere = !isStructural && active !== null && badge?.tone === 'accent';
     return (
@@ -523,8 +569,8 @@ export function Inspector({
               type="button"
               className="button ghost node-visibility-toggle"
               aria-pressed={!node.editor?.hidden}
-              aria-label={node.editor?.hidden ? 'Show node' : 'Hide node'}
-              title={node.editor?.hidden ? 'Show on canvas' : 'Hide from canvas (still exported)'}
+              aria-label={node.editor?.hidden ? 'Show node in editor' : 'Hide node in editor (still exports)'}
+              title={node.editor?.hidden ? 'Show in editor' : 'Hide in editor (still exports)'}
               onClick={onToggleHidden}
             >
               <span aria-hidden>{node.editor?.hidden ? '◌' : '◉'}</span>{' '}
@@ -547,6 +593,10 @@ export function Inspector({
 
       {onAlign && (
         <InspectorGroup id="align-order" title="Position & order" ariaLabel="Align and order">
+          <div className="inspector-anchor-block">
+            <span className="arrange-group-label">Anchor</span>
+            <AnchorGrid value={ownAnchor} onPick={(anchor) => writeProperty('anchor', anchor)} />
+          </div>
           {positioned && (
             <>
               <AlignGrid onPick={(cell) => onAlign(`align-${cell}`)} />
@@ -694,6 +744,34 @@ export function Inspector({
           title={group}
           defaultCollapsed={group === 'Advanced'}
         >
+          {group === 'Flex Item' && onArrange && (
+            <div className="sizing-presets" role="group" aria-label="Sizing presets">
+              <button
+                type="button"
+                className="anchor-preset-button"
+                title="Fill the available space on both axes (flex-grow 1, basis 0%, stretch)"
+                onClick={() => onArrange('size-fill')}
+              >
+                Fill
+              </button>
+              <button
+                type="button"
+                className="anchor-preset-button"
+                title="Expand along the parent flex direction (flex-grow 1)"
+                onClick={() => onArrange('size-expand')}
+              >
+                Expand
+              </button>
+              <button
+                type="button"
+                className="anchor-preset-button"
+                title="Shrink-wrap content (no grow, no shrink, auto basis)"
+                onClick={() => onArrange('size-shrink-wrap')}
+              >
+                Shrink-wraps
+              </button>
+            </div>
+          )}
           {groupProps.map(renderField)}
         </InspectorGroup>
       ))}

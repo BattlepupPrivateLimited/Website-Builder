@@ -125,6 +125,20 @@ M3 UI: `InspectorField` renders a Raw/Token picker (`tokenGroups` prop) on
 string/color/CssLength fields (`isTokenEligible`); bound values show the token
 name + `var(--…)` chip, detaching writes the token's current value.
 
+## Token dependency graph (`src/core/token-graph.ts`)
+
+```ts
+tokenValueVarRefs(value): string[]                       // var(--…) names in a value
+tokenDependencyMap(tokens): Map<string, string[]>        // direct aliases (no self refs)
+transitiveTokenAliases(tokens, tokenId): string[]        // BFS, cycle-safe, nearest first
+tokenBlastRadius(tokens, usages, tokenId): TokenBlastRadius  // direct + alias uses
+rankTokenHubs(tokens, usages): TokenHubRank[]            // highest blast radius first
+```
+
+Lazy-drawer-only (imported by `TokenPanel`), kept separate from `tokens.ts`
+so it stays out of the initial bundle. `TokenUsageEntry`/`collectTokenUsages`
+remain in `tokens.ts`.
+
 ## Components (`src/core/components.ts`)
 
 ```ts
@@ -177,7 +191,7 @@ resolveStyle(def, node, props?): Record<string, string>     // CSS declarations
 resolveAttributes(def, node, props?): Record<string, string>
 resolveContent(def, node, props?): string | null
 renderNodeToHtml(node): string
-resolveAnchorStyle(props): { declarations, translate? }     // M6 anchor -> inset
+resolveAnchorStyle(props): { declarations, translate? }     // M6 anchor -> inset; M7.8 per-edge offsets
 resolveTransform(props): string                             // M6 component composition
 stateStyleDeclarations(def, node, state): Record<string,string>  // M6 state layers
 pseudoStyleDeclarations(pseudoNode, props?): Record<string,string> // M6 ::before/::after

@@ -87,19 +87,27 @@ and non-active canvas frames rendered inert/out of the tab order.
 
 ## Project design tokens (editor patterns)
 
-- Left-panel "Design tokens" section, always visible below Pages.
+- Bottom-drawer "Tokens" tab (SPEC-0007 S1–S3): list on the left, selected
+  token inspector on the right with where-used jumps and dependency graph in
+  the maximized drawer.
 - Group headings over token cards: swatch (color types) + name + value (with colour
   input for hex colours), token id as read-only accent code, type select
   (color/spacing/font-size/radius/shadow/other), description. Ids never edit inline.
 - Reference count under a token when used (>0); delete confirms with the count.
+- Token dependency graph (S7): token values may alias other tokens via
+  `var(--…)`. The maximized token editor shows direct/transitive aliases,
+  clickable usage entries, a "Top hubs by blast radius" ranking and a
+  transitive blast-radius total; reference counts and the delete confirmation
+  include uses of alias tokens (via lazy `core/token-graph.ts`).
 - Add-token form derives the id (`group/name-slug`) and previews it before creating;
   core validation errors render inline as role=alert.
 
 ## Component patterns
 
-- Left-panel "Components" section: create-from-selection (name + exposed-prop
-  checkboxes), create-blank, then one card per definition: name input, instance/slot
-  counts, Insert / Open subscene / Delete, exposed-props disclosure.
+- Component management opens from the hierarchy **⋯** menu in a dialog:
+  create-from-selection (name + exposed-prop checkboxes), create-blank, then
+  one card per definition: name input, instance/slot counts, Insert / Open
+  subscene / Delete, exposed-props disclosure.
 - Delete is disabled while instances exist, with the count and remediation hint
   (detach or delete instances first).
 - Instance inspector: exposed properties as normal fields (accent badge "Overridden
@@ -204,9 +212,13 @@ and non-active canvas frames rendered inert/out of the tab order.
 - **Hierarchy**: topmost section of the left panel (above Pages); dashed
   indent guides per depth level, Expand/Collapse all in the header, selection
   auto-scrolls into view. Each row has an eye toggle (◉ shown / ◌ hidden,
-  `aria-pressed`) mirrored in the inspector header. Hidden nodes are dimmed in
-  the hierarchy and skipped on the canvas, but stay in the model, export and
-  Preview.
+  `aria-pressed`) mirrored in the inspector header; the control is labelled
+  "Hide node in editor (still exports)" so it cannot be mistaken for
+  publish-time visibility. Hidden nodes are dimmed in the hierarchy and
+  skipped on the canvas, but stay in the model, export and Preview. Rows whose
+  effective `display` is `none` at the active scope (breakpoint override
+  included) get a `display:none` badge and struck-through label; print pages
+  resolve at base scope.
 - **Spacing and Expand**: new elements start with zero padding/margin (the
   scene also resets user-agent spacing, so authored values are the only
   spacing). Spacing holds the padding/margin shorthands plus gap/row-gap/
@@ -214,6 +226,20 @@ and non-active canvas frames rendered inert/out of the tab order.
   spacing group so they do not read as duplicate fields. Every node has an
   **Expand** field (stored as `flex-grow`) that fills free space along the
   parent flex direction.
+- **Sizing chips (R14)**: the Size group leads with Fill / Expand / Shrink-wrap
+  chips that write flex sizing as ordinary prop edits (Fill: grow 1 + basis 0%
+  + stretch; Expand: grow 1; Shrink-wrap: basis auto). Min/max width and
+  height fields sit beside the width/height controls for all elements.
+- **Pointer events / click-through (R13)**: `pointer-events: none` nodes get a
+  dashed outline plus a "click-through" chip on the canvas (edit mode only,
+  never Preview/export) and a matching `click-through` chip in the hierarchy,
+  both derived from effective props at the active scope.
+- **Anchors (R15)**: the 9-point anchor grid offers None / 9 cells / Stretch
+  presets; per-edge offsets (`offset-left/right/top/bottom`) override the
+  shared `offset-x/y` on pinned edges so drags and align commands keep each
+  edge independent (right/bottom edges invert the sign). Pixel drag and
+  align/distribute use the same edge-aware shift helper, and arrange commands
+  write breakpoint overrides when a non-base breakpoint is active.
 - **Overflow editing**: while editing, clip/scroll containers render open with
   a dashed edge marking where the real site clips; the breakpoint frame keeps
   its dashed viewport outline at the top and content extends downwards. Only

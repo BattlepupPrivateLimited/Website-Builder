@@ -14,6 +14,13 @@ import {
   tokensToCss,
   upsertToken,
 } from './tokens';
+import {
+  rankTokenHubs,
+  tokenBlastRadius,
+  tokenDependencyMap,
+  tokenValueVarRefs,
+  transitiveTokenAliases,
+} from './token-graph';
 import type { PageFile, SceneNode, TokenGroup } from './types';
 
 const groups: TokenGroup[] = [
@@ -257,5 +264,77 @@ describe('collectTokenUsages (SPEC-0007 R10)', () => {
   it('returns an empty map for an empty project', () => {
     const project = createProject({ id: 'p', name: 'Empty', pages: [] });
     expect(collectTokenUsages(project, {}).size).toBe(0);
+  });
+});
+
+describe('token dependency graph (SPEC-0007 S7)', () => {
+  const chain: TokenGroup[] = [
+    {
+      id: 'color',
+      name: 'Color',
+      tokens: [
+        { id: 'color/base', name: 'Base', value: '#123456' },
+        { id: 'color/mid', name: 'Mid', value: 'var(--color-base)' },
+        { id: 'color/leaf', name: 'Leaf', value: '1px solid var(--color-mid)' },
+        { id: 'color/loop-a', name: 'Loop A', value: 'var(--color-loop-b)' },
+        { id: 'color/loop-b', name: 'Loop B', value: 'var(--color-loop-a)' },
+        { id: 'color/solo', name: 'Solo', value: '#fff' },
+      ],
+    },
+  ];
+  const tokens = allTokens(chain);
+
+  it('extracts var() references and direct dependency edges', () => {
+    expect(tokenValueVarRefs('1px solid var(--color-base) var( --space-sm )')).toEqual([
+      '--color-base',
+      '--space-sm',
+    ]);
+    expect(tokenValueVarRefs('#fff')).toEqual([]);
+    const deps = tokenDependencyMap(tokens);
+    expect(deps.get('color/mid')).toEqual(['color/base']);
+    expect(deps.get('color/leaf')).toEqual(['color/mid']);
+    expect(deps.has('color/base')).toBe(false);
+  });
+
+  it('computes transitive alias chains and survives cycles', () => {
+    expect(transitiveTokenAliases(tokens, 'color/base')).toEqual(['color/mid', 'color/leaf']);
+    expect(transitiveTokenAliases(tokens, 'color/mid')).toEqual(['color/leaf']);
+    expect(transitiveTokenAliases(tokens, 'color/leaf')).toEqual([]);
+    expect(transitiveTokenAliases(tokens, 'color/loop-a')).toEqual(['color/loop-b']);
+    expect(transitiveTokenAliases(tokens, 'color/solo')).toEqual([]);
+  });
+
+  it('reports blast radius including alias usages and ranks hubs', () => {
+    const entry = (tokenId: string, nodeId: string) => ({
+      tokenId,
+      nodeId,
+      nodeName: nodeId,
+      nodeType: 'heading',
+      property: 'color',
+      kind: 'prop' as const,
+    });
+    const usages = new Map([
+      ['color/base', [entry('color/base', 'a')]],
+      ['color/mid', [entry('color/mid', 'b')]],
+      ['color/leaf', [entry('color/leaf', 'c'), entry('color/leaf', 'd')]],
+    ]);
+    const blast = tokenBlastRadius(tokens, usages, 'color/base');
+    expect(blast.directEntries).toHaveLength(1);
+    expect(blast.aliasIds).toEqual(['color/mid', 'color/leaf']);
+    expect(blast.aliasEntries.map((e) => e.tokenId)).toEqual(['color/mid', 'color/leaf']);
+    expect(blast.totalUses).toBe(4);
+
+    const ranking = rankTokenHubs(tokens, usages);
+    expect(ranking[0]).toMatchObject({
+      tokenId: 'color/base',
+      directUses: 1,
+      aliasUses: 3,
+      totalUses: 4,
+    });
+    expect(ranking.find((r) => r.tokenId === 'color/leaf')).toMatchObject({
+      directUses: 2,
+      aliasUses: 0,
+      totalUses: 2,
+    });
   });
 });

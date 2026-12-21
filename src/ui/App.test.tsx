@@ -57,12 +57,13 @@ describe('App shell (arrange)', () => {
     fireEvent.click(row.querySelector('.tree-row') ?? row);
 
     // Body defaults to flex column, so arranging as grid is a visible change.
+    // Default scope is the mobile breakpoint, so the patch is an override.
     fireEvent.click(await screen.findByRole('button', { name: 'Arrange as grid' }));
-    expect((screen.getByLabelText('Display') as HTMLSelectElement).value).toBe('grid');
+    expect((screen.getByLabelText(/^Display/) as HTMLSelectElement).value).toBe('grid');
 
     const undo = screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement;
     expect(undo.disabled).toBe(false);
     fireEvent.click(undo);
-    expect((screen.getByLabelText('Display') as HTMLSelectElement).value).toBe('flex');
+    expect((screen.getByLabelText(/^Display/) as HTMLSelectElement).value).toBe('flex');
   });
 });

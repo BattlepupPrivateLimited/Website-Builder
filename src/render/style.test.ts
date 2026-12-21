@@ -187,4 +187,69 @@ describe('token-valued properties in rendering', () => {
     expect(resolveContent(def, node({ text: tokenRef('copy/greeting') }))).toBe('var(--copy-greeting)');
     expect(resolveContent(def, node({ text: 'Hello' }))).toBe('Hello');
   });
+
+  it('supports min/max size props and per-edge anchor offsets', () => {
+    const sizingDef: NodeDef = {
+      type: 'test/sized',
+      label: 'Sized',
+      category: 'Test',
+      tag: 'div',
+      properties: [
+        exportedProp({ name: 'min-width', label: 'Min Width', type: 'string', default: '', css: 'min-width' }),
+        exportedProp({ name: 'max-width', label: 'Max Width', type: 'string', default: '', css: 'max-width' }),
+        exportedProp({ name: 'min-height', label: 'Min Height', type: 'string', default: '', css: 'min-height' }),
+        exportedProp({ name: 'max-height', label: 'Max Height', type: 'string', default: '', css: 'max-height' }),
+        exportedProp({ name: 'anchor', label: 'Anchor', type: 'enum', default: '' }),
+        exportedProp({ name: 'offset-x', label: 'Offset X', type: 'string', default: '0px' }),
+        exportedProp({ name: 'offset-y', label: 'Offset Y', type: 'string', default: '0px' }),
+        exportedProp({ name: 'offset-left', label: 'Offset Left', type: 'string', default: '' }),
+        exportedProp({ name: 'offset-right', label: 'Offset Right', type: 'string', default: '' }),
+        exportedProp({ name: 'offset-top', label: 'Offset Top', type: 'string', default: '' }),
+        exportedProp({ name: 'offset-bottom', label: 'Offset Bottom', type: 'string', default: '' }),
+        exportedProp({ name: 'top', label: 'Top', type: 'string', default: '', css: 'top' }),
+        exportedProp({ name: 'right', label: 'Right', type: 'string', default: '', css: 'right' }),
+        exportedProp({ name: 'bottom', label: 'Bottom', type: 'string', default: '', css: 'bottom' }),
+        exportedProp({ name: 'left', label: 'Left', type: 'string', default: '', css: 'left' }),
+      ],
+    };
+    expect(
+      resolveStyle(
+        sizingDef,
+        node({ 'min-width': '120px', 'max-width': '480px', 'min-height': '40px', 'max-height': '90vh' }),
+      ),
+    ).toEqual({
+      'min-width': '120px',
+      'max-width': '480px',
+      'min-height': '40px',
+      'max-height': '90vh',
+    });
+    // Per-edge offsets override the shared X/Y offset on pinned edges only.
+    expect(
+      resolveStyle(
+        sizingDef,
+        node({
+          anchor: 'stretch',
+          'offset-x': '4px',
+          'offset-y': '8px',
+          'offset-left': '12px',
+          'offset-right': '20px',
+          'offset-top': '2px',
+          'offset-bottom': '16px',
+        }),
+      ),
+    ).toEqual({
+      position: 'absolute',
+      top: '2px',
+      right: '20px',
+      bottom: '16px',
+      left: '12px',
+    });
+    expect(
+      resolveStyle(sizingDef, node({ anchor: 'top-left', 'offset-x': '4px', 'offset-y': '8px', 'offset-left': '12px' })),
+    ).toEqual({
+      position: 'absolute',
+      top: '8px',
+      left: '12px',
+    });
+  });
 });

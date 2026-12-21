@@ -109,6 +109,94 @@ describe('TokenPanel resource editor (SPEC-0007 S3)', () => {
     );
   });
 
+  it('shows transitive blast radius and top hubs in the graph (S7)', () => {
+    const aliasGroups: TokenGroup[] = [
+      {
+        id: 'color',
+        name: 'Color',
+        tokens: [
+          { id: 'color/base', name: 'Base', value: '#123456', type: 'color' },
+          { id: 'color/alias', name: 'Alias', value: 'var(--color-base)', type: 'color' },
+        ],
+      },
+    ];
+    const aliasUsages = new Map<string, TokenUsageEntry[]>([
+      [
+        'color/base',
+        [
+          {
+            tokenId: 'color/base',
+            pageId: 'home',
+            pageName: 'Home',
+            nodeId: 'h1',
+            nodeName: 'Title',
+            nodeType: 'heading',
+            property: 'color',
+            kind: 'prop',
+          },
+        ],
+      ],
+      [
+        'color/alias',
+        [
+          {
+            tokenId: 'color/alias',
+            pageId: 'home',
+            pageName: 'Home',
+            nodeId: 'p1',
+            nodeName: 'Body',
+            nodeType: 'paragraph',
+            property: 'background-color',
+            kind: 'prop',
+          },
+        ],
+      ],
+    ]);
+    render(
+      <TokenPanel bare groups={aliasGroups} onUpsert={vi.fn()} onRemove={vi.fn()} usages={aliasUsages} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Graph' }));
+    expect(screen.getByText(/1 direct use · 1 alias token · 2 affected in total/)).toBeTruthy();
+    expect(screen.getByText('Alias · Alias')).toBeTruthy();
+    expect(screen.getByText('Top hubs by blast radius')).toBeTruthy();
+    // The alias usage is clickable in the graph and attributed to its node.
+    expect(screen.getByTitle(/Body · background-color/)).toBeTruthy();
+  });
+
+  it('warns about alias blast radius when deleting a referenced token (S7)', () => {
+    const aliasGroups: TokenGroup[] = [
+      {
+        id: 'color',
+        name: 'Color',
+        tokens: [
+          { id: 'color/base', name: 'Base', value: '#123456', type: 'color' },
+          { id: 'color/alias', name: 'Alias', value: 'var(--color-base)', type: 'color' },
+        ],
+      },
+    ];
+    const entry = (tokenId: string, nodeId: string): TokenUsageEntry => ({
+      tokenId,
+      pageId: 'home',
+      pageName: 'Home',
+      nodeId,
+      nodeName: nodeId,
+      nodeType: 'heading',
+      property: 'color',
+      kind: 'prop',
+    });
+    const aliasUsages = new Map<string, TokenUsageEntry[]>([
+      ['color/base', [entry('color/base', 'a')]],
+      ['color/alias', [entry('color/alias', 'b'), entry('color/alias', 'c')]],
+    ]);
+    render(
+      <TokenPanel bare groups={aliasGroups} onUpsert={vi.fn()} onRemove={vi.fn()} usages={aliasUsages} />,
+    );
+    expect(screen.getByRole('button', { name: '3 references — focus references list' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete token color/base' }));
+    expect(screen.getByText(/3 references will fall back/)).toBeTruthy();
+    expect(screen.getByText(/including uses of 1 alias token/)).toBeTruthy();
+  });
+
   it('applies a matching style preset and creates one from the selected node', () => {
     const onApplyPreset = vi.fn();
     const onCreatePreset = vi.fn();

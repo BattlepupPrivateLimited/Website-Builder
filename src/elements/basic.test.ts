@@ -30,7 +30,8 @@ describe('built-in element library', () => {
         // Anchor/transform component props are composed by resolveStyle (M6).
         if (
           [
-            'anchor', 'offset-x', 'offset-y', 'translate-x', 'translate-y', 'rotate', 'scale', 'skew-x', 'skew-y',
+            'anchor', 'offset-x', 'offset-y', 'offset-left', 'offset-right', 'offset-top', 'offset-bottom',
+            'translate-x', 'translate-y', 'rotate', 'scale', 'skew-x', 'skew-y',
             // Shape masks + polygon/star geometry are consumed by resolveStyle/resolveAttributes (core/shapes.ts).
             'mask-shape', 'mask-points', 'polygon-sides', 'star-points', 'star-inner', 'shape-cx', 'shape-cy', 'shape-r',
           ].includes(

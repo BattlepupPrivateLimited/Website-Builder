@@ -8,20 +8,19 @@
 
 - **Milestone**: Programme complete — M7 (milestone #8), M8 (#9) and M9 (#10)
   all slices merged through #121 plus the A8 styling pass on
-  `style/final-pass`; v1.4.0 released (#69). Post-programme slices: phrasing
-  constraints fix (#125) and SVG shapes + shape masks (`feat/svg-shapes-masks`:
-  SVG canvas with rect/circle/ellipse/line/polyline/polygon/star/path shapes,
-  computed polygon/star points, and Mask Shape clipping on appearance-bearing
-  elements). Deferred by design: Connect-mode drag, custom
-  code (ADR-gated), CMS collections (M10 candidate), deep exposing/RichText
-  nested-node editing, README screenshot refresh. CMS collections shipped
-  as M10 v1 (SPEC-0009) on `feat/cms-collections`.
+  `style/final-pass`; v1.4.0 (#69) and v1.5.0 (#128) released. Post-programme
+  slices: phrasing constraints fix (#125), SVG shapes + shape masks (#127),
+  CMS collections M10 v1 (#130, SPEC-0009), and the M7.8/S7 closeout
+  (`feat/m7.8-quick-wins`: R12–R15 Godot quick wins + token graph polish +
+  README screenshot refresh). Deferred by design: Connect-mode drag, custom
+  code (ADR-gated), deep exposing/RichText nested-node editing, CMS listing
+  pages/relations.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
-  v1.2.0 (#53), v1.3.0 (#58) published; release PR #69 (v1.4.0) open.
+  v1.2.0 (#53), v1.3.0 (#58), v1.4.0 (#69), v1.5.0 (#128) published.
   Post-M6 editor work #52–#68 shipped without milestone assignment.
-  Programme baseline verified 2026-12-20: 387 Vitest tests + 14 Playwright
-  golden flows green, `npm run build` green, strict bundle budget green
-  (initial JS 126.4 kB / 130 kB, CSS 7.7 / 8 kB).
+  M7.8/S7 verified 2026-12-21: 419 Vitest tests across 51 files,
+  `npm run build` green, strict bundle budget green (initial JS 129.9 kB /
+  130 kB, CSS 8.0 / 8 kB, lazy 48.5 kB across 17 files).
 
 ## Done
 
@@ -141,6 +140,13 @@
   one click creates/updates the track and sets a key at the playhead from
   the current value (◆ marks already-keyed properties). Kept out of the
   initial bundle to protect the strict budget.
+- M7.8 Godot quick wins + S7 graph polish (2026-12-21, `feat/m7.8-quick-wins`):
+  honest editor-visibility copy, effective pointer-events click-through chips
+  on canvas and hierarchy, Fill/Expand/Shrink-wrap sizing chips + min/max size
+  props, anchor per-edge offsets + None/Stretch grid, edge-aware pixel
+  drag/align, breakpoint-scoped arrange commands, token transitive blast
+  radius + hub ranking + alias-aware delete warning (lazy `core/token-graph.ts`),
+  README screenshots refreshed. 419 Vitest tests / 51 files.
 - M7.5 shared chrome + nav (SPEC-0006 R4/R5): project header/footer
   component refs composed around every web page at export (per-page
   opt-outs, typed chrome links resolve per depth, unknown refs warn),

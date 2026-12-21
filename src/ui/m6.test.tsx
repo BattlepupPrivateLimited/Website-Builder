@@ -115,7 +115,7 @@ describe('Inspector M6 sections', () => {
     expect(layoutToggle.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(layoutToggle);
     expect(layoutToggle.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(screen.getByRole('button', { name: 'Hide node' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide node in editor (still exports)' }));
     expect(onToggleHidden).toHaveBeenCalledTimes(1);
   });
 
@@ -126,6 +126,30 @@ describe('Inspector M6 sections', () => {
     expect(onArrange).toHaveBeenCalledWith('align-top-left');
     fireEvent.click(screen.getByRole('button', { name: 'Arrange as grid' }));
     expect(onArrange).toHaveBeenCalledWith('layout-grid');
+  });
+
+  it('offers Fill / Expand / Shrink-wraps sizing chips and an anchor grid (M7.8)', () => {
+    const onArrange = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <Inspector
+        {...baseProps}
+        node={createNode('heading')}
+        onArrange={onArrange}
+        onAlign={vi.fn()}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fill' }));
+    expect(onArrange).toHaveBeenCalledWith('size-fill');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(onArrange).toHaveBeenCalledWith('size-expand');
+    fireEvent.click(screen.getByRole('button', { name: 'Shrink-wraps' }));
+    expect(onArrange).toHaveBeenCalledWith('size-shrink-wrap');
+    fireEvent.click(screen.getByRole('button', { name: 'Anchor top left' }));
+    expect(onChange).toHaveBeenCalledWith('anchor', 'top-left');
+    fireEvent.click(screen.getByRole('button', { name: 'Stretch' }));
+    expect(onChange).toHaveBeenCalledWith('anchor', 'stretch');
   });
 
   it('shows position controls only for a positioned node, order always', () => {
@@ -288,8 +312,42 @@ describe('HierarchyPanel M6 affordances', () => {
     );
     const row = document.querySelector(`[data-tree-id="${child.id}"] .tree-row`);
     expect(row?.className).toContain('is-hidden');
-    fireEvent.click(screen.getByRole('button', { name: `Show ${child.name}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Show ${child.name} in editor` }));
     expect(onToggleHidden).toHaveBeenCalledWith(child.id);
+  });
+
+  it('reflects per-breakpoint display:none and honest eye copy', () => {
+    const child = createNode('heading');
+    const root: SceneNode = { ...createNode('page'), children: [child] };
+    render(
+      <HierarchyPanel
+        root={root}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        onToggleCollapsed={vi.fn()}
+        onToggleHidden={vi.fn()}
+        breakpointHiddenIds={new Set([child.id])}
+      />,
+    );
+    const row = document.querySelector(`[data-tree-id="${child.id}"] .tree-row`);
+    expect(row?.className).toContain('is-bp-hidden');
+    expect(screen.getByText('display:none')).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Hide ${child.name} in editor (still exports)` })).toBeTruthy();
+  });
+
+  it('marks click-through rows from effective scope ids (R13)', () => {
+    const child = createNode('heading');
+    const root: SceneNode = { ...createNode('page'), children: [child] };
+    render(
+      <HierarchyPanel
+        root={root}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        onToggleCollapsed={vi.fn()}
+        clickThroughIds={new Set([child.id])}
+      />,
+    );
+    expect(screen.getByText('click-through')).toBeTruthy();
   });
 
   it('Alt+Arrow keys move the row', () => {

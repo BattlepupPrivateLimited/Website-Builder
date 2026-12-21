@@ -64,6 +64,26 @@ describe('NodeView form and media rendering', () => {
     expect(previewRoot.style.overflow).toBe('auto');
   });
 
+  it('marks click-through nodes on the canvas from effective props (R13)', () => {
+    const clicky = node('heading', { text: 'Behind', 'pointer-events': 'none' });
+    const { container, rerender } = render(
+      <NodeView node={clicky} selectedIds={[]} onSelect={vi.fn()} />,
+    );
+    expect(container.firstElementChild?.className).toContain('is-click-through');
+    rerender(<NodeView node={clicky} selectedIds={[]} onSelect={vi.fn()} previewMode />);
+    expect(container.firstElementChild?.className).not.toContain('is-click-through');
+    const overridden = node('heading', { text: 'Behind' });
+    rerender(
+      <NodeView
+        node={overridden}
+        selectedIds={[]}
+        onSelect={vi.fn()}
+        effectivePropsById={new Map([[overridden.id, { ...overridden.props, 'pointer-events': 'none' }]])}
+      />,
+    );
+    expect(container.firstElementChild?.className).toContain('is-click-through');
+  });
+
   it('hides editor-hidden nodes on the canvas but still shows them in preview', () => {
     const hidden: SceneNode = {
       ...node('heading', { text: 'Hidden heading' }),
