@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.5.0...website-builder-v1.6.0) (2026-12-21)
+
+
+### Features
+
+* finish M7.8 quick wins, S7 token graph polish and README screenshots ([#134](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/134)) ([8dcd161](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/8dcd161209e3f07a93ed05fc4260537a847a87fe))
+
 ## [1.5.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.4.0...website-builder-v1.5.0) (2026-12-20)
 
 
