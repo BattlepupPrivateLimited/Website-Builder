@@ -1,5 +1,6 @@
+import { resolveEffectiveProps, setOverride } from '../core/breakpoints';
 import { resolveNodeDef } from '../core/registry';
-import type { PropertyValue, SceneNode } from '../core/types';
+import type { Breakpoint, PropertyValue, SceneNode } from '../core/types';
 
 /** 3×3 alignment cells: vertical edge/center × horizontal edge/center. */
 export type AlignCell =
@@ -35,6 +36,9 @@ export type ArrangeCommand =
   | 'expand-vertical'
   | 'maximize-horizontal'
   | 'maximize-vertical'
+  | 'size-fill'
+  | 'size-expand'
+  | 'size-shrink-wrap'
   | 'layout-flex-row'
   | 'layout-flex-column'
   | 'layout-grid'
@@ -176,6 +180,18 @@ function commandPatch(
   if (command.startsWith('expand-') || command.startsWith('maximize-')) {
     return expandPatch(command, context);
   }
+  // Godot-style sizing vocabulary (SPEC-0006 R14): ordinary flex props in one
+  // undoable patch. Fill grows from zero basis and stretches cross-axis;
+  // Expand grows from content size; Shrink-wraps keeps content size fixed.
+  if (command === 'size-fill') {
+    return { 'flex-grow': 1, 'flex-shrink': 1, 'flex-basis': '0%', 'align-self': 'stretch' };
+  }
+  if (command === 'size-expand') {
+    return { 'flex-grow': 1, 'flex-basis': 'auto' };
+  }
+  if (command === 'size-shrink-wrap') {
+    return { 'flex-grow': 0, 'flex-shrink': 0, 'flex-basis': 'auto' };
+  }
   return STATIC_PROPS[command] ?? null;
 }
 
@@ -194,6 +210,96 @@ export function applyArrange(
 
 export function arrangeActionsFor(group: ArrangeGroup): ArrangeAction[] {
   return ARRANGE_ACTIONS.filter((action) => action.group === group);
+}
+
+/**
+ * Breakpoint-aware arrange: with a breakpoint scope active, compute the patch
+ * from effective props and write changed keys as overrides so Arrange matches
+ * the inspector scope selector. Base scope writes ordinary props.
+ */
+export function applyArrangeScoped(
+  node: SceneNode,
+  command: ArrangeCommand,
+  context: ArrangeContext,
+  breakpointId: string | null,
+  breakpoints: readonly Breakpoint[],
+): SceneNode {
+  if (!breakpointId) return applyArrange(node, command, context);
+  const effective = resolveEffectiveProps(node, breakpoints, breakpointId);
+  const parent = context.parent
+    ? { ...context.parent, props: resolveEffectiveProps(context.parent, breakpoints, breakpointId) }
+    : undefined;
+  const next = applyArrange({ ...node, props: effective }, command, { ...context, parent });
+  let result = node;
+  for (const [key, value] of Object.entries(next.props)) {
+    if (value !== effective[key]) result = setOverride(result, breakpointId, key, value);
+  }
+  return result;
+}
+
+function parsePxValue(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^(-?[\d.]+)px$/);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Move a positioned node by (dx, dy) in content px: adjusts whichever offset
+ * prop drives each pinned anchor edge (per-edge offsets win over offset-x/y,
+ * right/bottom invert the sign) and falls back to left/top px without an
+ * anchor. Returns the changed props, or null when nothing can move.
+ */
+export function shiftPositionProps(
+  props: Record<string, PropertyValue>,
+  dx: number,
+  dy: number,
+): Record<string, PropertyValue> | null {
+  const anchor = typeof props.anchor === 'string' ? props.anchor : '';
+  const next: Record<string, PropertyValue> = {};
+  if (!anchor || anchor === 'none') {
+    const left = parsePxValue(props.left);
+    const top = parsePxValue(props.top);
+    if (dx !== 0 && left !== null) next.left = `${Math.round(left + dx)}px`;
+    if (dy !== 0 && top !== null) next.top = `${Math.round(top + dy)}px`;
+    return Object.keys(next).length > 0 ? next : null;
+  }
+  if (anchor === 'stretch') {
+    // Preserve the stretched size while moving: write both edges explicitly.
+    if (dx !== 0) {
+      const left = parsePxValue(props['offset-left']) ?? parsePxValue(props['offset-x']) ?? 0;
+      const right = parsePxValue(props['offset-right']) ?? parsePxValue(props['offset-x']) ?? 0;
+      next['offset-left'] = `${Math.round(left + dx)}px`;
+      next['offset-right'] = `${Math.round(right - dx)}px`;
+    }
+    if (dy !== 0) {
+      const top = parsePxValue(props['offset-top']) ?? parsePxValue(props['offset-y']) ?? 0;
+      const bottom = parsePxValue(props['offset-bottom']) ?? parsePxValue(props['offset-y']) ?? 0;
+      next['offset-top'] = `${Math.round(top + dy)}px`;
+      next['offset-bottom'] = `${Math.round(bottom - dy)}px`;
+    }
+    return Object.keys(next).length > 0 ? next : null;
+  }
+  const shiftEdge = (edge: 'left' | 'right' | 'top' | 'bottom', delta: number) => {
+    const key = `offset-${edge}`;
+    const explicit = parsePxValue(props[key]);
+    if (explicit !== null) {
+      next[key] = `${Math.round(explicit + delta)}px`;
+    } else {
+      const shared = edge === 'left' || edge === 'right' ? 'offset-x' : 'offset-y';
+      next[shared] = `${Math.round((parsePxValue(props[shared]) ?? 0) + delta)}px`;
+    }
+  };
+  if (dx !== 0) {
+    if (anchor.endsWith('-left')) shiftEdge('left', dx);
+    else if (anchor.endsWith('-right')) shiftEdge('right', -dx);
+    else next['offset-x'] = `${Math.round((parsePxValue(props['offset-x']) ?? 0) + dx)}px`;
+  }
+  if (dy !== 0) {
+    if (anchor.startsWith('top-')) shiftEdge('top', dy);
+    else if (anchor.startsWith('bottom-')) shiftEdge('bottom', -dy);
+    else next['offset-y'] = `${Math.round((parsePxValue(props['offset-y']) ?? 0) + dy)}px`;
+  }
+  return Object.keys(next).length > 0 ? next : null;
 }
 
 /**

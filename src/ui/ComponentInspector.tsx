@@ -70,7 +70,8 @@ export function ComponentInspector({
               type="button"
               className="button ghost node-visibility-toggle"
               aria-pressed={!node.editor?.hidden}
-              aria-label={node.editor?.hidden ? 'Show instance' : 'Hide instance'}
+              aria-label={node.editor?.hidden ? 'Show instance in editor' : 'Hide instance in editor (still exports)'}
+              title={node.editor?.hidden ? 'Show in editor' : 'Hide in editor (still exports)'}
               onClick={onToggleHidden}
             >
               <span aria-hidden>{node.editor?.hidden ? '◌' : '◉'}</span>{' '}

@@ -116,6 +116,9 @@ export function resolveAnchorStyle(props: Props): { declarations: Record<string,
   if (!anchor || anchor === 'none') return { declarations: {} };
   const ox = stringProp(props, 'offset-x') || '0px';
   const oy = stringProp(props, 'offset-y') || '0px';
+  // Per-edge offsets (R15) override the shared X/Y offset on pinned edges.
+  const edgeOffset = (edge: 'top' | 'right' | 'bottom' | 'left'): string =>
+    stringProp(props, `offset-${edge}`) || (edge === 'left' || edge === 'right' ? ox : oy);
   const declarations: Record<string, string> = {};
   const position = stringProp(props, 'position');
   if (!position || position === 'static') declarations.position = 'absolute';
@@ -124,26 +127,26 @@ export function resolveAnchorStyle(props: Props): { declarations: Record<string,
   let translate: string | undefined;
   switch (anchor) {
     case 'stretch':
-      declarations.top = oy;
-      declarations.right = ox;
-      declarations.bottom = oy;
-      declarations.left = ox;
+      declarations.top = edgeOffset('top');
+      declarations.right = edgeOffset('right');
+      declarations.bottom = edgeOffset('bottom');
+      declarations.left = edgeOffset('left');
       break;
     case 'top-left':
-      declarations.top = oy;
-      declarations.left = ox;
+      declarations.top = edgeOffset('top');
+      declarations.left = edgeOffset('left');
       break;
     case 'top-center':
-      declarations.top = oy;
+      declarations.top = edgeOffset('top');
       declarations.left = '50%';
       translate = `translateX(${centerX})`;
       break;
     case 'top-right':
-      declarations.top = oy;
-      declarations.right = ox;
+      declarations.top = edgeOffset('top');
+      declarations.right = edgeOffset('right');
       break;
     case 'center-left':
-      declarations.left = ox;
+      declarations.left = edgeOffset('left');
       declarations.top = '50%';
       translate = `translateY(${centerY})`;
       break;
@@ -153,22 +156,22 @@ export function resolveAnchorStyle(props: Props): { declarations: Record<string,
       translate = `translate(${centerX}, ${centerY})`;
       break;
     case 'center-right':
-      declarations.right = ox;
+      declarations.right = edgeOffset('right');
       declarations.top = '50%';
       translate = `translateY(${centerY})`;
       break;
     case 'bottom-left':
-      declarations.bottom = oy;
-      declarations.left = ox;
+      declarations.bottom = edgeOffset('bottom');
+      declarations.left = edgeOffset('left');
       break;
     case 'bottom-center':
-      declarations.bottom = oy;
+      declarations.bottom = edgeOffset('bottom');
       declarations.left = '50%';
       translate = `translateX(${centerX})`;
       break;
     case 'bottom-right':
-      declarations.bottom = oy;
-      declarations.right = ox;
+      declarations.bottom = edgeOffset('bottom');
+      declarations.right = edgeOffset('right');
       break;
     default:
       return { declarations: {} };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { resolveNodeDef } from '../core/registry';
 import { formatPropertyValue, tokenCssVar, type TokenUsageEntry } from '../core/tokens';
+import { rankTokenHubs, tokenBlastRadius, transitiveTokenAliases } from '../core/token-graph';
 import type { PropertyValue, SceneNode, StylePreset, Token, TokenGroup } from '../core/types';
 import { slugify } from '../lib/download';
 import { CollapsibleSection } from './CollapsibleSection';
@@ -58,20 +59,23 @@ function layerLabel(entry: TokenUsageEntry): string {
   return bits.join(' · ');
 }
 
-/** Dependency graph (owner decision Q5: graph now) — hub token → sources → usages. */
+/** Dependency graph (Q5: graph now; S7: transitive blast radius + hub ranking). */
 function TokenGraph({
   token,
   entries,
   aliasTokens,
+  aliasEntries,
   onSelectToken,
   onJump,
 }: {
   token: Token;
   entries: readonly TokenUsageEntry[];
   aliasTokens: readonly Token[];
+  aliasEntries: readonly { tokenId: string; entries: readonly TokenUsageEntry[] }[];
   onSelectToken: (tokenId: string) => void;
   onJump?: (entry: TokenUsageEntry) => void;
 }) {
+  const aliasName = useMemo(() => new Map(aliasTokens.map((alias) => [alias.id, alias.name])), [aliasTokens]);
   const sources = useMemo(() => {
     const map = new Map<string, { key: string; label: string; tokenId?: string }>();
     for (const entry of entries) {
@@ -79,11 +83,18 @@ function TokenGraph({
       if (!map.has(key)) map.set(key, { key, label: sourceLabel(entry) });
     }
     for (const alias of aliasTokens) {
-      map.set(`token:${alias.id}`, { key: `token:${alias.id}`, label: `Token · ${alias.name}`, tokenId: alias.id });
+      map.set(`token:${alias.id}`, { key: `token:${alias.id}`, label: `Alias · ${alias.name}`, tokenId: alias.id });
     }
     return [...map.values()].slice(0, 12);
   }, [entries, aliasTokens]);
-  const shownEntries = entries.slice(0, 18);
+  const allEntries = useMemo(() => {
+    const direct = entries.map((entry) => ({ entry, key: sourceKey(entry) }));
+    const viaAlias = aliasEntries.flatMap((alias) =>
+      alias.entries.map((entry) => ({ entry, key: `token:${alias.tokenId}` })),
+    );
+    return [...direct, ...viaAlias];
+  }, [entries, aliasEntries]);
+  const shownEntries = allEntries.slice(0, 18);
   const rows = Math.max(sources.length, shownEntries.length, 1);
   const rowH = 34;
   const height = rows * rowH + 8;
@@ -98,8 +109,8 @@ function TokenGraph({
         {sources.map((source, index) => (
           <line key={`h-${source.key}`} x1={200} y1={hubY + 14} x2={240} y2={sourceY(index) + 14} className="token-graph-edge" />
         ))}
-        {shownEntries.map((entry, index) => {
-          const from = sourceIndex.get(sourceKey(entry));
+        {shownEntries.map(({ key }, index) => {
+          const from = sourceIndex.get(key);
           if (from === undefined) return null;
           return (
             <line
@@ -134,13 +145,15 @@ function TokenGraph({
           {source.label}
         </button>
       ))}
-      {shownEntries.map((entry, index) => (
+      {shownEntries.map(({ entry }, index) => (
         <button
-          key={`${entry.nodeId}-${entry.property}-${index}`}
+          key={`${entry.tokenId}-${entry.nodeId}-${entry.property}-${index}`}
           type="button"
           className="token-graph-node"
           style={{ left: 460, top: entryY(index) }}
-          title={`${entry.nodeName} · ${entry.property} · ${layerLabel(entry)}`}
+          title={`${entry.nodeName} · ${entry.property} · ${layerLabel(entry)}${
+            entry.tokenId !== token.id ? ` · via ${aliasName.get(entry.tokenId) ?? entry.tokenId}` : ''
+          }`}
           onClick={() => onJump?.(entry)}
         >
           {entry.nodeName} · {entry.property}
@@ -343,9 +356,23 @@ export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, o
   const selectedEntries = selected ? entriesFor(selected.id) : [];
   const aliasTokens: Token[] = useMemo(() => {
     if (!selected) return [];
-    const selfVar = tokenCssVar(selected.id);
-    return flat.filter((token) => token.id !== selected.id && token.value.trim() === `var(${selfVar})`);
+    const ids = new Set(transitiveTokenAliases(flat, selected.id));
+    return flat.filter((token) => ids.has(token.id));
   }, [flat, selected]);
+  const blast = useMemo(
+    () => (selected ? tokenBlastRadius(flat, usages, selected.id) : null),
+    [flat, usages, selected],
+  );
+  const hubRanking = useMemo(
+    () =>
+      rankTokenHubs(flat, usages)
+        .filter((hub) => hub.totalUses > 0)
+        .slice(0, 5),
+    [flat, usages],
+  );
+  const tokenNames = useMemo(() => new Map(flat.map((token) => [token.id, token.name])), [flat]);
+  const totalUses = blast?.totalUses ?? selectedEntries.length;
+  const aliasTokenCount = blast?.aliasIds.length ?? 0;
   const aliasTarget: TokenWithGroup | undefined = useMemo(() => {
     const match = drafts.value.trim().match(/^var\((--[\w-]+)\)$/);
     if (!match) return undefined;
@@ -819,10 +846,10 @@ export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, o
               <button
                 type="button"
                 className="button ghost"
-                aria-label={`${selectedEntries.length} references — focus references list`}
+                aria-label={`${totalUses} references — focus references list`}
                 onClick={focusWhereUsed}
               >
-                {selectedEntries.length} {selectedEntries.length === 1 ? 'reference' : 'references'}
+                {totalUses} {totalUses === 1 ? 'reference' : 'references'}
               </button>
               <button
                 type="button"
@@ -838,7 +865,7 @@ export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, o
                 ref={deleteRef}
                 aria-label={`Delete token ${selected.id}`}
                 onClick={() => {
-                  if (selectedEntries.length > 0) setConfirmDelete(true);
+                  if (totalUses > 0) setConfirmDelete(true);
                   else doDelete();
                 }}
               >
@@ -848,8 +875,12 @@ export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, o
             {confirmDelete && (
               <div className="token-delete-confirm" role="alert">
                 <p>
-                  Delete <code>{selected.id}</code>? {selectedEntries.length}{' '}
-                  {selectedEntries.length === 1 ? 'reference' : 'references'} will fall back to no value.
+                  Delete <code>{selected.id}</code>? {totalUses}{' '}
+                  {totalUses === 1 ? 'reference' : 'references'} will fall back to no value
+                  {aliasTokenCount > 0
+                    ? ` (including uses of ${aliasTokenCount} alias token${aliasTokenCount === 1 ? '' : 's'})`
+                    : ''}
+                  .
                 </p>
                 <div className="token-inspector-actions">
                   <button type="button" className="button ghost" onClick={focusWhereUsed}>
@@ -919,14 +950,40 @@ export function TokenPanel({ bare = false, groups, onUpsert, onRemove, usages, o
           <>
             <TokenGraph
               token={selected}
-              entries={selectedEntries}
+              entries={blast?.directEntries ?? selectedEntries}
               aliasTokens={aliasTokens}
+              aliasEntries={blast?.aliasEntries ?? []}
               onSelectToken={selectToken}
               onJump={onJump}
             />
             <p className="panel-hint">
-              Token → sources → usages. Click a usage to jump; maximize the drawer for a wider graph.
+              Blast radius: {blast?.directEntries.length ?? 0} direct use
+              {(blast?.directEntries.length ?? 0) === 1 ? '' : 's'} · {blast?.aliasIds.length ?? 0} alias token
+              {(blast?.aliasIds.length ?? 0) === 1 ? '' : 's'} · {blast?.totalUses ?? 0} affected in total. Click a
+              usage to jump; maximize the drawer for a wider graph.
             </p>
+            {hubRanking.length > 0 && (
+              <div className="token-hub-ranking">
+                <h4 className="token-group-title">Top hubs by blast radius</h4>
+                <ol className="token-listbox">
+                  {hubRanking.map((hub) => (
+                    <li key={hub.tokenId}>
+                      <button
+                        type="button"
+                        className="token-usage-row"
+                        onClick={() => selectToken(hub.tokenId)}
+                        title={`${hub.directUses} direct · ${hub.aliasUses} via aliases`}
+                      >
+                        <span className="token-usage-node">{tokenNames.get(hub.tokenId) ?? hub.tokenId}</span>
+                        <span className="token-usage-prop">
+                          {hub.totalUses} affected{hub.aliasUses > 0 ? ` (${hub.aliasUses} via aliases)` : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </>
         ) : selectedEntries.length === 0 ? (
           <p className="panel-hint">Not used yet. Bind this token from a node’s Raw/Token picker.</p>

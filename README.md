@@ -34,7 +34,7 @@ itself is an installable PWA that works offline.
 - **Installable PWA** — the editor precaches its shell, installs from the toolbar, works
   offline, and prompts (never silently force-reloads) when a new version is ready.
 
-![Design token editor in the left panel](docs/assets/editor-tokens.jpg)
+![Token editor in the maximized bottom drawer with the dependency graph](docs/assets/editor-tokens.jpg)
 
 ## Install and offline
 

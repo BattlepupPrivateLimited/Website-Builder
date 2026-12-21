@@ -72,14 +72,14 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 - [x] M7.0 Accept SPEC-0006 (owner decisions 2026-12-18); GitHub milestone #8 + tracking issue #70 created, stray M4 #5 closed (custom-code ADR still gates M7.11)
 - [~] M7.1 Export-safety parity (srcset, data: gating, navigate relativise) + head/SEO depth landed; form prop additions + publish warnings pending (M7.7)
-- [ ] M7.2 Bundle split back under strict budget (JS 137.8 > 130 kB gzip)
+- [x] M7.2 Bundle split back under strict budget (folded into A1; `budget:strict` green, initial JS 129.9 kB / 130 kB gzip after M7.8 + S7)
 - [x] M7.3 Typed link destinations + anchor targets + destination picker (#72)
 - [x] M7.4 Export site to folder (`dist-site/`, managed cleanup, ZIP fallback)
 - [x] M7.5 Shared chrome (project header/footer components + per-page opt-out) + nav fields/aria
 - [x] M7.6 Functional carousel (runtime index state + preset rewiring)
 - [x] M7.6b Chrome preset creation (from selection) + canvas chrome composition + per-page opt-out UI
 - [x] M7.7 Form provider presets (Netlify/Formspree/generic) + publish warnings (Preview form testability deferred — canvas controls stay read-only by design)
-- [ ] M7.8 Godot quick wins: honest eye toggle, pointer events, Fill/Expand chips + min/max sizes, anchor per-edge offsets/grid
+- [x] M7.8 Godot quick wins: honest eye toggle (R12), pointer-events + click-through chip (R13), Fill/Expand/Shrink-wraps chips + min/max sizes (R14), anchor per-edge offsets + 3×3 anchor grid (R15); edge-aware drag/align and breakpoint-scoped arrange
 - [x] M7.9a Signals presentation (vocabulary, hierarchy badges, Connections dialog + jump/disconnect; Connect-mode drag deferred)
 - [x] M7.9b Groups + `%` unique names + pointer-events (mouse_filter) + focus basics (tabindex)
 - [x] M7.9c Style presets (per-element-type bundles over tokens)
@@ -95,7 +95,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] S4 Print model (`kind`/`printFormat`) + parser/validator + create dialog + PageList groups + settings
 - [x] S5 PrintFrame canvas (true-size, clipped, safe-area/overflow) + inspector scope note
 - [x] S6 Print standalone HTML export + inline warnings
-- [ ] S7 Dependency graph polish (transitive blast radius; graph itself ships in S3 per Q5)
+- [x] S7 Dependency graph polish (transitive blast radius via `core/token-graph.ts`, hub ranking, alias-aware delete warning; graph itself ships in S3 per Q5)
 
 ## M9 - Motion & radial layout (SPEC-0008)
 
@@ -106,12 +106,12 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] A5 CSS keyframe export + reduced-motion override
 - [x] A6 `play-animation` action kind (WAAPI runtime) + Preview parity
 - [x] A7 Inspector Animate affordances
-- [x] A8 Final styling pass (editor chrome polish; README/hero screenshot refresh deferred to next release-docs pass)
+- [x] A8 Final styling pass (editor chrome polish; README/hero screenshots refreshed 2026-12-21)
 
 ## Deferred after M9 (descoped at programme closeout — see ROADMAP)
 
 - [ ] Connect-mode drag-to-wire (descoped: dialog + badges cover it)
-- [ ] Custom-code snippets (ADR-gated future candidate)
+- [ ] Custom-code snippets (deferred, ADR-gated future candidate)
 - [x] CMS collections / data-driven pages (M10 v1, SPEC-0009: typed fields/items, template-page expansion at export, bind-field bindings, settings editor; listing pages/relations deferred)
-- [ ] Deep component exposing + nested-node rich-text editing (future candidates)
-- [ ] README screenshot refresh (next release-docs pass)
+- [ ] Deep component exposing + nested-node rich-text editing (deferred future candidates)
+- [x] README screenshot refresh (current drawer/hierarchy layout, 2026-12-21)

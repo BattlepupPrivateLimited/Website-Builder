@@ -123,6 +123,9 @@ M6 model additions (SPEC-0005): universal layout/positioning/transform
 props are ordinary PropertyDefs appended to every built-in def at
 registration (contextual inspector groups by display). Anchors
 (`anchor`, `offset-x/y`) compose to CSS inset in `resolveStyle`.
+M7.8 adds per-edge anchor offsets (`offset-left/right/top/bottom`), which
+override the shared offset on pinned edges, plus min/max width/height props
+and sizing-chip commands that edit flex sizing props.
 Interactive states are `stateProps` layers exported as pseudo-class rules.
 ::before/::after are real child nodes of type `pseudo-before`/`pseudo-after`
 (enabled from the inspector, editable in the hierarchy); renderers turn

@@ -154,7 +154,7 @@ textarea {
 .bottom-drawer.is-maximized {
   position: absolute;
   inset: 0;
-  z-index: 30;
+  z-index: 1100;
 }
 
 .bottom-drawer-sash {
@@ -264,8 +264,33 @@ textarea {
 .token-resource-editor {
   display: grid;
   grid-template-columns: minmax(220px, 288px) minmax(260px, 1fr) minmax(240px, 304px);
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
+}
+
+.token-list-pane {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.token-presets-section {
+  grid-column: 1;
+  grid-row: 2;
+  max-height: 45%;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding: 10px 12px 12px 0;
+}
+
+.token-inspector-pane {
+  grid-column: 2;
+  grid-row: 1 / -1;
+}
+
+.token-where-pane {
+  grid-column: 3;
+  grid-row: 1 / -1;
 }
 
 .token-list-pane,
@@ -473,6 +498,10 @@ textarea {
   outline-offset: -2px;
 }
 
+.token-hub-ranking {
+  margin-top: 10px;
+}
+
 .token-usage-node {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -547,10 +576,27 @@ textarea {
 @container (max-width: 980px) {
   .token-resource-editor {
     grid-template-columns: minmax(200px, 240px) minmax(240px, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .token-list-pane {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .token-presets-section {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .token-inspector-pane {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 
   .token-where-pane {
     grid-column: 1 / -1;
+    grid-row: 3;
     border-left: none;
     border-top: 1px solid var(--border);
     padding-left: 0;
@@ -563,6 +609,7 @@ textarea {
     grid-template-rows: none;
   }
 
+  .token-list-pane,
   .token-inspector-pane,
   .token-where-pane,
   .token-presets-section {
@@ -1266,6 +1313,11 @@ textarea:focus-visible,
 .tree-row.is-hidden .tree-type,
 .tree-row.is-hidden .tree-glyph {
   opacity: 0.45;
+}
+
+.tree-row.is-bp-hidden .tree-label {
+  opacity: 0.6;
+  text-decoration: line-through;
 }
 
 /* -------------------------------------------------------------- viewport */
@@ -2516,6 +2568,53 @@ textarea:focus-visible,
   font-size: 13px;
 }
 
+.arrange-button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.anchor-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.anchor-grid-presets,
+.sizing-presets {
+  display: flex;
+  gap: 4px;
+}
+
+.anchor-preset-button {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.anchor-preset-button:hover,
+.anchor-preset-button:focus-visible,
+.anchor-preset-button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.inspector-anchor-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.sizing-presets {
+  margin-bottom: 8px;
+}
+
 .node-context-menu {
   position: fixed;
   z-index: 60;
@@ -3046,8 +3145,26 @@ textarea:focus-visible,
 }
 
 .scene-node.is-click-through {
+  position: relative;
   outline: 1px dashed var(--border-strong);
   outline-offset: -1px;
+}
+
+.scene-node.is-click-through::after {
+  content: 'click-through';
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translateY(-100%);
+  z-index: 20;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .connections-dialog {
@@ -3070,24 +3187,6 @@ textarea:focus-visible,
 }
 
 /* --------------------------------------------------------- style presets */
-
-.token-resource-editor {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.token-inspector-pane,
-.token-where-pane {
-  grid-row: 1 / -1;
-}
-
-.token-presets-section {
-  grid-column: 1;
-  grid-row: 2;
-  max-height: 45%;
-  overflow-y: auto;
-  border-top: 1px solid var(--border);
-  padding: 10px 12px 12px 0;
-}
 
 .token-preset-row {
   display: flex;

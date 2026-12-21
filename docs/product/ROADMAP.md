@@ -121,5 +121,7 @@ Decided at programme closeout (2026-12-20); none block the M7–M9 exits above.
 - **Deep component exposing + nested-node rich-text editing**: future
   candidates. Today: root exposing + slots, and inline formatting via
   manually nested phrasing nodes (Strong/Em/Link…) in the hierarchy.
-- **README screenshot refresh**: next release-docs pass (screenshots still
-  show the pre-drawer layout).
+- **M7.8 Godot quick wins (R12–R15) + S7 graph polish**: shipped 2026-12-21
+  (honest eye copy, pointer-events click-through, sizing chips/min-max sizes,
+  anchor per-edge offsets + grid, token transitive blast radius + hub ranking).
+- **README screenshot refresh**: completed 2026-12-21 (current drawer/hierarchy layout).

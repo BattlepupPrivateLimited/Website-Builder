@@ -28,6 +28,10 @@ interface HierarchyPanelProps {
   violations?: ReadonlyMap<string, string>;
   /** Toggle editor visibility for a node (eye control on each row). */
   onToggleHidden?: (id: string) => void;
+  /** Node ids whose effective display is none in the active scope. */
+  breakpointHiddenIds?: ReadonlySet<string>;
+  /** Node ids whose effective pointer-events is none (click-through) in scope. */
+  clickThroughIds?: ReadonlySet<string>;
   /** Drop indicator owned by an external drag (palette/component insertion). */
   externalDropTarget?: { id: string; zone: DropZone } | null;
   /** Right-click quick actions (arrange menu). */
@@ -115,6 +119,8 @@ interface TreeRowProps {
   onMoveOp?: HierarchyPanelProps['onMoveOp'];
   violations?: ReadonlyMap<string, string>;
   onToggleHidden?: (id: string) => void;
+  breakpointHiddenIds?: ReadonlySet<string>;
+  clickThroughIds?: ReadonlySet<string>;
   onNodeContextMenu?: (id: string, x: number, y: number) => void;
   dropTarget?: { id: string; zone: DropZone } | null;
   onRowPointerDown?: (node: SceneNode, event: ReactPointerEvent) => void;
@@ -131,6 +137,8 @@ function TreeRow({
   onMoveOp,
   violations,
   onToggleHidden,
+  breakpointHiddenIds,
+  clickThroughIds,
   onNodeContextMenu,
   dropTarget,
   onRowPointerDown,
@@ -142,6 +150,10 @@ function TreeRow({
   const collapsed = !searching && Boolean(node.editor?.collapsed);
   const isSelected = selectedIds.includes(node.id);
   const hidden = Boolean(node.editor?.hidden);
+  const bpHidden = breakpointHiddenIds?.has(node.id) ?? false;
+  const clickThrough = clickThroughIds
+    ? clickThroughIds.has(node.id)
+    : node.props['pointer-events'] === 'none';
   const warning = violations?.get(node.id);
   const dropZone = dropTarget?.id === node.id ? dropTarget.zone : null;
 
@@ -182,7 +194,7 @@ function TreeRow({
       onKeyDown={handleKeyDown}
     >
       <div
-        className={`tree-row${isSelected ? ' is-selected' : ''}${hidden ? ' is-hidden' : ''}${dropZone ? ` is-drop-${dropZone}` : ''}`}
+        className={`tree-row${isSelected ? ' is-selected' : ''}${hidden ? ' is-hidden' : ''}${bpHidden ? ' is-bp-hidden' : ''}${dropZone ? ` is-drop-${dropZone}` : ''}`}
         style={{ paddingLeft: 8 + depth * 14 }}
         onClick={handleClick}
         onPointerDown={(event) => onRowPointerDown?.(node, event)}
@@ -219,7 +231,16 @@ function TreeRow({
         )}
         <span className="tree-type">{def.label}</span>
         {node.editor?.groups?.[0] && <span className="tree-group">{node.editor.groups[0]}</span>}
-        {node.props['pointer-events'] === 'none' && <span className="tree-group">click-through</span>}
+        {clickThrough && (
+          <span className="tree-group" title="Clicks pass through (pointer-events: none)">
+            click-through
+          </span>
+        )}
+        {bpHidden && (
+          <span className="tree-group" title="Hidden at the active breakpoint (display: none)">
+            display:none
+          </span>
+        )}
         {node.actions?.length ? (
           <span className="tree-connections" title={`${node.actions.length} connection${node.actions.length === 1 ? '' : 's'}`}>
             <span aria-hidden>⚡</span>
@@ -232,9 +253,9 @@ function TreeRow({
           <button
             type="button"
             className={`tree-visibility${hidden ? ' is-hidden' : ''}`}
-            aria-label={`${hidden ? 'Show' : 'Hide'} ${node.name}`}
+            aria-label={hidden ? `Show ${node.name} in editor` : `Hide ${node.name} in editor (still exports)`}
             aria-pressed={!hidden}
-            title={hidden ? 'Show on canvas' : 'Hide from canvas (still exported)'}
+            title={hidden ? 'Show in editor' : 'Hide in editor (still exports)'}
             onClick={(event) => {
               event.stopPropagation();
               onToggleHidden(node.id);
@@ -264,6 +285,8 @@ function TreeRow({
               onMoveOp={onMoveOp}
               violations={violations}
               onToggleHidden={onToggleHidden}
+              breakpointHiddenIds={breakpointHiddenIds}
+              clickThroughIds={clickThroughIds}
               onNodeContextMenu={onNodeContextMenu}
               dropTarget={dropTarget}
               onRowPointerDown={onRowPointerDown}
@@ -290,6 +313,8 @@ export function HierarchyPanel({
   onExpandAll,
   violations,
   onToggleHidden,
+  breakpointHiddenIds,
+  clickThroughIds,
   externalDropTarget,
   onNodeContextMenu,
   headerMenus,
@@ -436,6 +461,8 @@ export function HierarchyPanel({
             onMoveOp={onMoveOp}
             violations={violations}
             onToggleHidden={onToggleHidden}
+            breakpointHiddenIds={breakpointHiddenIds}
+            clickThroughIds={clickThroughIds}
             onNodeContextMenu={onNodeContextMenu}
             dropTarget={externalDropTarget ?? dropTarget}
             onRowPointerDown={handleRowPointerDown}

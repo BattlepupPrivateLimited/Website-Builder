@@ -77,7 +77,8 @@ no runtime caching is needed.
   the install flow below).
 - **Local preview build** (`BASE_PATH=/Website-Builder/`): `lhci collect` + `lhci assert`
   — all categories 100 (desktop); `npm run budget` — JS 113.5 kB gzip (≤130), CSS
-  3.9 kB gzip (≤8). CI runs both warn-only.
+  3.9 kB gzip (≤8). CI runs both warn-only. (Current head after M7.8/S7,
+  2026-12-21: JS 129.9 kB gzip initial, CSS 8.0 kB gzip, strict budget green.)
 - **Offline** (headless Chrome, CDP network emulation, local preview): service worker
   active with scope `…/Website-Builder/`; with the network emulated offline, a reload
   renders the full editor (toolbar, panels, canvas) from the precache.

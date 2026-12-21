@@ -131,8 +131,16 @@ import { HierarchyPanel, visibleHierarchyIds } from './HierarchyPanel';
 const Inspector = lazy(() => import('./Inspector').then((m) => ({ default: m.Inspector })));
 const NewPrintDialog = lazy(() => import('./NewPrintDialog').then((m) => ({ default: m.NewPrintDialog })));
 const PageMetaPanel = lazy(() => import('./PageMetaPanel').then((m) => ({ default: m.PageMetaPanel })));
-import { NodeContextMenu } from './NodeContextMenu';
-import { applyArrange, isPositionedNode, stackOrderSwap, type ArrangeCommand } from './arrange';
+const NodeContextMenu = lazy(() =>
+  import('./NodeContextMenu').then((m) => ({ default: m.NodeContextMenu })),
+);
+import {
+  applyArrangeScoped,
+  isPositionedNode,
+  shiftPositionProps,
+  stackOrderSwap,
+  type ArrangeCommand,
+} from './arrange';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
 import { clampPanelWidth } from './panel-resize';
@@ -1032,15 +1040,19 @@ export function App() {
 
   const arrangeNode = useCallback(
     (nodeId: string, command: ArrangeCommand) => {
+      const current = sessionRef.current;
       const root = effectiveRootNow();
       const parent = findParent(root, nodeId);
+      const breakpointId =
+        getActivePage(current).kind === 'print' ? null : current.activeBreakpointId;
       editNode(
         nodeId,
-        (n) => applyArrange(n, command, { parent, isRoot: nodeId === root.id }),
+        (n) =>
+          applyArrangeScoped(n, command, { parent, isRoot: nodeId === root.id }, breakpointId, project.breakpoints),
         `${nodeId}:arrange:${command}:${Date.now()}`,
       );
     },
-    [editNode, effectiveRootNow],
+    [editNode, effectiveRootNow, project.breakpoints],
   );
 
   const openNodeContextMenu = useCallback(
@@ -1290,8 +1302,6 @@ export function App() {
         : undefined;
       const scale =
         canvasEl && activeBp ? canvasEl.getBoundingClientRect().width / activeBp.width : 1;
-      const origOffsetX = parsePx(node.props['offset-x']) ?? 0;
-      const origOffsetY = parsePx(node.props['offset-y']) ?? 0;
       const origTx = parsePx(node.props['translate-x']) ?? 0;
       const origTy = parsePx(node.props['translate-y']) ?? 0;
       let active = false;
@@ -1327,14 +1337,10 @@ export function App() {
         if (mode === 'pixel') {
           editNode(
             nodeId,
-            (n) => ({
-              ...n,
-              props: {
-                ...n.props,
-                'offset-x': `${origOffsetX + dx}px`,
-                'offset-y': `${origOffsetY + dy}px`,
-              },
-            }),
+            (n) => {
+              const patch = shiftPositionProps(n.props, dx, dy);
+              return patch ? { ...n, props: { ...n.props, ...patch } } : n;
+            },
             `${nodeId}:pixel-drag:${Date.now()}`,
           );
         } else {
@@ -1496,23 +1502,8 @@ export function App() {
       const applyDelta = (id: string, dx: number, dy: number) => {
         if (dx === 0 && dy === 0) return;
         nextRoot = updateNode(nextRoot, id, (node) => {
-          const props = { ...node.props };
-          const anchor = typeof props.anchor === 'string' ? props.anchor : '';
-          if (anchor.includes('right')) {
-            props['offset-x'] = `${Math.round((parsePx(props['offset-x']) ?? 0) - dx)}px`;
-          } else if (anchor) {
-            props['offset-x'] = `${Math.round((parsePx(props['offset-x']) ?? 0) + dx)}px`;
-          } else if (parsePx(props.left) !== null) {
-            props.left = `${Math.round((parsePx(props.left) as number) + dx)}px`;
-          }
-          if (anchor.includes('bottom')) {
-            props['offset-y'] = `${Math.round((parsePx(props['offset-y']) ?? 0) - dy)}px`;
-          } else if (anchor) {
-            props['offset-y'] = `${Math.round((parsePx(props['offset-y']) ?? 0) + dy)}px`;
-          } else if (parsePx(props.top) !== null) {
-            props.top = `${Math.round((parsePx(props.top) as number) + dy)}px`;
-          }
-          return { ...node, props };
+          const patch = shiftPositionProps(node.props, dx, dy);
+          return patch ? { ...node, props: { ...node.props, ...patch } } : node;
         });
       };
       if (op === 'distribute-h' || op === 'distribute-v') {
@@ -2599,6 +2590,28 @@ export function App() {
     }
     return map;
   }, [effectiveRoot]);
+  // Effective display/pointer state at the active scope (print pages ignore
+  // breakpoints): drives hierarchy display:none + click-through chips (R12/R13).
+  const scopeIds = useMemo(() => {
+    const hidden = new Set<string>();
+    const clickThrough = new Set<string>();
+    const bpId = page.kind === 'print' ? null : session.activeBreakpointId;
+    const walk = (node: SceneNode): void => {
+      const effective = resolveEffectiveProps(node, project.breakpoints, bpId);
+      const display = String(
+        effective.display ?? resolveNodeDef(node.type).baseStyle?.display ?? '',
+      );
+      if (display === 'none') hidden.add(node.id);
+      if (effective['pointer-events'] === 'none') clickThrough.add(node.id);
+      for (const child of node.children) walk(child);
+      if (node.component?.slots) {
+        for (const slotChildren of Object.values(node.component.slots)) slotChildren.forEach(walk);
+      }
+    };
+    walk(effectiveRoot);
+    return { hidden, clickThrough };
+  }, [effectiveRoot, page.kind, project.breakpoints, session.activeBreakpointId]);
+
   const selectedParent = selectedNode ? findParent(effectiveRoot, selectedNode.id) : undefined;
   const parentDisplay = selectedParent
     ? String(
@@ -2745,6 +2758,8 @@ export function App() {
             onMoveNodes={moveSelectionTo}
             onMoveOp={moveNodeOp}
             violations={violations}
+            breakpointHiddenIds={scopeIds.hidden}
+            clickThroughIds={scopeIds.clickThrough}
             externalDropTarget={dragGhost ? dropTarget : null}
             onNodeContextMenu={openNodeContextMenu}
             headerMenus={
@@ -3063,13 +3078,15 @@ export function App() {
         </div>
       )}
       {contextMenu && (
-        <NodeContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          nodeName={findNode(effectiveRoot, contextMenu.nodeId)?.name ?? 'Element'}
-          onCommand={(command) => arrangeNode(contextMenu.nodeId, command)}
-          onClose={() => setContextMenu(null)}
-        />
+        <Suspense fallback={null}>
+          <NodeContextMenu
+            x={contextMenu.x}
+            y={contextMenu.y}
+            nodeName={findNode(effectiveRoot, contextMenu.nodeId)?.name ?? 'Element'}
+            onCommand={(command) => arrangeNode(contextMenu.nodeId, command)}
+            onClose={() => setContextMenu(null)}
+          />
+        </Suspense>
       )}
       {componentsOpen && (
         <div className="dialog-backdrop" onPointerDown={() => setComponentsOpen(false)}>

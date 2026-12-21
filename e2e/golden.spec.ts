@@ -151,7 +151,7 @@ test('preview mode fires a toggle action on the canvas', async ({ page }) => {
   };
   await gotoSeeded(page, [button, target]);
   // Edit mode by default: the target stays hidden and the button selects.
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.locator('.viewport-canvas').first().getByRole('button', { name: 'Click me' }).click();
   const display = await page.evaluate((id) => {
     const el = document.querySelector(`.viewport-canvas [data-node-id="${id}"]`) as HTMLElement;
