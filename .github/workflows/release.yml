@@ -15,7 +15,12 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
+      # Falls back to GITHUB_TOKEN, whose release-PR CI run needs one approval
+      # before it starts (see ci.yml). Set the RELEASE_PLEASE_TOKEN secret
+      # (fine-grained PAT or GitHub App token) to remove that approval gate;
+      # see docs/engineering/DEPLOYMENT.md.
       - uses: googleapis/release-please-action@v4
         with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json

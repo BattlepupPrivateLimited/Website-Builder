@@ -37,13 +37,34 @@ organization"); release-please keeps working through the workflow's explicit
 setting is only the default for scopes a workflow does not declare). **Verified
 post-merge 2026-12-14**: after M6 merged (#47), the Release workflow run on `main`
 completed **success** under the read-only org default and opened release PR #48 —
-the explicit workflow permissions elevate as expected. Note: release-bot PRs don't trigger CI
-(GITHUB_TOKEN limitation), so the `main` ruleset gained a bypass actor — repository-admin
-role (actor 5, `pull_request` mode), because the API rejects the `github-actions`
-Integration actor ("must be part of the ruleset source or owner organization"). An admin
-can now merge release PRs directly; the empty-commit CI ritual is obsolete.
-The `main` ruleset's required status checks are `build`, `pr-title`, and
-`e2e` (Playwright golden flows made blocking post-M6, owner decision).
+the explicit workflow permissions elevate as expected.
+
+Release PRs and CI: release-please opens the PR with `GITHUB_TOKEN`, so GitHub creates
+its `pull_request` CI run in the **action_required** state; a user with write access must
+approve the run before any job (and therefore any required status check) starts
+(documented `pull_request` behaviour). Job-level `if` skips cannot prevent that run from
+being created and only guarantee the checks never report, so they were removed
+(2026-12-22): an approved release PR now runs the same CI as any other PR. Until approval
+the ruleset's required checks (`build`, `pr-title`, `e2e`; Playwright golden flows made
+blocking post-M6, owner decision) stay unreported and the PR reads BLOCKED. You can
+instead merge via the ruleset's repository-admin bypass actor (actor 5, `pull_request`
+mode) - the API rejected the `github-actions` Integration actor ("must be part of the
+ruleset source or owner organization") - which makes the empty-commit CI ritual obsolete.
+A PAT or GitHub App token for release-please (owner-provided secret) removes the
+approval step entirely.
+
+Enabling automatic release-PR CI (**not done** - no secret was created):
+
+1. Create a fine-grained PAT (or GitHub App installation token) scoped to this
+   repository with **Contents: read and write** and **Pull requests: read and write**.
+2. Add it as the `RELEASE_PLEASE_TOKEN` repository secret (Settings -> Secrets and
+   variables -> Actions -> New repository secret).
+3. Nothing else: `release.yml` passes `token: ${{ secrets.RELEASE_PLEASE_TOKEN ||
+   github.token }}` to release-please, so with the secret set the release PR is opened
+   as the token owner and its `pull_request` CI runs start without approval; without the
+   secret the workflow keeps using `github.token` and the approval gate above applies.
+   The workflow's `permissions:` block still governs the `github.token` fallback (and
+   other steps); a PAT carries its own scopes.
 
 ## Rollback
 
