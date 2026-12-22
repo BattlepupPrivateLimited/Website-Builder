@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.6.0...website-builder-v1.7.0) (2026-12-22)
+
+
+### Features
+
+* **editor:** keyboard access, focus management and render performance polish ([#136](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/136)) ([f2b8d3b](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/f2b8d3be0992da351b45ad3c379a7142649c4582))
+
 ## [1.6.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.5.0...website-builder-v1.6.0) (2026-12-21)
 
 
