@@ -91,35 +91,12 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
  * Memoized: a node edit only re-renders the edited path, because unchanged
  * nodes keep their object identity (document edits are structurally shared)
  * and their resolved props come from the per-node cache.
+ *
+ * The inner function is deliberately not named `NodeView`: a named function
+ * expression shadows the memoized outer binding, so the recursive
+ * `<NodeView>` below would render the raw function and bypass memo entirely.
  */
-export const NodeView = memo(function NodeView({ node, selectedIds, onSelect, effectiveProps: resolvedEffectiveProps, effectivePropsFor, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onPreviewLinkPage, radialPlacement, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
-  {
-    // TEMP instrumentation: count renders of the memoized tree.
-    const w = window as unknown as {
-      __nvRenders?: number;
-      __nvPrev?: Record<string, Record<string, unknown>>;
-      __nvDiff?: Record<string, number>;
-    };
-    w.__nvRenders = (w.__nvRenders ?? 0) + 1;
-    if (node.id === 'big-5') {
-      const frameKey = `${node.id}:${viewportSize?.width}`;
-      const now = arguments[0] as Record<string, unknown>;
-      const prev = w.__nvPrev?.[frameKey];
-      if (prev) {
-        const diff = (w.__nvDiff ??= {});
-        const prevKeys = Object.keys(prev);
-        const nowKeys = Object.keys(now);
-        if (prevKeys.length !== nowKeys.length) {
-          diff[`KEYCOUNT ${prevKeys.length}->${nowKeys.length} (${nowKeys.join(',')})`] =
-            (diff[`KEYCOUNT ${prevKeys.length}->${nowKeys.length} (${nowKeys.join(',')})`] ?? 0) + 1;
-        }
-        for (const key of new Set([...prevKeys, ...nowKeys])) {
-          if (prev[key] !== now[key]) diff[key] = (diff[key] ?? 0) + 1;
-        }
-      }
-      w.__nvPrev = { ...(w.__nvPrev ?? {}), [frameKey]: now };
-    }
-  }
+export const NodeView = memo(function NodeViewRender({ node, selectedIds, onSelect, effectiveProps: resolvedEffectiveProps, effectivePropsFor, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onPreviewLinkPage, radialPlacement, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
   const [editingContent, setEditingContent] = useState(false);
   const contentEditRef = useRef<HTMLElement | null>(null);
   const cancelContentEditRef = useRef(false);
