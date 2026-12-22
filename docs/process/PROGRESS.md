@@ -206,6 +206,10 @@ decision before a ticket is cut; GitHub issues are the live queue.
 - Further large-page render profiling: #136 left the full canvas tree
   re-rendering per keystroke (~34-40ms/keystroke on a 200-node stress page,
   production build) despite per-node prop caching and a memoized `NodeView`.
+- Artistic control wave (SPEC-0010, draft): direct manipulation, smart
+  guides, paint and type upgrades. Interaction contract lives in
+  DESIGN_SYSTEM "Canvas manipulation contract"; recommended first slice is
+  S1 direct manipulation (R1-R4), pending the owner's Q4 sequencing answer.
 - Deferred product candidates: Connect-mode drag, custom-code snippets,
   deep component exposing / nested-node rich-text editing, CMS listing
   pages and relations.
