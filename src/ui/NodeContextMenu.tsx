@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ArrangeControls } from './ArrangeControls';
-import type { ArrangeCommand } from './arrange';
+import type { ArrangeCommand } from './arrange-catalog';
 
 interface NodeContextMenuProps {
   x: number;

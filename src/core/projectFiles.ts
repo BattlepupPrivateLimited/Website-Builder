@@ -47,43 +47,9 @@ function toBytes(content: string | Uint8Array): Uint8Array {
   return typeof content === 'string' ? encoder.encode(content) : content;
 }
 
-/**
- * Canonical dirtycheck key: project + pages in navigation order (Q34).
- * `presentAssetPaths`, when given, joins the key so filling missing asset
- * bytes (dedupe re-import) correctly flips dirty state (review fix #15).
- */
-export function snapshotKey(
-  project: ProjectFile,
-  pages: Record<string, PageFile>,
-  presentAssetPaths?: Iterable<string>,
-): string {
-  const parts = [serializeProject(project)];
-  for (const entry of project.pages) {
-    const page = pages[entry.id];
-    if (page) parts.push(serializePage(page));
-  }
-  const extra = Object.keys(pages)
-    .filter((id) => !project.pages.some((e) => e.id === id))
-    .sort();
-  for (const id of extra) parts.push(serializePage(pages[id]));
-  if (presentAssetPaths) {
-    const presentSet = new Set(presentAssetPaths);
-    const present = (project.assets ?? [])
-      .map((a) => a.path)
-      .filter((path) => presentSet.has(path))
-      .sort();
-    parts.push(`assets-present:${present.join(',')}`);
-  }
-  return parts.join('\n');
-}
-
-/** Manifest asset paths that currently have bytes loaded. */
-export function presentManifestAssetPaths(
-  project: ProjectFile,
-  assetBytes: Record<string, Uint8Array>,
-): string[] {
-  return (project.assets ?? []).map((a) => a.path).filter((path) => assetBytes[path] !== undefined);
-}
+// Re-exported for existing callers; autosave imports them from snapshot-key
+// directly so this module can stay out of the initial bundle.
+export { presentManifestAssetPaths, snapshotKey } from './snapshot-key';
 
 export function bundleFromSnapshot(
   project: ProjectFile,

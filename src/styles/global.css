@@ -940,16 +940,6 @@ textarea:focus-visible,
 
 /* ------------------------------------------------------------------ pages */
 
-.page-list-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.page-list-header .panel-title {
-  margin-bottom: 0;
-}
-
 .page-add-button {
   height: 24px;
   padding: 0 8px;
@@ -1614,14 +1604,6 @@ textarea:focus-visible,
   letter-spacing: 0.02em;
 }
 
-.field-badge.is-accent {
-  color: var(--accent-strong);
-}
-
-.field-badge.is-muted {
-  color: var(--muted);
-}
-
 .field-reset {
   min-height: 24px;
   padding: 2px 6px;
@@ -1994,21 +1976,6 @@ textarea:focus-visible,
   background: var(--panel-2);
 }
 
-.token-row-main {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.token-row-main input[type='text'] {
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  font-size: 12px;
-}
-
 .token-name {
   flex: 1 1 40%;
 }
@@ -2054,24 +2021,6 @@ textarea:focus-visible,
 .slot-child-remove:hover {
   color: var(--danger);
   background: var(--panel-3);
-}
-
-.token-row-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.token-row-meta input,
-.token-row-meta select {
-  min-width: 0;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 11px;
 }
 
 .token-id {
@@ -2260,40 +2209,10 @@ textarea:focus-visible,
   font-size: 12px;
 }
 
-.page-meta-settings-title {
-  margin-top: 16px;
-}
-
-.token-add-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.token-add-form input,
-.token-add-form select {
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: 12px;
-}
-
 .token-form-label {
   color: #d9d9d9;
   font-size: 11px;
   font-weight: 600;
-}
-
-.token-add-button {
-  align-self: flex-start;
-  margin-top: 4px;
 }
 
 /* ---------------------------------------------------------- component panel */

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import type { DropZone } from '../core/document';
 import { resolveNodeDef } from '../core/registry';
 import type { SceneNode } from '../core/types';
-import { categoryGlyph, elementTint } from './ElementPalette';
+import { categoryGlyph, elementTint } from './element-visuals';
 import type { SelectModifiers } from './NodeView';
 
 type MoveOp = 'up' | 'down' | 'indent' | 'outdent';

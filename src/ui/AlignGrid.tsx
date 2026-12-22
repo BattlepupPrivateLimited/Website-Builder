@@ -1,4 +1,4 @@
-import { ALIGN_CELLS, type AlignCell } from './arrange';
+import { ALIGN_CELLS, type AlignCell } from './arrange-catalog';
 
 interface AlignGridProps {
   onPick: (cell: AlignCell) => void;
