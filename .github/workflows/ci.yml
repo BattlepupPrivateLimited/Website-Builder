@@ -8,12 +8,16 @@ on:
 permissions:
   contents: read
 
+# Release-please opens its PRs with GITHUB_TOKEN, so GitHub creates their
+# pull_request runs in the "action_required" state and a user with write access
+# must approve the run before any job starts (documented pull_request
+# behaviour). Job-level `if` skips cannot stop that run from being created, and
+# skipping every job only guarantees the required checks never report - so
+# release PRs run the same CI as any other PR once approved. A PAT or GitHub App
+# token for release-please (owner-provided secret) would remove the approval.
+
 jobs:
   build:
-    # Release-please bot PRs only bump version/changelog (already validated
-    # on main); their token-created PRs also gate workflow runs behind
-    # manual approval, so CI would sit at action_required forever.
-    if: github.head_ref != 'release-please--branches--main--components--website-builder'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +32,6 @@ jobs:
       - run: npm run budget
 
   lighthouse:
-    if: github.head_ref != 'release-please--branches--main--components--website-builder'
     # Warn-only (SPEC-0004): job failure never blocks; scores are the signal.
     continue-on-error: true
     runs-on: ubuntu-latest
@@ -47,7 +50,6 @@ jobs:
           BASE_PATH: /${{ github.event.repository.name }}/
 
   e2e:
-    if: github.head_ref != 'release-please--branches--main--components--website-builder'
     # Playwright golden flows (SPEC-0005 Req 35): production preview build.
     runs-on: ubuntu-latest
     steps:
@@ -61,7 +63,7 @@ jobs:
       - run: npm run test:e2e
 
   pr-title:
-    if: github.event_name == 'pull_request' && github.head_ref != 'release-please--branches--main--components--website-builder'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Check Conventional Commit title
