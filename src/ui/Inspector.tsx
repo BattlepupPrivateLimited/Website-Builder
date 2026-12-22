@@ -23,7 +23,8 @@ import { InspectorField } from './InspectorField';
 import { NumberField } from './NumberField';
 import { AlignGrid, AnchorGrid } from './AlignGrid';
 import { ArrangeControls } from './ArrangeControls';
-import { isPositionedNode, type AlignCell, type ArrangeCommand } from './arrange';
+import { isPositionedNode } from './arrange-position';
+import type { AlignCell, ArrangeCommand } from './arrange-catalog';
 
 interface InspectorPageOption {
   id: string;

@@ -1,5 +1,5 @@
 import { AlignGrid } from './AlignGrid';
-import { ARRANGE_GROUPS, arrangeActionsFor, type ArrangeCommand } from './arrange';
+import { ARRANGE_GROUPS, arrangeActionsFor, type ArrangeCommand } from './arrange-catalog';
 
 interface ArrangeControlsProps {
   onCommand: (command: ArrangeCommand) => void;

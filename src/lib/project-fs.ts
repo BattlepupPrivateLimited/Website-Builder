@@ -1,5 +1,7 @@
 import { MAX_ZIP_TOTAL_BYTES } from './download';
 
+export { supportsFileSystemAccess } from './fs-support';
+
 /**
  * File System Access project-folder adapter (M4, SPEC-0003). Narrow local
  * typings keep this independent of lib.dom version differences; only the
@@ -28,10 +30,6 @@ export interface FsDirectoryHandle {
 }
 
 type ShowDirectoryPicker = (options?: { mode?: 'read' | 'readwrite' }) => Promise<FsDirectoryHandle>;
-
-export function supportsFileSystemAccess(): boolean {
-  return typeof (globalThis as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
-}
 
 /** Pick a project folder for reading + writing. Null when cancelled/unsupported. */
 export async function pickProjectFolder(): Promise<FsDirectoryHandle | null> {

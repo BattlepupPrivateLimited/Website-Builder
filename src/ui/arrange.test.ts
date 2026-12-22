@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createNode } from '../core/document';
 import { registerBuiltinNodes } from '../elements';
-import {
-  applyArrange,
-  applyArrangeScoped,
-  ARRANGE_ACTIONS,
-  isPositionedNode,
-  shiftPositionProps,
-  stackOrderSwap,
-} from './arrange';
+import { applyArrange, applyArrangeScoped } from './arrange';
+import { ARRANGE_ACTIONS } from './arrange-catalog';
+import { isPositionedNode, shiftPositionProps, stackOrderSwap } from './arrange-position';
 
 registerBuiltinNodes();
 

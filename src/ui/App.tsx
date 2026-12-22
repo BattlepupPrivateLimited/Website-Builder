@@ -45,17 +45,12 @@ import {
   updateNode,
   type DropZone,
 } from '../core/document';
-import { createPreset, type PresetKind } from '../elements/presets';
+import type { PresetKind } from '../elements/presets';
 import { assertValidPrintFormat, assertValidSlug, createPage, createProject } from '../core/project';
 import { getCollection } from '../core/collections';
-import {
-  bundleFromSnapshot,
-  filesToProject,
-  presentManifestAssetPaths,
-  projectToFiles,
-  snapshotKey,
-  type ProjectBundle,
-} from '../core/projectFiles';
+// Project bundle <-> file-tree IO loads on demand (save/open/load).
+import type { ProjectBundle } from '../core/projectFiles';
+import { presentManifestAssetPaths, snapshotKey } from '../core/snapshot-key';
 import { resolveNodeDef } from '../core/registry';
 import { parseDocument } from '../core/serialize';
 import {
@@ -101,18 +96,10 @@ import {
 } from '../core/types';
 import { createDefaultDraftStore, hashBytes } from '../lib/draft';
 import { downloadBytes, MAX_ZIP_TOTAL_BYTES, slugify } from '../lib/download';
-import {
-  ensureReadWritePermission,
-  isManagedSiteOutput,
-  listFileTreePaths,
-  pickProjectFolder,
-  pruneFileTree,
-  readProjectFolder,
-  supportsFileSystemAccess,
-  writeFileTree,
-  writeProjectFolder,
-  type FsDirectoryHandle,
-} from '../lib/project-fs';
+import { supportsFileSystemAccess } from '../lib/fs-support';
+import type { FsDirectoryHandle } from '../lib/project-fs';
+// The folder adapter loads on demand: it is only needed when the user opens or
+// saves a project folder / exports to one (SPEC-0008 A1 initial-bundle budget).
 import { loadEditorData, saveEditorData } from '../lib/storage';
 // Site exporter + zip codec load on demand (SPEC-0008 A1 initial-bundle budget):
 // import('../render/site') / import('../lib/zip') at export/load/save time.
@@ -131,16 +118,14 @@ const PageMetaPanel = lazy(() => import('./PageMetaPanel').then((m) => ({ defaul
 const NodeContextMenu = lazy(() =>
   import('./NodeContextMenu').then((m) => ({ default: m.NodeContextMenu })),
 );
-import {
-  applyArrangeScoped,
-  isPositionedNode,
-  shiftPositionProps,
-  stackOrderSwap,
-  type ArrangeCommand,
-} from './arrange';
+// Drag-path positioning helpers and the arrange apply logic stay in the
+// initial graph; the command catalogue they feed loads with the inspector.
+import { isPositionedNode, shiftPositionProps, stackOrderSwap } from './arrange-position';
+import { applyArrangeScoped } from './arrange';
+import type { ArrangeCommand } from './arrange-catalog';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
-import { NameDialog } from './NameDialog';
+const NameDialog = lazy(() => import('./NameDialog').then((m) => ({ default: m.NameDialog })));
 import { createAnimPreviewStore } from './anim-preview';
 import { clampPanelWidth } from './panel-resize';
 const UpdateToast = lazy(() => import('./PwaUpdateToast').then((m) => ({ default: m.UpdateToast })));
@@ -822,7 +807,10 @@ export function App() {
   );
 
   const addPreset = useCallback(
-    (kind: PresetKind) => insertEffective(createPreset(kind)),
+    async (kind: PresetKind) => {
+      const { createPreset } = await import('../elements/presets');
+      insertEffective(createPreset(kind));
+    },
     [insertEffective],
   );
 
@@ -1929,11 +1917,13 @@ export function App() {
   const handleSave = async () => {
     try {
       const current = sessionRef.current.history.present;
+      const { bundleFromSnapshot, projectToFiles } = await import('../core/projectFiles');
       const bundle = bundleFromSnapshot(current.project, current.pages, assetBytesRef.current);
       const files = projectToFiles(bundle);
       const key = keyFor(current.project, current.pages, assetBytesRef.current);
       const handle = folderHandleRef.current;
       if (handle) {
+        const { ensureReadWritePermission, writeProjectFolder } = await import('../lib/project-fs');
         const granted = await ensureReadWritePermission(handle);
         if (!granted) {
           throw new Error(
@@ -1985,6 +1975,7 @@ export function App() {
 
   const handleOpenFolder = async () => {
     try {
+      const { pickProjectFolder, readProjectFolder } = await import('../lib/project-fs');
       const picked = await pickProjectFolder();
       if (!picked) return;
       const files = await readProjectFolder(picked);
@@ -1999,6 +1990,7 @@ export function App() {
         }
         return;
       }
+      const { filesToProject } = await import('../core/projectFiles');
       const bundle = filesToProject(files, { hashes: await hashesForFiles(files) });
       if (!confirmDiscard('Open that folder')) return;
       adoptBundle(bundle);
@@ -2014,6 +2006,7 @@ export function App() {
       if (isZip) {
         const { unzipBytes } = await import('../lib/zip');
         const files = unzipBytes(new Uint8Array(await file.arrayBuffer()));
+        const { filesToProject } = await import('../core/projectFiles');
         const bundle = filesToProject(files, { hashes: await hashesForFiles(files) });
         if (!confirmDiscard('Load that ZIP')) return;
         unbindFolder();
@@ -2090,6 +2083,14 @@ export function App() {
     try {
       const current = sessionRef.current.history.present;
       const { exportSite } = await import('../render/site');
+      const {
+        ensureReadWritePermission,
+        isManagedSiteOutput,
+        listFileTreePaths,
+        pickProjectFolder,
+        pruneFileTree,
+        writeFileTree,
+      } = await import('../lib/project-fs');
       const { files, warnings } = exportSite(current.project, current.pages, assetBytesRef.current);
       const picked = await pickProjectFolder();
       if (!picked) return;
@@ -3208,6 +3209,7 @@ export function App() {
       </Suspense>
       )}
       {nameDialog && (
+        <Suspense fallback={null}>
         <NameDialog
           title={nameDialog.kind === 'page' ? 'New page' : 'New component'}
           label={nameDialog.kind === 'page' ? 'Page name' : 'Component name'}
@@ -3227,6 +3229,7 @@ export function App() {
           }}
           onClose={() => setNameDialog(null)}
         />
+        </Suspense>
       )}
     </div>
   );
