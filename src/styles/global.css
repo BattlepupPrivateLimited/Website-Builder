@@ -1057,7 +1057,13 @@ textarea:focus-visible,
 }
 
 .inspector-search {
-  margin: 10px 14px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
 }
 
 .hierarchy-search input {

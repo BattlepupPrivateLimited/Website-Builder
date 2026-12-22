@@ -221,7 +221,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'h2',
     description: 'A large title.',
     allowChildren: true,
-    properties: [textContentProp('Text', 'Heading'), ...textProps],
+    properties: [textContentProp('Text', 'Heading'), ...textProps, ...spacingProps, ...appearanceProps],
     defaults: { props: { text: 'A clear heading', 'font-size': '40px', 'font-weight': '700' } },
   },
   {
@@ -231,7 +231,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'p',
     description: 'Body copy.',
     allowChildren: true,
-    properties: [textContentProp('Text', '', true), ...textProps],
+    properties: [textContentProp('Text', '', true), ...textProps, ...spacingProps, ...appearanceProps],
     defaults: {
       props: {
         text: 'Write something friendly here. Select this node and edit it in the inspector.',

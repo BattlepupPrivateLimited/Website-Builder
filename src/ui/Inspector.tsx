@@ -161,6 +161,17 @@ function groupOf(property: PropertyDef): string {
   return property.group ?? 'General';
 }
 
+/**
+ * Property search predicate: case-insensitive substring over the label, the
+ * machine name, the resolved group and the tooltip, so "background", "radius",
+ * "pad" or "appearance" all narrow the inspector.
+ */
+export function matchesPropertyQuery(property: PropertyDef, needle: string): boolean {
+  if (!needle) return true;
+  const haystack = `${property.label} ${property.name} ${groupOf(property)} ${property.tooltip ?? ''}`;
+  return haystack.toLowerCase().includes(needle);
+}
+
 function groupProperties(properties: PropertyDef[]): [string, PropertyDef[]][] {
   const groups = new Map<string, PropertyDef[]>();
   for (const property of properties) {
@@ -356,8 +367,11 @@ export function Inspector({
   const [overridesOnly, setOverridesOnly] = useState(false);
   const [propertyQuery, setPropertyQuery] = useState('');
   const [stateTab, setStateTab] = useState<'default' | InteractiveState>('default');
+  // The search is scoped to the selected node: carrying a query across
+  // selection would silently hide fields on the next node, so reset it.
   useEffect(() => {
     setOverridesOnly(false);
+    setPropertyQuery('');
     setStateTab('default');
   }, [node.id]);
 
@@ -397,16 +411,13 @@ export function Inspector({
   // always available (z-index also applies to flex/grid items).
   const positioned = isPositionedNode(node, effectiveProps);
 
-  // Overrides-only = overridden at the active breakpoint; disabled at Base.
+  // One filter model: contextual visibility AND the search query AND the
+  // overrides-only toggle (overridden at the active breakpoint; disabled at Base).
+  const inspectorProperties = def.properties.filter(isInspectorProperty);
   const needle = propertyQuery.trim().toLowerCase();
-  const visibleProperties = def.properties.filter(isInspectorProperty).filter((property) => {
+  const visibleProperties = inspectorProperties.filter((property) => {
     if (!isContextuallyVisible(property, ownDisplay, parentDisplay, ownAnchor)) return false;
-    if (
-      needle &&
-      !`${property.label} ${property.name}`.toLowerCase().includes(needle)
-    ) {
-      return false;
-    }
+    if (!matchesPropertyQuery(property, needle)) return false;
     if (!overridesOnly || !active) return true;
     return isOverriddenHere(property.name);
   });
@@ -587,6 +598,34 @@ export function Inspector({
         </div>
       </div>
 
+      {inspectorProperties.length > 0 && (
+        <div className="hierarchy-search inspector-search">
+          <input
+            type="search"
+            value={propertyQuery}
+            onChange={(event) => setPropertyQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !propertyQuery) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setPropertyQuery('');
+            }}
+            placeholder="Search properties…"
+            aria-label="Search properties"
+          />
+          {propertyQuery && (
+            <button
+              type="button"
+              className="hierarchy-search-clear"
+              aria-label="Clear property search"
+              onClick={() => setPropertyQuery('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
+
       {onArrange && (
         <InspectorGroup id="arrange" title="Arrange" ariaLabel="Arrange">
           <ArrangeControls onCommand={onArrange} />
@@ -682,26 +721,6 @@ export function Inspector({
       </div>
       {scopeNote && <p className="panel-hint inspector-scope-note">{scopeNote}</p>}
 
-      <div className="hierarchy-search inspector-search">
-        <input
-          type="search"
-          value={propertyQuery}
-          onChange={(event) => setPropertyQuery(event.target.value)}
-          placeholder="Search properties…"
-          aria-label="Search properties"
-        />
-        {propertyQuery && (
-          <button
-            type="button"
-            className="hierarchy-search-clear"
-            aria-label="Clear property search"
-            onClick={() => setPropertyQuery('')}
-          >
-            ×
-          </button>
-        )}
-      </div>
-
       <div className="inspector-counts" role="group" aria-label="Override counts per breakpoint">
         {enabled.map((bp) => (
           <button
@@ -732,11 +751,21 @@ export function Inspector({
         </div>
       )}
 
-      {visibleProperties.length === 0 && (
-        <p className="inspector-empty">
-          {overridesOnly ? 'No overridden properties for this scope.' : 'This node has no editable properties.'}
-        </p>
-      )}
+      {visibleProperties.length === 0 &&
+        (needle ? (
+          <div className="inspector-empty inspector-no-results">
+            <p>No properties match “{propertyQuery.trim()}”.</p>
+            <button type="button" className="button ghost" onClick={() => setPropertyQuery('')}>
+              Clear search
+            </button>
+          </div>
+        ) : (
+          <p className="inspector-empty">
+            {overridesOnly
+              ? 'No overridden properties for this scope.'
+              : 'This node has no editable properties.'}
+          </p>
+        ))}
 
       {groups.map(([group, groupProps]) => (
         <InspectorGroup
