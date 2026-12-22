@@ -76,16 +76,13 @@ import {
   undoSession,
   type EditorSession,
 } from '../core/session';
-import { sampleClip, type AnimationClip } from '../core/animations';
+import type { AnimationClip } from '../core/animations';
 import { countStylePresetUses } from '../core/style-presets';
 import type { StylePreset } from '../core/types';
 import { collectConnections } from '../core/connections';
 import { collectGroups, uniqueNameCollisions } from '../core/groups';
 import {
   collectTokenUsages,
-  findToken,
-  formatPropertyValue,
-  isTokenRef,
   removeToken,
   upsertToken,
   type TokenUsageEntry,
@@ -143,11 +140,14 @@ import {
 } from './arrange';
 import type { SelectModifiers } from './NodeView';
 import { PageList } from './PageList';
+import { NameDialog } from './NameDialog';
+import { createAnimPreviewStore } from './anim-preview';
 import { clampPanelWidth } from './panel-resize';
 const UpdateToast = lazy(() => import('./PwaUpdateToast').then((m) => ({ default: m.UpdateToast })));
 const TokenPanel = lazy(() => import('./TokenPanel').then((m) => ({ default: m.TokenPanel })));
 const AnimationPanel = lazy(() => import('./AnimationPanel').then((m) => ({ default: m.AnimationPanel })));
 import { Toolbar } from './Toolbar';
+import { useDialogFocus } from './useDialogFocus';
 import { Viewport, type ResizeCommit } from './Viewport';
 
 /** One draft store for the app lifetime (IndexedDB, memory fallback). */
@@ -161,6 +161,12 @@ const draftStore = createDefaultDraftStore();
 const IDB_DRAFT_FAILED_KEY = 'website-builder:idb-draft-failed';
 /** Timestamp of the last localStorage mirror write, for boot precedence. */
 const LOCAL_MIRROR_SAVED_AT_KEY = 'website-builder:project-v2-savedat';
+/**
+ * Autosave throttle: persisting stringifies the whole draft on the main
+ * thread, so writes are spaced out instead of running per keystroke. The
+ * trailing edit still lands within this window once typing pauses.
+ */
+const PERSIST_INTERVAL_MS = 1000;
 
 /** Dirtycheck key incl. which manifest assets have bytes loaded (fix #15). */
 function keyFor(
@@ -267,6 +273,7 @@ export function App() {
   sessionRef.current = session;
   const recoveredFromCorrupt = useRef(initial.recoveredFromCorrupt);
   const lastEditRef = useRef<{ key: string; at: number } | null>(null);
+  const lastPersistRef = useRef(0);
 
   // M4 project IO state (SPEC-0003): boot gate for the async IndexedDB draft,
   // asset bytes outside undo history (Q24), last-explicit-save key for the
@@ -325,6 +332,15 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [printDialog, setPrintDialog] = useState<{ mode: 'create' } | { mode: 'edit' } | null>(null);
   const [componentsOpen, setComponentsOpen] = useState(false);
+  /** Bumped by the "+" shortcut to open the hierarchy add popover. */
+  const [addMenuSignal, setAddMenuSignal] = useState(0);
+  /** Naming dialog reused by page and component creation (no window.prompt). */
+  const [nameDialog, setNameDialog] = useState<
+    | { kind: 'page' }
+    | { kind: 'component-from-selection' }
+    | { kind: 'component-blank' }
+    | null
+  >(null);
 
   // M6 editor completeness state: transient status messages (constraint
   // blocks etc.), Preview mode, snap toggle (shared viewport/pixel-drag),
@@ -332,10 +348,12 @@ export function App() {
   // completed drag so the trailing click doesn't re-select/add).
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
-  const [animSample, setAnimSample] = useState<{ clip: AnimationClip; time: number } | null>(null);
+  // Animation pose lives in an external store, not React state: playback at
+  // 60fps re-renders only the canvas subscriber, never the whole editor.
+  const [animPreview] = useState(createAnimPreviewStore);
   useEffect(() => {
-    setAnimSample(null);
-  }, [session.activePageId]);
+    animPreview.set(null, 0);
+  }, [animPreview, session.activePageId]);
 
   // Prefetch deferred inspector chunks after first paint (still out of the
   // initial budget graph — SPEC-0008 A1 headroom for parity UI).
@@ -347,7 +365,24 @@ export function App() {
   const [dropTarget, setDropTarget] = useState<{ id: string; zone: DropZone } | null>(null);
   const [dragGhost, setDragGhost] = useState<{ x: number; y: number; label: string } | null>(null);
   const suppressClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
+  /**
+   * Swallow the click that follows a completed drag. The flag is also cleared
+   * on a timer: when no trailing click arrives (drop outside the canvas,
+   * browser-suppressed click) it must not eat the next unrelated click.
+   */
+  const suppressNextClick = useCallback(() => {
+    suppressClickRef.current = true;
+    if (suppressClickTimerRef.current !== null) window.clearTimeout(suppressClickTimerRef.current);
+    suppressClickTimerRef.current = window.setTimeout(() => {
+      suppressClickRef.current = false;
+      suppressClickTimerRef.current = null;
+    }, 500);
+  }, []);
   const showMessage = useCallback((text: string) => setStatusMessage(text), []);
+  // Modal focus contracts for the two shell dialogs (focus in, trap, restore).
+  const settingsDialogRef = useDialogFocus<HTMLDivElement>(() => setSettingsOpen(false), settingsOpen);
+  const componentsDialogRef = useDialogFocus<HTMLDivElement>(() => setComponentsOpen(false), componentsOpen);
 
   // Boot (Q13): the IndexedDB draft wins, unless a previous boot recorded
   // that IDB writes were failing — then the newer localStorage mirror wins
@@ -436,13 +471,19 @@ export function App() {
     if (!booted) return;
     if (recoveredFromCorrupt.current && session.history.past.length === 0) return;
     recoveredFromCorrupt.current = false;
-    saveEditorData(snapshot);
-    try {
-      localStorage.setItem(LOCAL_MIRROR_SAVED_AT_KEY, String(Date.now()));
-    } catch {
-      // Best effort.
-    }
+    // Throttled, not debounced: a burst of keystrokes persists at most once
+    // per interval, and the final edit flushes within the interval on pause.
+    const wait = Math.max(0, PERSIST_INTERVAL_MS - (Date.now() - lastPersistRef.current));
     const timer = setTimeout(() => {
+      lastPersistRef.current = Date.now();
+      // The synchronous localStorage mirror is the expensive part; it used
+      // to run on every keystroke. Keep it beside the async IDB write.
+      saveEditorData(snapshot);
+      try {
+        localStorage.setItem(LOCAL_MIRROR_SAVED_AT_KEY, String(Date.now()));
+      } catch {
+        // Best effort.
+      }
       void draftStore
         .save({
           project: snapshot.project,
@@ -468,21 +509,9 @@ export function App() {
             // Best effort.
           }
         });
-    }, 400);
+    }, wait);
     return () => clearTimeout(timer);
   }, [booted, snapshot, assetBytes, savedKey, folderHandle, draftFailed, session.history.past.length]);
-
-  // Settings/components behave like dialogs: Escape closes them.
-  useEffect(() => {
-    if (!settingsOpen && !componentsOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setSettingsOpen(false);
-      setComponentsOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, componentsOpen]);
 
   // Closing a subscene whose definition was deleted (or undone away) must
   // not leave the editor pointing at nothing.
@@ -520,12 +549,19 @@ export function App() {
   }, [project, snapshot.pages]);
   // -- M4 IO derivations -------------------------------------------------------
 
-  const currentKey = useMemo(() => {
-    try {
-      return keyFor(project, snapshot.pages, assetBytes);
-    } catch {
-      return null;
-    }
+  // The dirty key serializes the whole document, so it is computed after a
+  // short pause instead of on every keystroke (the badge may lag one edit;
+  // isDirtyNow() still answers synchronously for save/discard checks).
+  const [currentKey, setCurrentKey] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        setCurrentKey(keyFor(project, snapshot.pages, assetBytes));
+      } catch {
+        setCurrentKey(null);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
   }, [project, snapshot.pages, assetBytes]);
   const dirty = booted && (savedKey === null || currentKey === null || currentKey !== savedKey);
 
@@ -605,29 +641,6 @@ export function App() {
   const assetUrlForPath = useCallback((path: string) => assetUrls.get(path), [assetUrls]);
 
   const presentAssetPaths = useMemo(() => new Set(Object.keys(assetBytes)), [assetBytes]);
-
-  // Animation scrub/playback pose (SPEC-0008 A4): sampled declarations keyed
-  // by authored node id, fed to the viewport as style overrides.
-  const animOverrides = useMemo(() => {
-    if (!animSample) return undefined;
-    const { clip, time } = animSample;
-    const resolve = (value: PropertyValue): PropertyValue =>
-      isTokenRef(value) ? (findToken(project.tokens, value.token)?.value ?? value) : value;
-    const out = new Map<string, Record<string, string>>();
-    for (const nodeId of new Set(clip.tracks.map((track) => track.nodeId))) {
-      const node = findNode(page.root, nodeId);
-      if (!node) continue;
-      const sampled = sampleClip(clip, nodeId, time, resolve);
-      const def = resolveNodeDef(node.type);
-      const decls: Record<string, string> = {};
-      for (const [property, value] of Object.entries(sampled)) {
-        const cssName = def.properties.find((p) => p.name === property)?.css;
-        if (cssName) decls[cssName] = formatPropertyValue(value);
-      }
-      if (Object.keys(decls).length > 0) out.set(nodeId, decls);
-    }
-    return out.size > 0 ? out : undefined;
-  }, [animSample, page, project.tokens]);
 
   const assetRefCounts = useMemo(
     () => collectAssetReferenceCounts(project, snapshot.pages),
@@ -893,6 +906,9 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // A modal owns the keyboard: Delete must not remove nodes behind it and
+      // document undo must not run while the user is inside a dialog.
+      if (event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
       const target = event.target as HTMLElement | null;
       const isTyping =
         target instanceof HTMLInputElement ||
@@ -919,6 +935,12 @@ export function App() {
         event.preventDefault();
         if (event.shiftKey) ungroupSelectionAction();
         else groupSelectionAction();
+        return;
+      }
+      if (event.key === '+' && !isTyping) {
+        // Documented in the inspector empty state: opens the add popover.
+        event.preventDefault();
+        setAddMenuSignal((signal) => signal + 1);
         return;
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && !isTyping) {
@@ -1197,7 +1219,7 @@ export function App() {
         const wasActive = active && !cancelled;
         cleanup();
         if (!wasActive) return;
-        suppressClickRef.current = true;
+        suppressNextClick();
         const root = effectiveRootNow();
         const target = insertTargetAt(upEvent.clientX, upEvent.clientY);
         if (!target) {
@@ -1323,7 +1345,7 @@ export function App() {
         const wasActive = active && !cancelled;
         cleanup();
         if (!wasActive) return;
-        suppressClickRef.current = true;
+        suppressNextClick();
         selectEffective([nodeId]);
         if (mode === 'tree') {
           const target = canvasTargetAt(upEvent.clientX, upEvent.clientY);
@@ -1388,7 +1410,11 @@ export function App() {
       const root = effectiveRootNow();
       const ids = effectiveSelectionNow().filter((id) => id !== root.id);
       if (ids.length === 0) return;
-      const canvasEl = document.querySelector<HTMLElement>('.viewport-canvas');
+      // One frame per enabled breakpoint; non-active ones are inert. Measure
+      // the active frame, never whichever happens to be first in the DOM.
+      const canvasEl =
+        document.querySelector<HTMLElement>('.viewport-canvas:not([inert])') ??
+        document.querySelector<HTMLElement>('.viewport-canvas');
       const activeBp = sessionRef.current.activeBreakpointId
         ? project.breakpoints.find((bp) => bp.id === sessionRef.current.activeBreakpointId)
         : undefined;
@@ -1824,7 +1850,7 @@ export function App() {
       const node = findNode(root, nodeId);
       const def = node?.component ? findComponentDef(current.history.present.project, node.component.componentId) : undefined;
       if (!node?.component || !def) {
-        window.alert('Cannot detach: this instance’s component definition is missing.');
+        showMessage('Cannot detach: this instance’s component definition is missing.');
         return;
       }
       const detached = detachInstance(node, def);
@@ -1953,7 +1979,7 @@ export function App() {
       }
       setSavedKeyBoth(key);
     } catch (error) {
-      window.alert(errorMessage(error, 'Could not save the project.'));
+      showMessage(errorMessage(error, 'Could not save the project.'));
     }
   };
 
@@ -1978,7 +2004,7 @@ export function App() {
       adoptBundle(bundle);
       bindFolder(picked, bundle.project.id);
     } catch (error) {
-      window.alert(errorMessage(error, 'Could not open that folder.'));
+      showMessage(errorMessage(error, 'Could not open that folder.'));
     }
   };
 
@@ -2006,7 +2032,7 @@ export function App() {
       unbindFolder();
       setSession(selectNodes(applyToActivePage(current, () => nextPage), [parsed.root.id]));
     } catch (error) {
-      window.alert(errorMessage(error, 'Could not load that file.'));
+      showMessage(errorMessage(error, 'Could not load that file.'));
     }
   };
 
@@ -2021,10 +2047,10 @@ export function App() {
       const { files, warnings } = exportSite(current.project, current.pages, assetBytesRef.current);
       downloadBytes(`${slugify(current.project.name)}-site.zip`, zipFiles(files));
       if (warnings.length > 0) {
-        window.alert(`Site exported with warnings:\n${warnings.join('\n')}`);
+        showMessage(`Site exported with warnings:\n${warnings.join('\n')}`);
       }
     } catch (error) {
-      window.alert(errorMessage(error, 'Could not export the site.'));
+      showMessage(errorMessage(error, 'Could not export the site.'));
     }
   };
 
@@ -2160,7 +2186,7 @@ export function App() {
       }
       lastEditRef.current = null;
     } catch (error) {
-      window.alert(errorMessage(error, 'Could not import those assets.'));
+      showMessage(errorMessage(error, 'Could not import those assets.'));
     }
   };
 
@@ -2168,7 +2194,7 @@ export function App() {
     const current = sessionRef.current.history.present;
     const refs = collectAssetReferenceCounts(current.project, current.pages).get(path) ?? 0;
     if (refs > 0) {
-      window.alert(`Cannot delete "${path}": it is still referenced ${refs} time${refs === 1 ? '' : 's'}. Remove those references first.`);
+      showMessage(`Cannot delete "${path}": it is still referenced ${refs} time${refs === 1 ? '' : 's'}. Remove those references first.`);
       return;
     }
     if (!window.confirm(`Remove asset "${path}" from the project?`)) return;
@@ -2446,31 +2472,30 @@ export function App() {
     );
   }, []);
 
-  const handleAddPage = () => {
-    const name = window.prompt('Page name');
-    if (!name?.trim()) return;
+  const handleAddPage = () => setNameDialog({ kind: 'page' });
+
+  /** Returns an inline error instead of alerting; null means the page was added. */
+  const createPageNamed = (name: string): string | null => {
     const slug = slugify(name);
     const current = sessionRef.current;
     if (getSnapshot(current).project.pages.some((entry) => entry.slug === slug)) {
-      window.alert(`A page with slug "/${slug}" already exists.`);
-      return;
+      return `A page with slug "/${slug}" already exists.`;
     }
     if (slug === 'index' && getSnapshot(current).project.pages.some((entry) => entry.slug === '')) {
-      window.alert('Slug "index" is reserved for the home page file (pages/index.json).');
-      return;
+      return 'Slug "index" is reserved for the home page file (pages/index.json).';
     }
-    const newPage = createPage({ name: name.trim(), slug, title: name.trim() });
+    const newPage = createPage({ name, slug, title: name });
     try {
       setSession(addPage(current, newPage));
+      return null;
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Could not add that page.');
+      return errorMessage(error, 'Could not add that page.');
     }
   };
 
   const handleDeletePage = (pageId: string) => {
     const current = sessionRef.current;
     const snapshotNow = getSnapshot(current);
-    const name = snapshotNow.pages[pageId]?.name ?? pageId;
     const deleting = snapshotNow.pages[pageId];
     const webCount = snapshotNow.project.pages.filter((e) => snapshotNow.pages[e.id]?.kind !== 'print').length;
     if (deleting?.kind !== 'print' && webCount <= 1) {
@@ -2481,7 +2506,7 @@ export function App() {
       showMessage('A project needs at least one page.');
       return;
     }
-    if (!window.confirm(`Delete page “${name}”? You can undo this.`)) return;
+    // PageList confirms in place before calling this; the delete is undoable.
     try {
       setSession(removePage(current, pageId));
     } catch (error) {
@@ -2526,9 +2551,10 @@ export function App() {
     );
   }, []);
 
-  const handleAnimSample = useCallback((clip: AnimationClip | null, time: number) => {
-    setAnimSample(clip ? { clip, time } : null);
-  }, []);
+  const handleAnimSample = useCallback(
+    (clip: AnimationClip | null, time: number) => animPreview.set(clip, time),
+    [animPreview],
+  );
 
   const handlePrintFormat = (format: NonNullable<PageFile['printFormat']>) => {
     const current = sessionRef.current;
@@ -2566,16 +2592,12 @@ export function App() {
 
   const createComponentFromSelection = useCallback(() => {
     if (!capturableNode) return;
-    const name = window.prompt('Component name', capturableNode.name);
-    if (!name?.trim()) return;
-    handleCreateFromNode(name.trim(), []);
-  }, [capturableNode, handleCreateFromNode]);
+    setNameDialog({ kind: 'component-from-selection' });
+  }, [capturableNode]);
 
   const createBlankComponent = useCallback(() => {
-    const name = window.prompt('Component name', 'Component');
-    if (!name?.trim()) return;
-    handleNewBlankComponent(name.trim());
-  }, [handleNewBlankComponent]);
+    setNameDialog({ kind: 'component-blank' });
+  }, []);
 
   const selectedInstanceDef =
     selectedNode?.component !== undefined
@@ -2776,6 +2798,7 @@ export function App() {
                 }
               >
               <HierarchyMenus
+                openAddSignal={addMenuSignal}
                 components={project.components}
                 instanceCounts={instanceCounts}
                 canCreateFromSelection={capturableNode !== null}
@@ -2840,7 +2863,7 @@ export function App() {
             onCanvasNodePointerDown={handleCanvasNodePointerDown}
             onEditPrintFormat={() => setPrintDialog({ mode: 'edit' })}
             onExportPrint={handleExportPrint}
-            styleOverrides={animOverrides}
+            animPreview={animPreview}
             dropTarget={dropTarget}
             snap={snapOn}
             onSnapChange={setSnapOn}
@@ -3091,6 +3114,7 @@ export function App() {
       {componentsOpen && (
         <div className="dialog-backdrop" onPointerDown={() => setComponentsOpen(false)}>
           <div
+            ref={componentsDialogRef}
             className="settings-dialog components-dialog"
             role="dialog"
             aria-modal="true"
@@ -3129,6 +3153,7 @@ export function App() {
       {settingsOpen && (
         <div className="dialog-backdrop" onPointerDown={() => setSettingsOpen(false)}>
           <div
+            ref={settingsDialogRef}
             className="settings-dialog"
             role="dialog"
             aria-modal="true"
@@ -3181,6 +3206,27 @@ export function App() {
         onClose={() => setPrintDialog(null)}
       />
       </Suspense>
+      )}
+      {nameDialog && (
+        <NameDialog
+          title={nameDialog.kind === 'page' ? 'New page' : 'New component'}
+          label={nameDialog.kind === 'page' ? 'Page name' : 'Component name'}
+          initialValue={
+            nameDialog.kind === 'component-from-selection'
+              ? (capturableNode?.name ?? '')
+              : nameDialog.kind === 'component-blank'
+                ? 'Component'
+                : ''
+          }
+          submitLabel={nameDialog.kind === 'page' ? 'Create page' : 'Create component'}
+          onSubmit={(name) => {
+            if (nameDialog.kind === 'page') return createPageNamed(name);
+            if (nameDialog.kind === 'component-from-selection') handleCreateFromNode(name, []);
+            else handleNewBlankComponent(name);
+            return null;
+          }}
+          onClose={() => setNameDialog(null)}
+        />
       )}
     </div>
   );

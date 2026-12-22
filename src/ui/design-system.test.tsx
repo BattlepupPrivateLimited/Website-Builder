@@ -177,6 +177,37 @@ describe('ComponentsPanel', () => {
     expect(screen.getByText(/blocked while instances exist/)).toBeTruthy();
   });
 
+  it('asks for in-place confirmation before deleting a definition', () => {
+    const onDelete = vi.fn();
+    render(
+      <ComponentsPanel
+        components={[cardDef]}
+        instanceCounts={new Map()}
+        capturableNode={null}
+        editingComponentId={null}
+        onCreateFromNode={vi.fn()}
+        onNewBlank={vi.fn()}
+        onInsert={vi.fn()}
+        onOpen={vi.fn()}
+        onRename={vi.fn()}
+        onToggleExposed={vi.fn()}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Delete component');
+    // The safe action takes focus, not the destructive button.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete component' }));
+    expect(onDelete).toHaveBeenCalledWith('card');
+  });
+
   it('captures the selection with exposed-prop checkboxes', () => {
     const onCreateFromNode = vi.fn();
     const node = createNode('section', { name: 'Hero' });

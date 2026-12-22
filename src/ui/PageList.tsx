@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { printFormatLabel } from '../core/project';
 import type { PageFile, ProjectFile } from '../core/types';
 import { CollapsibleSection } from './CollapsibleSection';
+import { InlineConfirm } from './InlineConfirm';
 
 interface PageListProps {
   project: ProjectFile;
@@ -25,6 +27,9 @@ export function PageList({ project, pages, activePageId, onSwitch, onAdd, onAddP
   const webEntries = project.pages.filter((entry) => pages[entry.id]?.kind !== 'print');
   const printEntries = project.pages.filter((entry) => pages[entry.id]?.kind === 'print');
   const webCount = webEntries.length;
+  // In-place delete confirmation (no blocking window.confirm), matching the
+  // component and animation clip delete pattern.
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
 
   const renderRow = (entry: (typeof project.pages)[number]) => {
     const page = pages[entry.id];
@@ -76,10 +81,21 @@ export function PageList({ project, pages, activePageId, onSwitch, onAdd, onAddP
                   : 'A project needs at least one web page'
             }
             disabled={!canDelete}
-            onClick={() => onDelete(entry.id)}
+            onClick={() => setConfirmingDeleteId(entry.id)}
           >
             <span aria-hidden>×</span>
           </button>
+        )}
+        {onDelete && confirmingDeleteId === entry.id && (
+          <InlineConfirm
+            message={`Delete page “${page?.name ?? entry.id}”?`}
+            confirmLabel="Delete page"
+            onConfirm={() => {
+              setConfirmingDeleteId(null);
+              onDelete(entry.id);
+            }}
+            onCancel={() => setConfirmingDeleteId(null)}
+          />
         )}
       </li>
     );

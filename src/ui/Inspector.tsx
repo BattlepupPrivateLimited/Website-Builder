@@ -20,6 +20,7 @@ import {
   type TokenGroup,
 } from '../core/types';
 import { InspectorField } from './InspectorField';
+import { NumberField } from './NumberField';
 import { AlignGrid, AnchorGrid } from './AlignGrid';
 import { ArrangeControls } from './ArrangeControls';
 import { isPositionedNode, type AlignCell, type ArrangeCommand } from './arrange';
@@ -715,13 +716,12 @@ export function Inspector({
       </div>
 
       {onStateChange && (
-        <div className="inspector-state-tabs" role="tablist" aria-label="Style state">
+        <div className="inspector-state-tabs" role="group" aria-label="Style state">
           {(['default', ...INTERACTIVE_STATES] as const).map((tab) => (
             <button
               key={tab}
               type="button"
-              role="tab"
-              aria-selected={stateTab === tab}
+              aria-pressed={stateTab === tab}
               className={`override-chip${stateTab === tab ? ' is-active' : ''}`}
               onClick={() => setStateTab(tab)}
             >
@@ -918,14 +918,12 @@ export function Inspector({
                 {action.kind === 'carousel-go-to' && (
                   <label>
                     Index
-                    <input
-                      type="number"
+                    <NumberField
                       min={0}
-                      aria-label={`Action ${index + 1} index`}
+                      step={1}
+                      ariaLabel={`Action ${index + 1} index`}
                       value={action.index ?? 0}
-                      onChange={(event) =>
-                        updateAction(index, { index: Math.max(0, Math.trunc(Number(event.target.value)) || 0) })
-                      }
+                      onChange={(next) => updateAction(index, { index: Math.max(0, Math.trunc(next)) })}
                     />
                   </label>
                 )}

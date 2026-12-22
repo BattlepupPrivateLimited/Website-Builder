@@ -124,6 +124,9 @@ interface TreeRowProps {
   onNodeContextMenu?: (id: string, x: number, y: number) => void;
   dropTarget?: { id: string; zone: DropZone } | null;
   onRowPointerDown?: (node: SceneNode, event: ReactPointerEvent) => void;
+  /** Roving tabindex: exactly one tree row is in the page tab order. */
+  tabbableId: string | null;
+  onFocusRow: (id: string) => void;
 }
 
 function TreeRow({
@@ -142,6 +145,8 @@ function TreeRow({
   onNodeContextMenu,
   dropTarget,
   onRowPointerDown,
+  tabbableId,
+  onFocusRow,
 }: TreeRowProps) {
   const def = resolveNodeDef(node.type);
   const allChildren = hierarchyChildren(node);
@@ -158,9 +163,55 @@ function TreeRow({
   const dropZone = dropTarget?.id === node.id ? dropTarget.zone : null;
 
   const handleClick = (event: MouseEvent) => {
+    onFocusRow(node.id);
     onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
   };
+  /** Standard tree keys (APG): move, expand/collapse, jump to parent/child. */
+  const handleTreeNavigation = (event: KeyboardEvent): boolean => {
+    const keys = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key) || event.altKey) return false;
+    const current = event.currentTarget as HTMLElement;
+    const tree = current.closest('[role="tree"]');
+    if (!tree) return false;
+    const rows = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    const index = rows.indexOf(current);
+    if (index < 0) return false;
+
+    let next: HTMLElement | null = null;
+    if (event.key === 'ArrowDown') next = rows[index + 1] ?? null;
+    else if (event.key === 'ArrowUp') next = rows[index - 1] ?? null;
+    else if (event.key === 'Home') next = rows[0] ?? null;
+    else if (event.key === 'End') next = rows[rows.length - 1] ?? null;
+    else if (event.key === 'ArrowRight') {
+      if (hasChildren && collapsed) {
+        event.preventDefault();
+        onToggleCollapsed(node.id);
+        return true;
+      }
+      const following = rows[index + 1];
+      if (following && current.contains(following)) next = following;
+    } else if (event.key === 'ArrowLeft') {
+      if (hasChildren && !collapsed && !searching) {
+        event.preventDefault();
+        onToggleCollapsed(node.id);
+        return true;
+      }
+      next = current.parentElement?.closest<HTMLElement>('[role="treeitem"]') ?? null;
+    }
+    event.preventDefault();
+    next?.focus();
+    return true;
+  };
+
   const handleKeyDown = (event: KeyboardEvent) => {
+    // Keys pressed on the row's own buttons belong to those buttons.
+    if (
+      event.target !== event.currentTarget &&
+      (event.target as HTMLElement).closest('button, input, select, textarea, a')
+    ) {
+      return;
+    }
+    if (handleTreeNavigation(event)) return;
     if (event.altKey && onMoveOp) {
       const op: MoveOp | null =
         event.key === 'ArrowUp'
@@ -189,9 +240,12 @@ function TreeRow({
       role="treeitem"
       aria-selected={isSelected}
       aria-expanded={hasChildren ? !collapsed : undefined}
-      tabIndex={0}
+      tabIndex={node.id === tabbableId ? 0 : -1}
       data-tree-id={node.id}
       onKeyDown={handleKeyDown}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) onFocusRow(node.id);
+      }}
     >
       <div
         className={`tree-row${isSelected ? ' is-selected' : ''}${hidden ? ' is-hidden' : ''}${bpHidden ? ' is-bp-hidden' : ''}${dropZone ? ` is-drop-${dropZone}` : ''}`}
@@ -290,6 +344,8 @@ function TreeRow({
               onNodeContextMenu={onNodeContextMenu}
               dropTarget={dropTarget}
               onRowPointerDown={onRowPointerDown}
+              tabbableId={tabbableId}
+              onFocusRow={onFocusRow}
             />
           ))}
         </ul>
@@ -324,11 +380,43 @@ export function HierarchyPanel({
   const setQuery = onQueryChange ?? setInternalQuery;
   const searching = query.trim() !== '';
   const [dropTarget, setDropTarget] = useState<{ id: string; zone: DropZone } | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const dragRef = useRef<{ ids: string[]; startX: number; startY: number; active: boolean } | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  // A drag owns window listeners; unmounting mid-drag must release them.
+  useEffect(() => () => dragCleanupRef.current?.(), []);
   const callbacksRef = useRef({ onMoveNodes, onSelect, selectedIds });
   callbacksRef.current = { onMoveNodes, onSelect, selectedIds };
 
-  const visibleIds = useMemo(() => new Set(visibleHierarchyIds(root, query)), [root, query]);
+  /** Type-ahead buffer for the tree (reset after a short pause). */
+  const typeaheadRef = useRef<{ buffer: string; at: number }>({ buffer: '', at: 0 });
+  const onTreeKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.length !== 1 || event.key === ' ') return;
+    const target = event.target as HTMLElement;
+    if (target.closest('button, input, select, textarea, a')) return;
+    const now = Date.now();
+    const state = typeaheadRef.current;
+    const buffer = `${now - state.at < 700 ? state.buffer : ''}${event.key.toLowerCase()}`;
+    typeaheadRef.current = { buffer, at: now };
+    // Repeating one letter cycles through items starting with it.
+    const needle = /^(.)\1+$/.test(buffer) ? buffer[0] : buffer;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    const currentIndex = rows.indexOf(target.closest('[role="treeitem"]') as HTMLElement);
+    const order = [...rows.slice(currentIndex + 1), ...rows.slice(0, currentIndex + 1)];
+    const match = order.find((row) =>
+      (row.querySelector('.tree-label')?.textContent ?? '').toLowerCase().startsWith(needle),
+    );
+    if (match) {
+      event.preventDefault();
+      match.focus();
+    }
+  };
+
+  const visibleOrder = useMemo(() => visibleHierarchyIds(root, query), [root, query]);
+  const visibleIds = useMemo(() => new Set(visibleOrder), [visibleOrder]);
+  // Roving tabindex: the last focused row stays tabbable; otherwise the first.
+  const tabbableId = focusId && visibleIds.has(focusId) ? focusId : (visibleOrder[0] ?? null);
   const isVisible = (node: SceneNode) => visibleIds.has(node.id);
   const canCopy = selectedIds.some((id) => id !== root.id);
 
@@ -371,10 +459,13 @@ export function HierarchyPanel({
     const cleanup = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', cleanup);
       window.removeEventListener('keydown', onKey, true);
       dragRef.current = null;
+      dragCleanupRef.current = null;
       setDropTarget(null);
     };
+    dragCleanupRef.current = cleanup;
     const onUp = (upEvent: PointerEvent) => {
       const drag = dragRef.current;
       const wasActive = drag?.active;
@@ -399,6 +490,7 @@ export function HierarchyPanel({
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', cleanup);
     window.addEventListener('keydown', onKey, true);
   };
 
@@ -448,7 +540,7 @@ export function HierarchyPanel({
           </button>
         )}
       </div>
-      <ul className="tree" role="tree" aria-label="Hierarchy">
+      <ul className="tree" role="tree" aria-label="Hierarchy" onKeyDown={onTreeKeyDown}>
         {isVisible(root) && (
           <TreeRow
             node={root}
@@ -466,6 +558,8 @@ export function HierarchyPanel({
             onNodeContextMenu={onNodeContextMenu}
             dropTarget={externalDropTarget ?? dropTarget}
             onRowPointerDown={handleRowPointerDown}
+            tabbableId={tabbableId}
+            onFocusRow={setFocusId}
           />
         )}
       </ul>

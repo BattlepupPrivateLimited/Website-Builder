@@ -1,14 +1,14 @@
 import { useEffect, type ReactNode } from 'react';
 import {
-  cssLengthUnits,
   enumOptions,
-  formatCssLength,
   parseCssLength,
   placeholderFor,
   rangeOptions,
 } from '../core/properties';
 import { findToken, formatPropertyValue, isTokenRef, tokenRef } from '../core/tokens';
 import { PropertyHint, PropertyUsage, type PropertyDef, type TokenGroup } from '../core/types';
+import { CssLengthField } from './CssLengthField';
+import { NumberField } from './NumberField';
 
 /** Page option for PageLink fields (SPEC-0006 R1); supplied by the inspector. */
 export interface InspectorPageOptionRef {
@@ -66,6 +66,13 @@ export function InspectorField({ property, value, onChange, pages, controlOption
   const boundToken = tokenBound && tokenGroups ? findToken(tokenGroups, value.token) : undefined;
   const displayValue = tokenBound ? formatPropertyValue(value) : value;
   const tokenEligible = !disabled && Boolean(tokenGroups) && isTokenEligible(property);
+  // Tolerate numeric strings from older documents; genuinely unset stays empty.
+  const numericValue =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
+        ? Number(value)
+        : undefined;
 
   let control: ReactNode;
 
@@ -129,26 +136,28 @@ export function InspectorField({ property, value, onChange, pages, controlOption
               disabled={disabled}
               onChange={(event) => onChange(Number(event.target.value))}
             />
-            <input
+            <NumberField
               id={id}
-              type="number"
+              className="number-field-input"
               min={range.min}
               max={range.max}
               step={range.step}
-              value={Number(value ?? range.min)}
+              value={numericValue ?? range.min}
               disabled={disabled}
-              onChange={(event) => onChange(Number(event.target.value))}
+              ariaLabel={property.label}
+              onChange={onChange}
             />
           </div>
         );
       } else {
         control = (
-          <input
+          <NumberField
             id={id}
-            type="number"
-            value={Number(value ?? 0)}
+            value={numericValue}
+            placeholder="0"
             disabled={disabled}
-            onChange={(event) => onChange(Number(event.target.value))}
+            ariaLabel={property.label}
+            onChange={onChange}
           />
         );
       }
@@ -232,41 +241,14 @@ export function InspectorField({ property, value, onChange, pages, controlOption
       if (property.hint === PropertyHint.CssLength) {
         const parsed = parseCssLength(String(displayValue ?? ''));
         if (parsed.simple) {
-          const { units, keywords } = cssLengthUnits(property);
-          const currentUnit = parsed.keyword ? parsed.unit : parsed.unit;
-          const unitOptions = [
-            ...keywords,
-            ...units,
-            ...(keywords.includes(currentUnit) || units.includes(currentUnit) ? [] : [currentUnit]),
-          ];
           control = (
-            <div className="css-length-field">
-              <input
-                id={id}
-                type="text"
-                inputMode="decimal"
-                value={parsed.amount}
-                placeholder={parsed.keyword ? parsed.unit : '0'}
-                disabled={disabled || parsed.keyword}
-                aria-label={property.label}
-                onChange={(event) => onChange(formatCssLength(event.target.value, currentUnit))}
-              />
-              <select
-                aria-label={`${property.label} unit`}
-                value={currentUnit}
-                disabled={disabled}
-                onChange={(event) => {
-                  const unit = event.target.value;
-                  onChange(formatCssLength(parsed.amount || '0', unit));
-                }}
-              >
-                {unitOptions.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {unit}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CssLengthField
+              id={id}
+              property={property}
+              value={String(displayValue ?? '')}
+              disabled={disabled}
+              onChange={onChange}
+            />
           );
           break;
         }

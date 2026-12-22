@@ -158,6 +158,25 @@ export function BottomDrawer({ tokens, assets, animation, tokenCount, assetCount
     ...(animation !== undefined ? [{ id: 'animation' as DrawerTab, label: 'Animation', count: animationCount }] : []),
   ];
 
+  // Standard tablist keyboard model: arrows (and Home/End) move focus and
+  // activate in one step; only the current tab sits in the page tab order.
+  const onTabListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const ids = tabs.map((entry) => entry.id);
+    const index = Math.max(0, ids.indexOf(tab ?? ids[0]));
+    let next = index;
+    if (event.key === 'ArrowLeft') next = (index - 1 + ids.length) % ids.length;
+    else if (event.key === 'ArrowRight') next = (index + 1) % ids.length;
+    else if (event.key === 'Home') next = 0;
+    else next = ids.length - 1;
+    const target = ids[next];
+    activate(target);
+    tabRefs.current[target]?.focus();
+  };
+  const tabInOrder = tab ?? tabs[0]?.id;
+
   return (
     <section
       className={`bottom-drawer${open ? ' is-open' : ''}${open && maximized ? ' is-maximized' : ''}`}
@@ -182,24 +201,27 @@ export function BottomDrawer({ tokens, assets, animation, tokenCount, assetCount
           onDoubleClick={toggleFromSash}
         />
       )}
-      <div className="bottom-drawer-bar" role="tablist" aria-label="Bottom panels">
-        {tabs.map(({ id, label, count }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`bottom-tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`bottom-panel-${id}`}
-            className={`bottom-drawer-tab${tab === id ? ' is-active' : ''}`}
-            ref={(element) => {
-              tabRefs.current[id] = element;
-            }}
-            onClick={() => activate(id)}
-          >
-            {label} <span className="bottom-drawer-count">· {count}</span>
-          </button>
-        ))}
+      <div className="bottom-drawer-bar">
+        <div className="bottom-drawer-tabs" role="tablist" aria-label="Bottom panels" onKeyDown={onTabListKeyDown}>
+          {tabs.map(({ id, label, count }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`bottom-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`bottom-panel-${id}`}
+              tabIndex={tabInOrder === id ? 0 : -1}
+              className={`bottom-drawer-tab${tab === id ? ' is-active' : ''}`}
+              ref={(element) => {
+                tabRefs.current[id] = element;
+              }}
+              onClick={() => activate(id)}
+            >
+              {label} <span className="bottom-drawer-count">· {count}</span>
+            </button>
+          ))}
+        </div>
         <span className="bottom-drawer-spacer" />
         {tab === 'tokens' ? tokensAction : tab === 'assets' ? assetsAction : null}
         <button

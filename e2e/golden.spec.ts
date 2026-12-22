@@ -103,6 +103,30 @@ test('hierarchy drag reparents a row into another node', async ({ page }) => {
   expect(alphaAfter?.children.some((child) => child.id === beta.id)).toBe(true);
 });
 
+test('hierarchy type-ahead and in-app page delete confirmation', async ({ page }) => {
+  const alpha = { ...createNode('stack', { name: 'Alpha' }), children: [] };
+  const beta = { ...createNode('stack', { name: 'Beta' }), children: [] };
+  await gotoSeeded(page, [alpha, beta]);
+
+  // Type-ahead: focus the tree and press the first letter of a row's label.
+  await page.locator('[data-tree-id]').first().focus();
+  await page.keyboard.press('b');
+  await expect(page.locator(`[data-tree-id="${beta.id}"]`)).toBeFocused();
+
+  // Create a second page through the naming dialog…
+  await page.getByRole('button', { name: '+ Page' }).click();
+  await page.getByLabel('Page name').fill('About');
+  await page.getByRole('button', { name: 'Create page' }).click();
+  const aboutRow = page.getByRole('button', { name: /^About/ });
+  await expect(aboutRow).toBeVisible();
+
+  // …then delete it through the in-place confirm, not window.confirm.
+  await page.getByRole('button', { name: 'Delete page About' }).click();
+  await expect(page.locator('.inline-confirm')).toContainText('Delete page “About”');
+  await page.getByRole('button', { name: 'Delete page', exact: true }).click();
+  await expect(aboutRow).toHaveCount(0);
+});
+
 test('export ZIP contains runtime.js only when actions exist', async ({ page }) => {
   const target = {
     ...createNode('paragraph'),

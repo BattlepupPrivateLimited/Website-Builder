@@ -65,7 +65,10 @@ export function getActivePage(session: EditorSession): PageFile {
 function pruneSelection(session: EditorSession, snapshot: EditorSnapshot): string[] {
   const page = snapshot.pages[session.activePageId] ?? Object.values(snapshot.pages)[0];
   if (!page) return [];
-  return session.selection.filter((id) => findNode(page.root, id));
+  const kept = session.selection.filter((id) => findNode(page.root, id));
+  // Keep the array identity when nothing was pruned: the canvas is memoized
+  // on selectedIds, and a fresh array per keystroke would re-render every node.
+  return kept.length === session.selection.length ? session.selection : kept;
 }
 
 function withSnapshot(session: EditorSession, snapshot: EditorSnapshot): EditorSession {

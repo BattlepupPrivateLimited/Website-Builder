@@ -1,4 +1,5 @@
 import type { ConnectionRow } from '../core/connections';
+import { useDialogFocus } from './useDialogFocus';
 
 interface ConnectionsDialogProps {
   rows: readonly ConnectionRow[];
@@ -12,23 +13,24 @@ interface ConnectionsDialogProps {
  * source —trigger→ kind→ target, with jump-to-source and disconnect.
  */
 export function ConnectionsDialog({ rows, onClose, onJump, onRemove }: ConnectionsDialogProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(onClose);
   return (
     <div
       className="dialog-backdrop"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onClose();
-        }
-      }}
     >
-      <div className="settings-dialog connections-dialog" role="dialog" aria-modal="true" aria-label="Connections">
+      <div
+        ref={dialogRef}
+        className="settings-dialog connections-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Connections"
+      >
         <div className="settings-dialog-header">
           <h2>Connections</h2>
-          <button type="button" className="button ghost" aria-label="Close connections" autoFocus onClick={onClose}>
+          <button type="button" className="button ghost" aria-label="Close connections" data-autofocus onClick={onClose}>
             ×
           </button>
         </div>

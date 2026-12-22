@@ -1,6 +1,8 @@
 import {
   createElement,
+  memo,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -28,8 +30,13 @@ interface NodeViewProps {
   node: SceneNode;
   selectedIds: string[];
   onSelect: (id: string, modifiers: SelectModifiers) => void;
-  /** Breakpoint-effective props per node id; nodes absent from the map use base props. */
-  effectivePropsById?: Map<string, Record<string, PropertyValue>>;
+  /**
+   * This node's breakpoint-resolved props. Records are cached per node object
+   * upstream, so unchanged nodes receive the same object and memo can bail out.
+   */
+  effectiveProps?: Record<string, PropertyValue>;
+  /** Resolve a child's effective props; stable identity across renders. */
+  effectivePropsFor?: (node: SceneNode) => Record<string, PropertyValue>;
   /** Size of the simulated viewport (breakpoint frame) for vh/vw resolution. */
   viewportSize?: ViewportSize;
   /**
@@ -79,8 +86,40 @@ function toReactStyle(style: Record<string, string>): Record<string, string> {
   );
 }
 
-/** Renders a scene node (and its children) as live DOM in the viewport. */
-export function NodeView({ node, selectedIds, onSelect, effectivePropsById, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onPreviewLinkPage, radialPlacement, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
+/**
+ * Renders a scene node (and its children) as live DOM in the viewport.
+ * Memoized: a node edit only re-renders the edited path, because unchanged
+ * nodes keep their object identity (document edits are structurally shared)
+ * and their resolved props come from the per-node cache.
+ */
+export const NodeView = memo(function NodeView({ node, selectedIds, onSelect, effectiveProps: resolvedEffectiveProps, effectivePropsFor, viewportSize, resolveSelectId, styleOverrides, assetUrlForPath, previewMode = false, onPreviewEvent, onPreviewLinkPage, radialPlacement, onNodePointerDown, dropTarget, onContentChange, onRequestFieldEdit, onNodeContextMenu }: NodeViewProps) {
+  {
+    // TEMP instrumentation: count renders of the memoized tree.
+    const w = window as unknown as {
+      __nvRenders?: number;
+      __nvPrev?: Record<string, Record<string, unknown>>;
+      __nvDiff?: Record<string, number>;
+    };
+    w.__nvRenders = (w.__nvRenders ?? 0) + 1;
+    if (node.id === 'big-5') {
+      const frameKey = `${node.id}:${viewportSize?.width}`;
+      const now = arguments[0] as Record<string, unknown>;
+      const prev = w.__nvPrev?.[frameKey];
+      if (prev) {
+        const diff = (w.__nvDiff ??= {});
+        const prevKeys = Object.keys(prev);
+        const nowKeys = Object.keys(now);
+        if (prevKeys.length !== nowKeys.length) {
+          diff[`KEYCOUNT ${prevKeys.length}->${nowKeys.length} (${nowKeys.join(',')})`] =
+            (diff[`KEYCOUNT ${prevKeys.length}->${nowKeys.length} (${nowKeys.join(',')})`] ?? 0) + 1;
+        }
+        for (const key of new Set([...prevKeys, ...nowKeys])) {
+          if (prev[key] !== now[key]) diff[key] = (diff[key] ?? 0) + 1;
+        }
+      }
+      w.__nvPrev = { ...(w.__nvPrev ?? {}), [frameKey]: now };
+    }
+  }
   const [editingContent, setEditingContent] = useState(false);
   const contentEditRef = useRef<HTMLElement | null>(null);
   const cancelContentEditRef = useRef(false);
@@ -98,21 +137,24 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
     }
   }, [editingContent]);
 
+  // Hooks must run before the early returns below, even for pseudo/hidden
+  // nodes (React compares hook counts between renders).
+  const def = resolveNodeDef(node.type);
+  const effectiveProps = resolvedEffectiveProps ?? node.props;
+  // The canvas frame stands in for the browser viewport, so vh/vw resolve
+  // against the frame instead of the editor window (export keeps real units).
+  const resolvedStyle = useMemo(
+    () => resolveViewportStyles(resolveStyle(def, node, effectiveProps), viewportSize),
+    [def, node, effectiveProps, viewportSize],
+  );
+
   // Pseudo nodes exist only as generated CSS (canvas <style> / exported
   // rules); they are edited via hierarchy/inspector, never rendered here.
   if (isPseudoType(node.type)) return null;
   // Editor visibility is canvas-only: hidden nodes stay in the model and
   // export, and Preview shows the real site.
   if (node.editor?.hidden && !previewMode) return null;
-  const def = resolveNodeDef(node.type);
-  const effectiveProps = effectivePropsById?.get(node.id) ?? node.props;
   const selectId = resolveSelectId ? resolveSelectId(node.id) : node.id;
-  // The canvas frame stands in for the browser viewport, so vh/vw resolve
-  // against the frame instead of the editor window (export keeps real units).
-  const resolvedStyle = resolveViewportStyles(
-    resolveStyle(def, node, effectiveProps),
-    viewportSize,
-  );
   // In the editor, scroll/clip containers stay open so their content can be
   // selected and designed downwards. Preview keeps the authored overflow.
   const authoredOverflow = ['overflow', 'overflow-x', 'overflow-y'].some(
@@ -269,7 +311,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
         firePreview(event, 'click');
         // Typed page destination (SPEC-0006 R1): switch pages like a
         // navigate action; actions on the same node already fired above.
-        const effective = effectivePropsById?.get(node.id) ?? node.props;
+        const effective = effectiveProps;
         const pageId = typeof effective['href-page-id'] === 'string' ? effective['href-page-id'] : '';
         const fragment = typeof effective['href-fragment'] === 'string' ? effective['href-fragment'] : '';
         if (pageId) onPreviewLinkPage?.(pageId, fragment);
@@ -294,7 +336,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
   }
   if (def.tag === 'select') {
     const selectedOption = node.children
-      .map((child) => effectivePropsById?.get(child.id) ?? child.props)
+      .map((child) => effectivePropsFor?.(child) ?? child.props)
       .find((childProps) => childProps.selected === true);
     if (selectedOption) props.value = String(selectedOption.value ?? '');
     props.onChange = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -335,7 +377,7 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
     };
   }
 
-  const effectiveForSelf = effectivePropsById?.get(node.id) ?? node.props;
+  const effectiveForSelf = effectiveProps;
   const radialInput = isRadialContainer(node, effectiveForSelf) ? radialInputFrom(effectiveForSelf) : null;
   const ringChildren = radialInput ? node.children.filter((child) => !isPseudoType(child.type)) : [];
   const children = [
@@ -348,7 +390,8 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
           node={child}
           selectedIds={selectedIds}
           onSelect={onSelect}
-          effectivePropsById={effectivePropsById}
+          effectiveProps={effectivePropsFor?.(child)}
+          effectivePropsFor={effectivePropsFor}
           viewportSize={viewportSize}
           resolveSelectId={resolveSelectId}
           styleOverrides={styleOverrides}
@@ -377,4 +420,5 @@ export function NodeView({ node, selectedIds, onSelect, effectivePropsById, view
   if (VOID_TAGS.has(renderTag)) return createElement(renderTag, props);
 
   return createElement(renderTag, props, children.length > 0 ? children : undefined);
-}
+});
+

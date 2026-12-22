@@ -4,6 +4,7 @@ import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
 import type { ComponentDef, SceneNode } from '../core/types';
 import { CollapsibleSection } from './CollapsibleSection';
+import { InlineConfirm } from './InlineConfirm';
 
 interface ComponentsPanelProps {
   components: readonly ComponentDef[];
@@ -84,6 +85,7 @@ export function ComponentsPanel({
   const [createName, setCreateName] = useState('');
   const [exposed, setExposed] = useState<Set<string>>(new Set());
   const [blankName, setBlankName] = useState('');
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
 
   const rootProps = capturableNode
     ? resolveNodeDef(capturableNode.type).properties.filter(isInspectorProperty)
@@ -240,11 +242,22 @@ export function ComponentsPanel({
                     className="button ghost component-action"
                     disabled={count > 0}
                     title={count > 0 ? `Detach or delete the ${count} instance${count === 1 ? '' : 's'} first` : 'Delete this component definition'}
-                    onClick={() => onDelete(def.id)}
+                    onClick={() => setConfirmingDeleteId(def.id)}
                   >
                     Delete
                   </button>
                 </div>
+                {confirmingDeleteId === def.id && (
+                  <InlineConfirm
+                    message={`Delete component “${def.name}”? Its subscene and any overrides go with it.`}
+                    confirmLabel="Delete component"
+                    onConfirm={() => {
+                      setConfirmingDeleteId(null);
+                      onDelete(def.id);
+                    }}
+                    onCancel={() => setConfirmingDeleteId(null)}
+                  />
+                )}
                 {count > 0 && (
                   <p className="panel-hint">Delete is blocked while instances exist — detach or delete them first.</p>
                 )}

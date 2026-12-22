@@ -7,6 +7,8 @@ import { ConnectionsDialog } from './ConnectionsDialog';
 import { ElementPalette } from './ElementPalette';
 
 interface HierarchyMenusProps {
+  /** Increment to open the add popover from a keyboard shortcut. */
+  openAddSignal?: number;
   components: readonly ComponentDef[];
   instanceCounts: ReadonlyMap<string, number>;
   canCreateFromSelection: boolean;
@@ -45,6 +47,7 @@ interface Anchor {
  * so the left panel's scroll container can never clip them.
  */
 export function HierarchyMenus({
+  openAddSignal,
   components,
   instanceCounts,
   canCreateFromSelection,
@@ -87,8 +90,27 @@ export function HierarchyMenus({
   };
 
   useEffect(() => {
+    if (!openAddSignal || !addButtonRef.current) return;
+    const rect = addButtonRef.current.getBoundingClientRect();
+    setAnchor({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+    setOpen('add');
+  }, [openAddSignal]);
+
+  useEffect(() => {
     if (!open) return;
-    const reposition = () => setAnchor(measure(open));
+    // The add popover focuses its search box itself; the kebab menu hands
+    // focus to its first item so arrow/Tab operate inside the portal.
+    if (open === 'more') {
+      popoverRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    }
+    const reposition = () => {
+      const next = measure(open);
+      setAnchor((prev) =>
+        prev && next && prev.left === next.left && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom
+          ? prev
+          : next,
+      );
+    };
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Node;
       if (wrapRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
@@ -107,6 +129,7 @@ export function HierarchyMenus({
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
+      if (open === 'more') moreButtonRef.current?.focus();
     };
   }, [open]);
 
@@ -136,6 +159,7 @@ export function HierarchyMenus({
             {open === 'add' ? (
               <>
                 <ElementPalette
+                  autoFocusSearch
                   onAdd={(type) => run(() => onAddElement(type))}
                   onAddPreset={(kind) => run(() => onAddPreset(kind))}
                   onDragStart={onDragStartElement}

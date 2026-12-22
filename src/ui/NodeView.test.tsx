@@ -78,7 +78,7 @@ describe('NodeView form and media rendering', () => {
         node={overridden}
         selectedIds={[]}
         onSelect={vi.fn()}
-        effectivePropsById={new Map([[overridden.id, { ...overridden.props, 'pointer-events': 'none' }]])}
+        effectiveProps={{ ...overridden.props, 'pointer-events': 'none' }}
       />,
     );
     expect(container.firstElementChild?.className).toContain('is-click-through');

@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AnimationClip } from '../core/animations';
+import { createNode } from '../core/document';
 import { createPage, createProject } from '../core/project';
 import { registerBuiltinNodes } from '../elements';
+import { createAnimPreviewStore } from './anim-preview';
 import { Viewport } from './Viewport';
 
 registerBuiltinNodes();
@@ -37,6 +40,49 @@ describe('Viewport overflow modes', () => {
     const { container } = setup(true);
     expect(container.querySelector('.viewport-canvas.is-preview')).toBeTruthy();
     expect(container.querySelector('.viewport-outline')).toBeNull();
+  });
+
+  it('applies animation pose from the external store without new props (SPEC-0008 A4)', () => {
+    const heading = createNode('heading');
+    const page = createPage();
+    page.root.children = [heading];
+    const project = createProject({ pages: [{ id: page.id, slug: '' }] });
+    const store = createAnimPreviewStore();
+    const clip: AnimationClip = {
+      id: 'c1',
+      name: 'Intro',
+      duration: 2,
+      loop: false,
+      autoplay: false,
+      tracks: [
+        {
+          id: 't1',
+          nodeId: heading.id,
+          property: 'font-size',
+          keys: [
+            { at: 0, value: '20px' },
+            { at: 1, value: '40px' },
+          ],
+        },
+      ],
+    };
+    const { container } = render(
+      <Viewport
+        project={project}
+        page={page}
+        selectedIds={[]}
+        activeBreakpointId={project.breakpoints[0].id}
+        onSelect={vi.fn()}
+        onActivateBreakpoint={vi.fn()}
+        animPreview={store}
+      />,
+    );
+    const element = container.querySelector(`[data-node-id="${heading.id}"]`) as HTMLElement;
+    const base = element.style.fontSize;
+    act(() => store.set(clip, 0.5));
+    expect(element.style.fontSize).toBe('30px');
+    act(() => store.set(null, 0));
+    expect(element.style.fontSize).toBe(base);
   });
 
   it('renders one clipped true-size sheet for print pages (SPEC-0007 S5)', () => {
