@@ -16,11 +16,13 @@
   code (ADR-gated), deep exposing/RichText nested-node editing, CMS listing
   pages/relations.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
-  v1.2.0 (#53), v1.3.0 (#58), v1.4.0 (#69), v1.5.0 (#128) published.
-  Post-M6 editor work #52–#68 shipped without milestone assignment.
-  M7.8/S7 verified 2026-12-21: 419 Vitest tests across 51 files,
-  `npm run build` green, strict bundle budget green (initial JS 129.9 kB /
-  130 kB, CSS 8.0 / 8 kB, lazy 48.5 kB across 17 files).
+  v1.2.0 (#53), v1.3.0 (#58), v1.4.0 (#69), v1.5.0 (#128), v1.6.0 (#135)
+  and v1.7.0 (#137) published. Post-M6 editor work #52–#68 shipped without
+  milestone assignment. #136 (keyboard access, focus management and render
+  performance polish) merged 2026-12-22: 444 Vitest tests across 54 files,
+  16 Playwright golden flows, `tsc` clean. M7.8/S7 bundle budget remains
+  strict-green (initial JS 129.9 kB / 130 kB, CSS 8.0 / 8 kB, lazy 48.5 kB
+  across 17 files).
 
 ## Done
 
@@ -197,16 +199,18 @@
 
 ## Next
 
-1. Owner decisions on SPEC-0006 Open questions (Q1–Q5, custom-code ADR,
-   collections deferral, GitHub milestone housekeeping); then accept the spec
-   and cut M7 tickets (M7.0).
-2. First implementation tranche per owner confirmation (links vs quick wins
-   vs chrome vs publish flow - see SPEC-0006 Implementation notes).
-3. Release PR #69 (v1.4.0) still open on the release-please branch.
+No active programme slice - M7, M8, M9 and M10 v1 are delivered and the
+milestones are closed. The remaining candidates below each need an owner
+decision before a ticket is cut; GitHub issues are the live queue.
+
+- Further large-page render profiling: #136 left the full canvas tree
+  re-rendering per keystroke (~34-40ms/keystroke on a 200-node stress page,
+  production build) despite per-node prop caching and a memoized `NodeView`.
+- Deferred product candidates: Connect-mode drag, custom-code snippets,
+  deep component exposing / nested-node rich-text editing, CMS listing
+  pages and relations.
 
 ## Blocked / open
 
 - Custom-code snippets (SPEC-0006 R22) blocked on a security ADR (deferred
-  by design; does not block other M7 slices).
-- First tranche: M7.3 typed link destinations (core + picker), confirmed
-  2026-12-18; then chrome/nav (M7.5) built on rename-safe page links.
+  by design).
