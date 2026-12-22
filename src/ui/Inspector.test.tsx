@@ -175,6 +175,127 @@ describe('Inspector breakpoint editing', () => {
   });
 });
 
+describe('Inspector property search', () => {
+  registerNode({
+    type: 'test/card',
+    label: 'Card',
+    category: 'Test',
+    tag: 'div',
+    properties: [
+      exportedProp({ name: 'padding', label: 'Padding', type: 'string', default: '8px', group: 'Layout' }),
+      exportedProp({ name: 'width', label: 'Width', type: 'string', default: 'auto', group: 'Layout' }),
+      exportedProp({
+        name: 'background-color',
+        label: 'Background Color',
+        type: 'color',
+        default: '#ffffff',
+        group: 'Appearance',
+      }),
+      exportedProp({
+        name: 'border-radius',
+        label: 'Border Radius',
+        type: 'string',
+        default: '0px',
+        group: 'Appearance',
+        tooltip: 'Round the corners',
+      }),
+    ],
+  });
+
+  const card: SceneNode = {
+    id: 'card-1',
+    type: 'test/card',
+    name: 'Card',
+    props: {},
+    children: [],
+  };
+
+  afterEach(() => cleanup());
+
+  function renderCard(selected: SceneNode = card) {
+    return render(
+      <Inspector
+        node={selected}
+        canDelete
+        breakpoints={[...DEFAULT_BREAKPOINTS]}
+        activeBreakpointId={null}
+        onActivateBreakpoint={() => undefined}
+        onChange={() => undefined}
+        onChangeAtBreakpoint={() => undefined}
+        onClearOverride={() => undefined}
+        onRename={() => undefined}
+        onDelete={() => undefined}
+      />,
+    );
+  }
+
+  it('filters fields by label and hides empty groups', () => {
+    renderCard();
+    fireEvent.change(screen.getByLabelText('Search properties'), { target: { value: 'background' } });
+    expect(screen.getByLabelText('Background Color')).toBeTruthy();
+    expect(screen.queryByLabelText('Padding')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Appearance' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Layout' })).toBeNull();
+  });
+
+  it('matches group names and is case-insensitive', () => {
+    renderCard();
+    fireEvent.change(screen.getByLabelText('Search properties'), { target: { value: 'LAYOUT' } });
+    expect(screen.getByLabelText('Padding')).toBeTruthy();
+    expect(screen.getByLabelText('Width')).toBeTruthy();
+    expect(screen.queryByLabelText('Background Color')).toBeNull();
+  });
+
+  it('clearing the query restores every field', () => {
+    renderCard();
+    const search = screen.getByLabelText('Search properties');
+    fireEvent.change(search, { target: { value: 'radius' } });
+    expect(screen.queryByLabelText('Padding')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Clear property search'));
+    expect(screen.getByLabelText('Padding')).toBeTruthy();
+    expect(screen.getByLabelText('Background Color')).toBeTruthy();
+  });
+
+  it('shows a no-match empty state with a clear action', () => {
+    renderCard();
+    fireEvent.change(screen.getByLabelText('Search properties'), { target: { value: 'zzz' } });
+    expect(screen.getByText(/No properties match/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByLabelText('Padding')).toBeTruthy();
+  });
+
+  it('Escape clears the query without leaving the field', () => {
+    renderCard();
+    const search = screen.getByLabelText('Search properties') as HTMLInputElement;
+    fireEvent.change(search, { target: { value: 'padding' } });
+    expect(screen.queryByLabelText('Background Color')).toBeNull();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search.value).toBe('');
+    expect(screen.getByLabelText('Background Color')).toBeTruthy();
+  });
+
+  it('resets the query when the selected node changes', () => {
+    const { rerender } = renderCard();
+    fireEvent.change(screen.getByLabelText('Search properties'), { target: { value: 'padding' } });
+    rerender(
+      <Inspector
+        node={node}
+        canDelete
+        breakpoints={[...DEFAULT_BREAKPOINTS]}
+        activeBreakpointId={null}
+        onActivateBreakpoint={() => undefined}
+        onChange={() => undefined}
+        onChangeAtBreakpoint={() => undefined}
+        onClearOverride={() => undefined}
+        onRename={() => undefined}
+        onDelete={() => undefined}
+      />,
+    );
+    expect((screen.getByLabelText('Search properties') as HTMLInputElement).value).toBe('');
+    expect(screen.getByLabelText('Font Size')).toBeTruthy();
+  });
+});
+
 describe('PageLink destination picker (SPEC-0006 R1)', () => {
   const pageProp = exportedProp({
     name: 'href-page-id',
