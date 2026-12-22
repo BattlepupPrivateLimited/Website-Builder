@@ -23,6 +23,31 @@ describe('App shell (M3 smoke)', () => {
     expect(screen.getByRole('button', { name: 'Add element or component' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Hierarchy options' })).toBeTruthy();
   });
+
+  it('opens the add-element popover on + with the search focused', async () => {
+    render(<App />);
+    await screen.findByRole('tab', { name: /Tokens/ });
+    fireEvent.keyDown(document.body, { key: '+' });
+    const search = await screen.findByLabelText('Search elements');
+    expect(document.activeElement).toBe(search);
+  });
+});
+
+describe('App shell (naming dialog)', () => {
+  it('creates a page from the dialog and keeps duplicate slugs inline', async () => {
+    render(<App />);
+    await screen.findByRole('tab', { name: /Tokens/ });
+    fireEvent.click(screen.getByRole('button', { name: '+ Page' }));
+    fireEvent.change(await screen.findByLabelText('Page name'), { target: { value: 'About' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create page' }));
+    expect(await screen.findByRole('button', { name: /^About/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Page' }));
+    fireEvent.change(await screen.findByLabelText('Page name'), { target: { value: 'About' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create page' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('already exists');
+    expect(screen.getByLabelText('Page name')).toBeTruthy();
+  });
 });
 
 describe('App shell (M4 project IO)', () => {
@@ -65,5 +90,22 @@ describe('App shell (arrange)', () => {
     expect(undo.disabled).toBe(false);
     fireEvent.click(undo);
     expect((screen.getByLabelText(/^Display/) as HTMLSelectElement).value).toBe('flex');
+  });
+
+  it('keeps document shortcuts from firing behind a modal dialog', async () => {
+    render(<App />);
+    await screen.findByRole('tab', { name: /Tokens/ });
+    const row = document.querySelector('[data-tree-id]');
+    if (!row) throw new Error('hierarchy row not found');
+    fireEvent.click(row.querySelector('.tree-row') ?? row);
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrange as grid' }));
+    expect((screen.getByLabelText(/^Display/) as HTMLSelectElement).value).toBe('grid');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Page and project settings' }));
+    await screen.findByRole('dialog', { name: 'Page and project settings' });
+    const focused = document.activeElement ?? document.body;
+    fireEvent.keyDown(focused, { key: 'z', ctrlKey: true });
+
+    expect((screen.getByLabelText(/^Display/) as HTMLSelectElement).value).toBe('grid');
   });
 });

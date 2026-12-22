@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { assertValidPrintFormat, PRINT_MARGIN_OPTIONS, PRINT_PRESETS, printFormatLabel } from '../core/project';
 import type { PrintFormat } from '../core/types';
+import { useDialogFocus } from './useDialogFocus';
 
 interface NewPrintDialogProps {
   open: boolean;
@@ -41,7 +42,7 @@ export function NewPrintDialog({ open, initial, onSubmit, onClose }: NewPrintDia
   const [customH, setCustomH] = useState('297');
   const [unit, setUnit] = useState<'mm' | 'in'>('mm');
   const [marginMm, setMarginMm] = useState(10);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useDialogFocus<HTMLDivElement>(onClose, open);
 
   useEffect(() => {
     if (!open) return;
@@ -97,28 +98,6 @@ export function NewPrintDialog({ open, initial, onSubmit, onClose }: NewPrintDia
 
   if (!open) return null;
 
-  const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    if (event.key !== 'Tab' || !dialogRef.current) return;
-    const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    );
-    if (focusables.length === 0) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   const submit = () => {
     if (!format || validationError) return;
     onSubmit(name.trim() || 'Untitled flyer', format);
@@ -137,7 +116,6 @@ export function NewPrintDialog({ open, initial, onSubmit, onClose }: NewPrintDia
         role="dialog"
         aria-modal="true"
         aria-label={editMode ? 'Edit print format' : 'New print design'}
-        onKeyDown={onDialogKeyDown}
       >
         <div className="settings-dialog-header">
           <h2>{editMode ? 'Edit print format' : 'New print design'}</h2>
@@ -258,7 +236,7 @@ export function NewPrintDialog({ open, initial, onSubmit, onClose }: NewPrintDia
               id="print-name"
               type="text"
               value={name}
-              autoFocus
+              data-autofocus
               onChange={(event) => setName(event.target.value)}
               placeholder="Untitled flyer"
             />

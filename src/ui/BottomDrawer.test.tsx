@@ -56,6 +56,23 @@ describe('bottom drawer (SPEC-0007 S1)', () => {
     expect(pane('bottom-panel-assets')?.hidden).toBe(true);
   });
 
+  it('moves between tabs with arrow keys and keeps one tab in the tab order', () => {
+    setup();
+    const tokensTab = screen.getByRole('tab', { name: /Tokens/ });
+    const assetsTab = screen.getByRole('tab', { name: /Assets/ });
+    expect(tokensTab.tabIndex).toBe(0);
+    expect(assetsTab.tabIndex).toBe(-1);
+
+    tokensTab.focus();
+    fireEvent.keyDown(tokensTab, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(assetsTab);
+    expect(pane('bottom-panel-assets')?.hidden).toBe(false);
+
+    fireEvent.keyDown(assetsTab, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(tokensTab);
+    expect(pane('bottom-panel-tokens')?.hidden).toBe(false);
+  });
+
   it('resizes via the sash keyboard and persists open state + height', () => {
     const { container } = setup();
     fireEvent.click(screen.getByRole('tab', { name: /Tokens/ }));

@@ -40,6 +40,27 @@ describe('ElementPalette', () => {
     expect(screen.getByText('Header')).toBeTruthy();
   });
 
+  it('adds the first match on Enter and clears the filter before closing on Escape', () => {
+    const onAdd = vi.fn();
+    const onAddPreset = vi.fn();
+    render(<ElementPalette onAdd={onAdd} onAddPreset={onAddPreset} />);
+    const search = screen.getByLabelText('Search elements');
+    fireEvent.change(search, { target: { value: 'hero' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(onAddPreset).toHaveBeenCalledTimes(1);
+    expect(onAdd).not.toHaveBeenCalled();
+    // Escape clears the query first (the popover handles the next one).
+    fireEvent.change(search, { target: { value: 'heading' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('Header')).toBeTruthy();
+  });
+
+  it('focuses the search box when asked (add-element popover)', () => {
+    render(<ElementPalette onAdd={vi.fn()} autoFocusSearch />);
+    expect(document.activeElement).toBe(screen.getByLabelText('Search elements'));
+  });
+
   it('gives every element a deterministic distinct colour', () => {
     expect(elementColor('heading')).toBe(elementColor('heading'));
     expect(elementHue('heading')).not.toBe(elementHue('paragraph'));

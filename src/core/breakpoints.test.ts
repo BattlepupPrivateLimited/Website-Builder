@@ -111,6 +111,26 @@ describe('effective props for a whole tree', () => {
     expect(map.get('child')).toEqual({ 'font-size': '24px' });
     expect(map.get('slotted')).toEqual({ color: 'red' });
   });
+
+  it('reuses resolved records for unchanged nodes so memoized subtrees can bail', () => {
+    const child = { ...node({ 'font-size': '16px' }), id: 'child' };
+    const root: SceneNode = { ...node({ padding: '8px' }), id: 'root', children: [child] };
+    const first = effectivePropsByNodeId(root, bps, bps[0].id);
+    const second = effectivePropsByNodeId(root, bps, bps[0].id);
+    expect(second.get('child')).toBe(first.get('child'));
+
+    // Editing the child invalidates only the child's record.
+    const editedChild = { ...child, props: { ...child.props, 'font-size': '72px' } };
+    const editedRoot = { ...root, children: [editedChild] };
+    const third = effectivePropsByNodeId(editedRoot, bps, bps[0].id);
+    expect(third.get('child')).not.toBe(first.get('child'));
+    expect(third.get('child')?.['font-size']).toBe('72px');
+
+    // A breakpoint width change invalidates the cascade for the same node.
+    const widened = bps.map((bp, index) => (index === 0 ? { ...bp, width: bp.width + 10 } : bp));
+    const fourth = effectivePropsByNodeId(root, widened, widened[0].id);
+    expect(fourth.get('child')).not.toBe(first.get('child'));
+  });
 });
 
 describe('override mutation (immutable)', () => {

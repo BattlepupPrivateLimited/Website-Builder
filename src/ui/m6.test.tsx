@@ -227,6 +227,10 @@ describe('NodeContextMenu', () => {
         onClose={onClose}
       />,
     );
+    const buttons = screen.getAllByRole('button');
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(buttons[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(buttons[1]);
     fireEvent.click(screen.getByRole('button', { name: 'Arrange as flex row' }));
     expect(onCommand).toHaveBeenCalledWith('layout-flex-row');
     expect(onClose).toHaveBeenCalledTimes(1);

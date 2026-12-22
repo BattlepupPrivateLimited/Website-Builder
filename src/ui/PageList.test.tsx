@@ -32,6 +32,13 @@ describe('PageList delete', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Delete page About' }));
+    // First click only arms the in-place confirmation.
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('Delete page “About”');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete page About' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete page' }));
     expect(onDelete).toHaveBeenCalledWith('about');
 
     rerender(

@@ -8,8 +8,11 @@ import {
   type AnimationTrack,
 } from '../core/animations';
 import { findNode, uid } from '../core/document';
+import { resolveNodeDef } from '../core/registry';
 import { formatPropertyValue } from '../core/tokens';
 import type { PageFile, PropertyDef, PropertyValue, SceneNode } from '../core/types';
+import { InlineConfirm } from './InlineConfirm';
+import { InspectorField } from './InspectorField';
 
 interface AnimationPanelProps {
   page: PageFile;
@@ -29,6 +32,14 @@ function round2(value: number): number {
 
 function captureValue(node: SceneNode, property: PropertyDef): PropertyValue {
   return node.props[property.name] ?? property.default;
+}
+
+/** PropertyDef behind a track, for the key-value editor (undefined if the node is gone). */
+function trackPropertyDef(root: SceneNode, track: AnimationTrack): PropertyDef | undefined {
+  const node = findNode(root, track.nodeId);
+  return node
+    ? resolveNodeDef(node.type).properties.find((property) => property.name === track.property)
+    : undefined;
 }
 
 /**
@@ -52,6 +63,7 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
   const [trackProperty, setTrackProperty] = useState('');
   const [error, setError] = useState('');
   const [durationDraft, setDurationDraft] = useState('');
+  const [confirmDeleteClip, setConfirmDeleteClip] = useState(false);
   const playRef = useRef<{ startStamp: number; startTime: number } | null>(null);
 
   // Keep the duration field in sync when the clip changes.
@@ -60,6 +72,7 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
     setTime(0);
     setPlaying(false);
     setSelectedKeyAt(null);
+    setConfirmDeleteClip(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clip?.id]);
 
@@ -99,15 +112,26 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
     if (!playing) return;
     playRef.current = { startStamp: performance.now(), startTime: time };
     let raf = 0;
+    // The canvas samples every frame; the panel's own re-render (playhead,
+    // scrubber) is throttled so a long timeline does not rebuild at 60fps.
+    let lastUiUpdate = 0;
     const tick = () => {
       const current = clipRef.current;
       const start = playRef.current;
-      if (!current || !start) return;
-      const elapsed = ((performance.now() - start.startStamp) / 1000) * speed;
+      if (!current || !start) {
+        setPlaying(false);
+        return;
+      }
+      const now = performance.now();
+      const elapsed = ((now - start.startStamp) / 1000) * speed;
       const next = wrapClipTime(current, start.startTime + elapsed);
-      setTime(next);
       onSample(current, next);
+      if (now - lastUiUpdate >= 33) {
+        lastUiUpdate = now;
+        setTime(next);
+      }
       if (!current.loop && start.startTime + elapsed >= current.duration) {
+        setTime(next);
         setPlaying(false);
         return;
       }
@@ -245,20 +269,50 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
     setSelectedKeyAt(null);
   };
 
-  const moveKey = (track: AnimationTrack, fromAt: number, toAt: number) => {
-    if (!clip) return;
-    const clamped = Math.min(clip.duration, Math.max(0, round2(toAt)));
+  const moveKey = (trackId: string, fromAt: number, toAt: number) => {
+    // Read the live clip: a drag fires many moves and the render closure is stale.
+    const current = clipRef.current;
+    if (!current) return;
+    const clamped = Math.min(current.duration, Math.max(0, round2(toAt)));
+    const track = current.tracks.find((entry) => entry.id === trackId);
+    const dragged = track?.keys.find((key) => key.at === fromAt);
+    if (!track || !dragged) return;
+    // The landing time wins over an occupant: duplicate times are invalid and
+    // would make updateClip reject the whole drag.
     const keys = track.keys
-      .map((key) => (key.at === fromAt ? { ...key, at: clamped } : key))
+      .filter((key) => key.at !== fromAt && key.at !== clamped)
+      .concat({ ...dragged, at: clamped })
       .sort((a, b) => a.at - b.at);
-    // Duplicate landing times collapse to the dragged key.
-    const deduped = keys.filter((key, i) => i === 0 || key.at !== keys[i - 1].at || key.at === clamped);
     updateClip({
-      ...clip,
-      tracks: clip.tracks.map((t) => (t.id === track.id ? { ...t, keys: deduped } : t)),
+      ...current,
+      tracks: current.tracks.map((entry) => (entry.id === trackId ? { ...entry, keys } : entry)),
     });
     setSelectedKeyAt(clamped);
     seekTo(clamped);
+  };
+
+  const selectedKey =
+    selectedTrack && selectedKeyAt !== null
+      ? selectedTrack.keys.find((key) => key.at === selectedKeyAt)
+      : undefined;
+  const selectedKeyProperty = selectedTrack ? trackPropertyDef(page.root, selectedTrack) : undefined;
+
+  /** Edit the selected key's value in place (the canvas pose follows on seek). */
+  const updateKeyValue = (value: PropertyValue) => {
+    if (!clip || !selectedTrack || selectedKeyAt === null) return;
+    updateClip({
+      ...clip,
+      tracks: clip.tracks.map((track) =>
+        track.id === selectedTrack.id
+          ? {
+              ...track,
+              keys: track.keys.map((entry) =>
+                entry.at === selectedKeyAt ? { ...entry, value } : entry,
+              ),
+            }
+          : track,
+      ),
+    });
   };
 
   const onDiamondPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, track: AnimationTrack, key: AnimationKey) => {
@@ -268,18 +322,23 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
     setSelectedKeyAt(key.at);
     onSelectNode(track.nodeId);
     const lane = (event.currentTarget.closest('.anim-lane-track') as HTMLElement | null) ?? event.currentTarget;
+    let currentAt = key.at;
     const move = (moveEvent: PointerEvent) => {
       const rect = lane.getBoundingClientRect();
       if (rect.width <= 0 || !clipRef.current) return;
       const ratio = (moveEvent.clientX - rect.left) / rect.width;
-      moveKey(track, key.at, ratio * clipRef.current.duration);
+      const target = ratio * clipRef.current.duration;
+      moveKey(track.id, currentAt, target);
+      currentAt = Math.min(clipRef.current.duration, Math.max(0, round2(target)));
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   const commitDuration = () => {
@@ -392,10 +451,21 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
               <button type="button" className="button ghost" onClick={duplicateClip}>
                 Duplicate
               </button>
-              <button type="button" className="button ghost" onClick={deleteClip}>
+              <button type="button" className="button ghost" onClick={() => setConfirmDeleteClip(true)}>
                 Delete clip
               </button>
             </div>
+            {confirmDeleteClip && (
+              <InlineConfirm
+                message={`Delete clip “${clip.name}” with ${clip.tracks.length} track${clip.tracks.length === 1 ? '' : 's'}?`}
+                confirmLabel="Confirm delete"
+                onConfirm={() => {
+                  setConfirmDeleteClip(false);
+                  deleteClip();
+                }}
+                onCancel={() => setConfirmDeleteClip(false)}
+              />
+            )}
             <div className="anim-key-section">
               <h4 className="token-group-title">Key a property</h4>
               {selectedNode ? (
@@ -510,9 +580,35 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
               aria-label="Animation tracks"
               tabIndex={0}
               onKeyDown={(event) => {
+                if (event.key === 'Home' || event.key === 'End') {
+                  event.preventDefault();
+                  setPlaying(false);
+                  seekTo(event.key === 'Home' ? 0 : clip.duration);
+                  return;
+                }
+                if ((event.key === ' ' || event.code === 'Space') && event.target === event.currentTarget) {
+                  event.preventDefault();
+                  setPlaying((value) => !value);
+                  return;
+                }
                 if (event.key === 'Delete' && selectedKeyAt !== null) {
                   event.preventDefault();
                   deleteSelectedKey();
+                  return;
+                }
+                // Keyboard retiming: 0.05s per press, 0.5s with Shift.
+                if (
+                  (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+                  selectedKeyAt !== null &&
+                  selectedTrack
+                ) {
+                  event.preventDefault();
+                  const step = event.shiftKey ? 0.5 : 0.05;
+                  moveKey(
+                    selectedTrack.id,
+                    selectedKeyAt,
+                    selectedKeyAt + (event.key === 'ArrowRight' ? step : -step),
+                  );
                 }
               }}
             >
@@ -608,15 +704,35 @@ export function AnimationPanel({ page, selectedNode, onAnimationsChange, onSampl
                 </span>
                 <span className="anim-lane-track" aria-hidden />
               </div>
-              {selectedTrack && selectedKeyAt !== null && (
-                <p className="panel-hint" role="status">
-                  Key {selectedKeyAt}s · {selectedTrack.property} ={' '}
-                  {(() => {
-                    const key = selectedTrack.keys.find((k) => k.at === selectedKeyAt);
-                    return key ? formatPropertyValue(key.value) : '—';
-                  })()}{' '}
-                  — drag to move, Delete key removes.
-                </p>
+              {selectedTrack && selectedKey && (
+                <div className="anim-selected-key">
+                  <p className="panel-hint" role="status">
+                    Key {selectedKeyAt}s · {selectedTrack.property} ={' '}
+                    {formatPropertyValue(selectedKey.value)}. Arrows retime (Shift ×10), Delete
+                    removes.
+                  </p>
+                  {selectedKeyProperty ? (
+                    <InspectorField
+                      key={`${selectedTrack.id}:${selectedKeyAt}`}
+                      property={selectedKeyProperty}
+                      value={selectedKey.value}
+                      onChange={(value) => updateKeyValue(value as PropertyValue)}
+                    />
+                  ) : (
+                    <div className="field">
+                      <label className="field-label" htmlFor="anim-key-value">
+                        Value
+                      </label>
+                      <div className="field-control">
+                        <input
+                          id="anim-key-value"
+                          value={String(selectedKey.value)}
+                          onChange={(event) => updateKeyValue(event.target.value)}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </>

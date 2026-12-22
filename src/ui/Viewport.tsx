@@ -1,10 +1,12 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -13,8 +15,8 @@ import { expandComponentInstances, findComponentDef } from '../core/components';
 import { composeChrome } from '../core/chrome';
 import { findNode, uid } from '../core/document';
 import { printFormatLabel } from '../core/project';
-import { trackKeyframes } from '../core/animations';
-import { tokenCssVarMap } from '../core/tokens';
+import { sampleClip, trackKeyframes } from '../core/animations';
+import { findToken, formatPropertyValue, isTokenRef, tokenCssVarMap } from '../core/tokens';
 import {
   INTERACTIVE_STATES,
   isPseudoType,
@@ -23,11 +25,14 @@ import {
   type PageFile,
   type PrintFormat,
   type ProjectFile,
+  type PropertyValue,
   type SceneNode,
 } from '../core/types';
 import { naturalDisplay } from '../render/display';
 import { pseudoStyleDeclarations, stateStyleDeclarations } from '../render/style';
 import { NodeView, type SelectModifiers } from './NodeView';
+import type { AnimPreviewStore } from './anim-preview';
+import { NumberField } from './NumberField';
 import { flexMainAxis, type ResizeAxis } from './resize';
 import { resolveViewportStyles } from './viewport-units';
 import { resolveNodeDef } from '../core/registry';
@@ -68,8 +73,11 @@ interface ViewportProps {
   onEditPrintFormat?: () => void;
   /** Print designs: export the standalone print HTML from the sheet header. */
   onExportPrint?: () => void;
-  /** External style overrides (animation scrub/playback, SPEC-0008 A4). */
-  styleOverrides?: Map<string, Record<string, string>>;
+  /**
+   * Animation scrub/playback pose (SPEC-0008 A4). A store rather than a prop
+   * value: 60fps sampling re-renders only the canvas that subscribes to it.
+   */
+  animPreview?: AnimPreviewStore;
 }
 
 interface FrameProps {
@@ -101,7 +109,7 @@ interface FrameProps {
   targetBreakpointId?: string | null;
   onEditPrintFormat?: ViewportProps['onEditPrintFormat'];
   onExportPrint?: ViewportProps['onExportPrint'];
-  externalStyleOverrides?: ViewportProps['styleOverrides'];
+  externalStyleOverrides?: Map<string, Record<string, string>>;
   onContentChange?: ViewportProps['onContentChange'];
   onRequestFieldEdit?: ViewportProps['onRequestFieldEdit'];
   onNodeContextMenu?: ViewportProps['onNodeContextMenu'];
@@ -258,11 +266,13 @@ function ResizeHandles({
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    // box is already in canvas-content pixels (measured rects are divided by
+    // zoom where they are stored); only the pointer delta needs /zoom.
     drag.current = {
       startX: event.clientX,
       startY: event.clientY,
-      startWidth: box.width / zoom,
-      startHeight: box.height / zoom,
+      startWidth: box.width,
+      startHeight: box.height,
       active,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -286,10 +296,20 @@ function ResizeHandles({
   };
 
   const end = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const size = drag.current ? sizeFrom(event) : null;
+    const current = drag.current;
+    // A plain click (no movement) must not push a no-op undo entry.
+    const moved =
+      current !== null &&
+      (event.clientX !== current.startX || event.clientY !== current.startY);
+    const size = moved ? sizeFrom(event) : null;
     drag.current = null;
     onPreview(null);
     if (size) onCommit(size);
+  };
+
+  const cancel = () => {
+    drag.current = null;
+    onPreview(null);
   };
 
   return (
@@ -301,7 +321,7 @@ function ResizeHandles({
           onPointerDown={(event) => begin(event, { width: true, height: false })}
           onPointerMove={(event) => onPreview(sizeFrom(event))}
           onPointerUp={end}
-          onPointerCancel={end}
+          onPointerCancel={cancel}
         />
       )}
       {axes.height && (
@@ -311,7 +331,7 @@ function ResizeHandles({
           onPointerDown={(event) => begin(event, { width: false, height: true })}
           onPointerMove={(event) => onPreview(sizeFrom(event))}
           onPointerUp={end}
-          onPointerCancel={end}
+          onPointerCancel={cancel}
         />
       )}
       {axes.width && axes.height && (
@@ -321,7 +341,7 @@ function ResizeHandles({
           onPointerDown={(event) => begin(event, { width: true, height: true })}
           onPointerMove={(event) => onPreview(sizeFrom(event))}
           onPointerUp={end}
-          onPointerCancel={end}
+          onPointerCancel={cancel}
         />
       )}
     </div>
@@ -395,7 +415,17 @@ const BreakpointFrame = memo(function BreakpointFrame({
 }: FrameProps) {
   const isPrint = printFormat !== undefined;
   const resolvedTarget = targetBreakpointIdProp !== undefined ? targetBreakpointIdProp : breakpoint.id;
-  const instanceIds = useMemo(() => collectInstanceIds(page.root), [page.root]);
+  const instanceIdsRaw = useMemo(() => collectInstanceIds(page.root), [page.root]);
+  // Keep the set's identity when its contents did not change: resolveSelectId
+  // is a NodeView prop, and a fresh function per keystroke defeats memoization.
+  const instanceIdsRef = useRef(instanceIdsRaw);
+  if (
+    instanceIdsRaw.size !== instanceIdsRef.current.size ||
+    [...instanceIdsRaw].some((id) => !instanceIdsRef.current.has(id))
+  ) {
+    instanceIdsRef.current = instanceIdsRaw;
+  }
+  const instanceIds = instanceIdsRef.current;
 
   const expandedRoot = useMemo(() => {
     try {
@@ -412,6 +442,14 @@ const BreakpointFrame = memo(function BreakpointFrame({
     () => effectivePropsByNodeId(expandedRoot, project.breakpoints, resolvedTarget),
     [expandedRoot, project.breakpoints, resolvedTarget],
   );
+  // Stable lookup for the memoized NodeView tree: the map itself is rebuilt
+  // per edit, but the function identity must not be, or every node re-renders.
+  const effectivePropsRef = useRef(effectivePropsById);
+  effectivePropsRef.current = effectivePropsById;
+  const effectivePropsFor = useCallback(
+    (target: SceneNode) => effectivePropsRef.current.get(target.id) ?? target.props,
+    [],
+  );
 
   const resolveSelectId = useMemo(
     () => (id: string) => resolveExpandedSelectId(id, instanceIds),
@@ -420,7 +458,10 @@ const BreakpointFrame = memo(function BreakpointFrame({
 
   const frameHeight = Math.round(breakpoint.width / aspectRatio);
   /** The frame stands in for the browser viewport when resolving vh/vw. */
-  const viewportSize = { width: breakpoint.width, height: frameHeight };
+  const viewportSize = useMemo(
+    () => ({ width: breakpoint.width, height: frameHeight }),
+    [breakpoint.width, frameHeight],
+  );
   const frameStyle = { width: breakpoint.width, height: frameHeight, ...tokenVars } as CSSProperties;
   const canvasRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<ResizeBox | null>(null);
@@ -431,6 +472,9 @@ const BreakpointFrame = memo(function BreakpointFrame({
   >([]);
   /** Main-axis of a flex parent: the handle there edits flex-basis. */
   const [basisAxis, setBasisAxis] = useState<ResizeAxis | null>(null);
+  /** Bumped when the canvas box changes size (panel drag, window resize) so
+   *  overlay geometry is re-measured instead of drifting. */
+  const [layoutTick, setLayoutTick] = useState(0);
   /** Carousel index per rendered track element (Preview parity, M7.6). */
   const carouselIndexRef = useRef(new Map<HTMLElement, number>());
   /** Print: content exceeds the clipped sheet (SPEC-0007 R7 overflow chip). */
@@ -453,6 +497,45 @@ const BreakpointFrame = memo(function BreakpointFrame({
       observer?.disconnect();
     };
   }, [isPrint, expandedRoot, frameHeight, previewMode]);
+
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let raf = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setLayoutTick((tick) => tick + 1));
+    });
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, []);
+
+  // Re-measure overlays only when the rendered content actually changed: a
+  // name/prop edit that leaves the canvas DOM alone must not force a layout.
+  const frameContentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = frameContentRef.current;
+    if (!el || typeof MutationObserver === 'undefined') return undefined;
+    const observer = new MutationObserver((records) => {
+      // Ignore our own overlays (outlines, handles) living in the same box;
+      // only real canvas content changes need a re-measure.
+      const touchesContent = records.some((record) => {
+        const target = record.target;
+        const element = target instanceof Element ? target : target.parentElement;
+        if (element?.closest('[data-node-id]') != null) return true;
+        return [...record.addedNodes, ...record.removedNodes].some(
+          (changed) => changed instanceof Element && changed.closest('[data-node-id]') != null,
+        );
+      });
+      if (touchesContent) setLayoutTick((tick) => tick + 1);
+    });
+    observer.observe(el, { subtree: true, childList: true, attributes: true, characterData: true });
+    return () => observer.disconnect();
+  }, []);
+
 
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
   const showHandles =
@@ -510,20 +593,34 @@ const BreakpointFrame = memo(function BreakpointFrame({
     );
     const targetRect = target.getBoundingClientRect();
     const canvasRect = canvas.getBoundingClientRect();
-    setBox({
+    const next = {
       left: (targetRect.left - canvasRect.left) / zoom + canvas.scrollLeft,
       top: (targetRect.top - canvasRect.top) / zoom + canvas.scrollTop,
       width: targetRect.width / zoom,
       height: targetRect.height / zoom,
-    });
-  }, [showHandles, selectedId, expandedRoot, instanceIds, zoom, preview]);
+    };
+    // Same geometry -> keep the previous object so React skips a render pass.
+    setBox((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.width === next.width &&
+      prev.height === next.height
+        ? prev
+        : next,
+    );
+    // No expandedRoot dependency: overlay geometry is re-measured from the
+    // canvas mutations (and size changes) that can actually move it.
+  }, [showHandles, selectedId, instanceIds, zoom, preview, layoutTick]);
 
   // Selection outline overlay: one absolutely-positioned box per selected
   // node, painted above canvas content so overlapping children or authored
   // stacking contexts can never cover it.
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || previewMode || selectedIds.length === 0) {
+    // Only the active frame is measured: the others are inert previews, so
+    // their outlines cost a layout read per keystroke without being editable.
+    if (!canvas || !isActive || previewMode || selectedIds.length === 0) {
       setSelectionBoxes([]);
       return;
     }
@@ -541,10 +638,24 @@ const BreakpointFrame = memo(function BreakpointFrame({
         height: rect.height / zoom,
       });
     }
-    setSelectionBoxes(boxes);
+    setSelectionBoxes((prev) => {
+      const same =
+        prev.length === boxes.length &&
+        prev.every((entry, index) => {
+          const next = boxes[index];
+          return (
+            entry.id === next.id &&
+            entry.left === next.left &&
+            entry.top === next.top &&
+            entry.width === next.width &&
+            entry.height === next.height
+          );
+        });
+      return same ? prev : boxes;
+    });
     // selectionBoxes is intentionally not a dependency: it is the output here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, expandedRoot, instanceIds, zoom, previewMode, preview]);
+  }, [selectedIds, instanceIds, zoom, previewMode, preview, layoutTick, isActive]);
 
   const resizeOverrides = useMemo(() => {
     if (!preview || !box || !selectedId) return undefined;
@@ -574,9 +685,12 @@ const BreakpointFrame = memo(function BreakpointFrame({
 
   // Typed link destinations (SPEC-0006 R1): preview clicks on links with a
   // page destination switch pages through the same navigate path as actions.
-  const previewLinkPage = (pageId: string) => {
-    onPreviewNavigate?.({ id: `preview-link-${pageId}`, trigger: 'click', kind: 'navigate', pageId });
-  };
+  const previewLinkPage = useCallback(
+    (pageId: string) => {
+      onPreviewNavigate?.({ id: `preview-link-${pageId}`, trigger: 'click', kind: 'navigate', pageId });
+    },
+    [onPreviewNavigate],
+  );
 
   const performAction = (action: NodeAction) => {
     if (
@@ -665,6 +779,14 @@ const BreakpointFrame = memo(function BreakpointFrame({
       if (action.trigger === trigger) performAction(action);
     }
   };
+  // NodeView is memoized, so its callbacks must keep their identity across
+  // edits; the ref always points at the latest closure.
+  const fireActionsRef = useRef(fireActions);
+  fireActionsRef.current = fireActions;
+  const handlePreviewEvent = useCallback(
+    (id: string, trigger: NodeAction['trigger']) => fireActionsRef.current(id, trigger),
+    [],
+  );
 
   // Load-triggered actions fire when entering preview on the active frame.
   useEffect(() => {
@@ -750,19 +872,20 @@ const BreakpointFrame = memo(function BreakpointFrame({
             }}
           >
             {canvasCss && <style>{canvasCss}</style>}
-            <div className="frame-content">
+            <div className="frame-content" ref={frameContentRef}>
               {showGrid && <div className="grid-overlay" aria-hidden />}
               <NodeView
                 node={expandedRoot}
                 selectedIds={selectedIds}
                 onSelect={onSelect}
-                effectivePropsById={effectivePropsById}
+                effectiveProps={effectivePropsFor(expandedRoot)}
+                effectivePropsFor={effectivePropsFor}
                 viewportSize={viewportSize}
                 resolveSelectId={resolveSelectId}
                 styleOverrides={styleOverrides}
                 assetUrlForPath={assetUrlForPath}
                 previewMode={previewMode}
-                onPreviewEvent={(id, trigger) => fireActions(id, trigger)}
+                onPreviewEvent={handlePreviewEvent}
                 onPreviewLinkPage={previewLinkPage}
                 onNodePointerDown={onCanvasNodePointerDown}
                 dropTarget={dropTarget}
@@ -819,6 +942,10 @@ const BreakpointFrame = memo(function BreakpointFrame({
 
 type AspectChoice = 'auto' | '16:9' | '4:3' | '1:1' | '9:16' | 'custom';
 
+// Stable fallbacks so the subscription hooks are unconditional.
+const NO_ANIM_SAMPLE = () => null;
+const NO_ANIM_SUBSCRIBE = () => () => {};
+
 /**
  * Side-by-side breakpoint canvas: one frame per enabled breakpoint at its
  * real width, ascending, each rendered with that breakpoint's cascaded
@@ -853,7 +980,7 @@ export function Viewport({
   onNodeContextMenu,
   onEditPrintFormat,
   onExportPrint,
-  styleOverrides,
+  animPreview,
 }: ViewportProps) {
   const enabled = sortBreakpoints(project.breakpoints).filter((bp) => bp.enabled);
   // Print designs render one true-size sheet at base resolution (SPEC-0007 S5).
@@ -867,6 +994,35 @@ export function Viewport({
       }
     : null;
   const tokenVars = useMemo(() => tokenCssVarMap(project.tokens), [project.tokens]);
+
+  // Animation scrub/playback pose (SPEC-0008 A4): subscribe to the external
+  // store so per-frame sampling re-renders this canvas only, not the editor.
+  const animSample = useSyncExternalStore(
+    animPreview?.subscribe ?? NO_ANIM_SUBSCRIBE,
+    animPreview?.get ?? NO_ANIM_SAMPLE,
+    NO_ANIM_SAMPLE,
+  );
+  const animOverrides = useMemo(() => {
+    if (!animSample) return undefined;
+    const { clip, time } = animSample;
+    const resolve = (value: PropertyValue): PropertyValue =>
+      isTokenRef(value) ? (findToken(project.tokens, value.token)?.value ?? value) : value;
+    const out = new Map<string, Record<string, string>>();
+    for (const nodeId of new Set(clip.tracks.map((track) => track.nodeId))) {
+      const node = findNode(page.root, nodeId);
+      if (!node) continue;
+      const sampled = sampleClip(clip, nodeId, time, resolve);
+      const def = resolveNodeDef(node.type);
+      const decls: Record<string, string> = {};
+      for (const [property, value] of Object.entries(sampled)) {
+        const cssName = def.properties.find((p) => p.name === property)?.css;
+        if (cssName) decls[cssName] = formatPropertyValue(value);
+      }
+      if (Object.keys(decls).length > 0) out.set(nodeId, decls);
+    }
+    return out.size > 0 ? out : undefined;
+  }, [animSample, page.root, project.tokens]);
+
   const [zoom, setZoom] = useState(1);
   const [panning, setPanning] = useState(false);
   const [spaceDown, setSpaceDown] = useState(false);
@@ -933,16 +1089,22 @@ export function Viewport({
     const down = (event: KeyboardEvent) => {
       if (event.key !== ' ' && event.code !== 'Space') return;
       if (isFormTarget(event.target)) return;
+      // Space is a pan modifier here, not page scroll.
+      event.preventDefault();
       setSpaceDown(true);
     };
     const up = (event: KeyboardEvent) => {
       if (event.key === ' ' || event.code === 'Space') setSpaceDown(false);
     };
+    // Losing focus mid-hold (Alt+Tab) never delivers the keyup: reset.
+    const reset = () => setSpaceDown(false);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    window.addEventListener('blur', reset);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', reset);
     };
   }, []);
 
@@ -1042,7 +1204,7 @@ export function Viewport({
               targetBreakpointId={null}
               onEditPrintFormat={onEditPrintFormat}
               onExportPrint={onExportPrint}
-              externalStyleOverrides={styleOverrides}
+              externalStyleOverrides={animOverrides}
               onContentChange={onContentChange}
               onRequestFieldEdit={onRequestFieldEdit}
               onNodeContextMenu={onNodeContextMenu}
@@ -1071,7 +1233,7 @@ export function Viewport({
                 showGrid={showGrid}
                 snap={snap}
                 aspectRatio={ratioFor(bp.width)}
-                externalStyleOverrides={styleOverrides}
+                externalStyleOverrides={animOverrides}
                 onContentChange={onContentChange}
                 onRequestFieldEdit={onRequestFieldEdit}
                 onNodeContextMenu={onNodeContextMenu}
@@ -1143,20 +1305,18 @@ export function Viewport({
         </label>
         {aspect === 'custom' && (
           <span className="viewport-aspect-custom">
-            <input
-              type="number"
-              aria-label="Custom aspect width"
+            <NumberField
+              ariaLabel="Custom aspect width"
               value={customW}
               min={1}
-              onChange={(event) => setCustomW(Number(event.target.value))}
+              onChange={setCustomW}
             />
             :
-            <input
-              type="number"
-              aria-label="Custom aspect height"
+            <NumberField
+              ariaLabel="Custom aspect height"
               value={customH}
               min={1}
-              onChange={(event) => setCustomH(Number(event.target.value))}
+              onChange={setCustomH}
             />
           </span>
         )}

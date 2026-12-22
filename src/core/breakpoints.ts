@@ -134,8 +134,21 @@ export function resolveEffectiveProps(
 }
 
 /**
+ * Resolved-prop records cached per node object. Editor edits are immutable
+ * with structural sharing, so an unchanged node resolves to the same record
+ * on the next render; React subtrees memoized on that record can then skip
+ * re-rendering. Keyed by a cascade signature because breakpoint widths can
+ * change while the node object stays the same.
+ */
+const effectivePropsCache = new WeakMap<
+  SceneNode,
+  Map<string, Record<string, PropertyValue>>
+>();
+
+/**
  * Effective props for every node in a tree at a target breakpoint — the
  * canvas seam: one map per breakpoint frame (children and slot children).
+ * Returned records are stable across calls for unchanged nodes.
  */
 export function effectivePropsByNodeId(
   root: SceneNode,
@@ -144,9 +157,25 @@ export function effectivePropsByNodeId(
 ): Map<string, Record<string, PropertyValue>> {
   const sorted = sortBreakpoints(breakpoints);
   const width = targetWidth(sorted, targetId);
+  // Everything a resolution depends on: the target width plus the enabled
+  // widths it cascades from.
+  const signature = `${width}|${sorted
+    .filter((bp) => bp.enabled)
+    .map((bp) => `${bp.id}:${bp.width}`)
+    .join(',')}`;
   const byId = new Map<string, Record<string, PropertyValue>>();
   const walk = (node: SceneNode): void => {
-    byId.set(node.id, resolveWithSortedProps(node, sorted, width));
+    let cache = effectivePropsCache.get(node);
+    if (!cache) {
+      cache = new Map();
+      effectivePropsCache.set(node, cache);
+    }
+    let resolved = cache.get(signature);
+    if (!resolved) {
+      resolved = resolveWithSortedProps(node, sorted, width);
+      cache.set(signature, resolved);
+    }
+    byId.set(node.id, resolved);
     for (const child of node.children) walk(child);
     if (node.component?.slots) {
       for (const slotChildren of Object.values(node.component.slots)) {

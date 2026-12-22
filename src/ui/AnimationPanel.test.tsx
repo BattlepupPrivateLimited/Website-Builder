@@ -122,6 +122,140 @@ describe('AnimationPanel (SPEC-0008 A4)', () => {
     expect(after[0].tracks[0].keys.map((k) => k.at)).toEqual([0]);
   });
 
+  it('edits the selected key value through the property field', () => {
+    const { page, heading } = fixture();
+    page.animations = [
+      {
+        id: 'c1',
+        name: 'Intro',
+        duration: 2,
+        loop: false,
+        autoplay: false,
+        tracks: [
+          {
+            id: 't1',
+            nodeId: heading.id,
+            property: 'font-size',
+            keys: [
+              { at: 0, value: '20px' },
+              { at: 1, value: '40px' },
+            ],
+          },
+        ],
+      },
+    ];
+    const onAnimationsChange = vi.fn();
+    render(
+      <AnimationPanel
+        page={page}
+        selectedNode={heading}
+        onAnimationsChange={onAnimationsChange}
+        onSample={vi.fn()}
+        onSelectNode={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Key at 1 seconds/ }));
+    fireEvent.change(screen.getByLabelText('Font Size'), { target: { value: '60' } });
+    const next = onAnimationsChange.mock.calls.at(-1)?.[0] as AnimationClip[];
+    expect(next[0].tracks[0].keys).toEqual([
+      { at: 0, value: '20px' },
+      { at: 1, value: '60px' },
+    ]);
+  });
+
+  it('jumps the playhead to the clip bounds from the lanes', () => {
+    const { page, heading } = fixture([
+      { id: 'c1', name: 'Intro', duration: 2, loop: false, autoplay: false, tracks: [] },
+    ]);
+    const onSample = vi.fn();
+    render(
+      <AnimationPanel
+        page={page}
+        selectedNode={heading}
+        onAnimationsChange={vi.fn()}
+        onSample={onSample}
+        onSelectNode={vi.fn()}
+      />,
+    );
+    const lanes = screen.getByRole('group', { name: 'Animation tracks' });
+    fireEvent.keyDown(lanes, { key: 'End' });
+    expect(onSample).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c1' }), 2);
+    fireEvent.keyDown(lanes, { key: 'Home' });
+    expect(onSample).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c1' }), 0);
+  });
+
+  it('confirms before deleting a clip', () => {
+    const { page, heading } = fixture([
+      { id: 'c1', name: 'Intro', duration: 2, loop: false, autoplay: false, tracks: [] },
+    ]);
+    const onAnimationsChange = vi.fn();
+    render(
+      <AnimationPanel
+        page={page}
+        selectedNode={heading}
+        onAnimationsChange={onAnimationsChange}
+        onSample={vi.fn()}
+        onSelectNode={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete clip' }));
+    expect(onAnimationsChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('Delete clip “Intro”');
+    // Cancel dismisses without deleting.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onAnimationsChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete clip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    expect(onAnimationsChange).toHaveBeenCalledWith([]);
+  });
+
+  it('retimes the selected key with arrow keys (0.05s, 0.5s with Shift)', () => {
+    const { page, heading } = fixture();
+    const track = {
+      id: 't1',
+      nodeId: heading.id,
+      property: 'font-size',
+      keys: [
+        { at: 0, value: '20px' },
+        { at: 1, value: '40px' },
+      ],
+    };
+    page.animations = [
+      { id: 'c1', name: 'Intro', duration: 2, loop: false, autoplay: false, tracks: [track] },
+    ];
+    const onAnimationsChange = vi.fn();
+    const { rerender } = render(
+      <AnimationPanel
+        page={page}
+        selectedNode={heading}
+        onAnimationsChange={onAnimationsChange}
+        onSample={vi.fn()}
+        onSelectNode={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Key at 1 seconds/ }));
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Animation tracks' }), { key: 'ArrowLeft' });
+    const next = onAnimationsChange.mock.calls.at(-1)?.[0] as AnimationClip[];
+    expect(next[0].tracks[0].keys.map((k) => k.at)).toEqual([0, 0.95]);
+
+    rerender(
+      <AnimationPanel
+        page={{ ...page, animations: next }}
+        selectedNode={heading}
+        onAnimationsChange={onAnimationsChange}
+        onSample={vi.fn()}
+        onSelectNode={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Key at 0.95 seconds/ })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Animation tracks' }), {
+      key: 'ArrowRight',
+      shiftKey: true,
+    });
+    const after = onAnimationsChange.mock.calls.at(-1)?.[0] as AnimationClip[];
+    expect(after[0].tracks[0].keys.map((k) => k.at)).toEqual([0, 1.45]);
+  });
+
   it('keys a selected-node property from the affordance list (A7)', () => {
     const { page, heading } = fixture();
     page.animations = [

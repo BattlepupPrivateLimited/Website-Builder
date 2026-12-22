@@ -1,4 +1,4 @@
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
 // Deferred (SPEC-0008 A1 budget): only relevant once the browser offers install.
 const InstallButton = lazy(() => import('./PwaControls').then((m) => ({ default: m.InstallButton })));
@@ -51,6 +51,11 @@ export function Toolbar({
 }: ToolbarProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportCaretRef = useRef<HTMLButtonElement | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    exportMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
+  }, [exportMenuOpen]);
   return (
     <header className="toolbar">
       <div className="brand">
@@ -173,7 +178,7 @@ export function Toolbar({
                 <span aria-hidden>▾</span>
               </button>
               {exportMenuOpen && (
-                <div className="export-menu" role="menu" aria-label="Export options">
+                <div ref={exportMenuRef} className="export-menu" role="menu" aria-label="Export options">
                   <button
                     type="button"
                     role="menuitem"

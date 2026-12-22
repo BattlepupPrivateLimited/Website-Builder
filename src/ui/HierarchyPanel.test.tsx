@@ -34,6 +34,37 @@ describe('HierarchyPanel power-user interactions', () => {
     expect(onSelect).toHaveBeenCalledWith('b', { toggle: false, range: false });
   });
 
+  it('navigates the tree with arrow keys and keeps one row in the tab order', () => {
+    render(<HierarchyPanel root={tree} selectedIds={[]} onSelect={vi.fn()} onToggleCollapsed={vi.fn()} />);
+    const rows = screen.getAllByRole('treeitem') as HTMLElement[];
+    expect(rows.map((row) => row.tabIndex)).toEqual([0, -1, -1]);
+
+    rows[0].focus();
+    fireEvent.keyDown(rows[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(rows[1]);
+    fireEvent.keyDown(rows[1], { key: 'End' });
+    expect(document.activeElement).toBe(rows[2]);
+    fireEvent.keyDown(rows[2], { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(rows[0]);
+    fireEvent.keyDown(rows[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(rows[1]);
+  });
+
+  it('jumps to matching rows with type-ahead', () => {
+    render(<HierarchyPanel root={tree} selectedIds={[]} onSelect={vi.fn()} onToggleCollapsed={vi.fn()} />);
+    const rows = screen.getAllByRole('treeitem') as HTMLElement[];
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1_000);
+    rows[0].focus();
+    fireEvent.keyDown(rows[0], { key: 'b' });
+    expect(document.activeElement).toBe(rows[2]);
+    // Past the 700ms reset window, a new letter starts a fresh search.
+    now.mockReturnValue(2_000);
+    fireEvent.keyDown(rows[2], { key: 'a' });
+    expect(document.activeElement).toBe(rows[1]);
+    now.mockRestore();
+  });
+
   it('filters rows by search query and clears it', () => {
     render(
       <HierarchyPanel root={tree} selectedIds={[]} onSelect={vi.fn()} onToggleCollapsed={vi.fn()} />,
