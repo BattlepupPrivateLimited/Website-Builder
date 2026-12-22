@@ -151,9 +151,10 @@ and non-active canvas frames rendered inert/out of the tab order.
   `−`, percentage (click resets to 100%), `+`; range 25–200%.
 - Drag-pan starts from empty canvas background with the primary pointer; frames and buttons are excluded.
 - Resize handles (M3) on the selected node in the active frame: accent-stroked
-  right (width), bottom (height) and corner (both) grips; drag previews live and
-  commits one history entry on release. Pointer-only by design (aria-hidden, not
-  focusable) — Width/Height inspector fields are the equivalent keyboard path.
+  edge grips edit width or height, corner grips edit both (all eight grips, states
+  and hit areas are specified in "Canvas manipulation contract" below); drag previews
+  live and commits one history entry on release. Pointer-only by design (aria-hidden,
+  not focusable) — Width/Height inspector fields are the equivalent keyboard path.
   Instances show grips only for exposed width/height. On a flex item the grip
   along the parent's main axis edits the flex amount (`flex-basis`, with
   `flex-shrink` pinned to 0 so the dragged size sticks) instead of
@@ -170,6 +171,119 @@ and non-active canvas frames rendered inert/out of the tab order.
   preview against the breakpoint frame, not the editor window, so a Body with
   `min-height: 100vh` matches the exported page. Export keeps the authored
   units.
+
+## Canvas manipulation contract (SPEC-0010 S1/S2)
+
+Extends "Canvas patterns" and "Drag affordances"; the facts already stated there
+(handles preview live and commit once, pointer-only grips, Alt/Ctrl/Meta visual move)
+still hold and are not repeated. Forward-looking contract for programmer handoff,
+specified by [SPEC-0010](../specs/SPEC-0010-artistic-control.md) slices S1/S2.
+
+**Stacking order (low to high).** Canvas content (including authored `z-index`) <
+persistent ruler guides (`z-index: 980`) < smart guides (`985`) < origin ghost (`990`) <
+provisional outline (`995`) < selection outlines (`1000`, existing) < transform handles
+(`1001`, existing) < badges and readouts (`1002`). Guides therefore never paint over
+selection or handles.
+
+**Tokens.** No new tokens required: `--accent` (active/selection), `--accent-strong`
+(provisional/group bounds), `--accent-action` (pressed handle), `--border-strong`
+(persistent guides, badge borders), `--panel`/`--panel-2` (badge and handle fills),
+`--text`/`--muted` (labels). Opacity is never used to de-emphasise - the flat
+principles forbid translucent fills - so hierarchy comes from dash pattern and colour.
+
+### Live move preview (R1)
+
+- Dragged nodes render their real content at the provisional position (transform
+  only, no history write) while a **provisional outline** - 1px dashed
+  `--accent-strong`, offset 2px outside each dragged box - distinguishes uncommitted
+  from committed. On release the dashed outline is replaced by the existing 2px solid
+  `--accent` selection outline and one history entry lands.
+- An **origin ghost** - 1px dashed `--border-strong` at the gesture's start rect -
+  stays visible for the whole gesture and is removed on commit.
+- **Escape** reverts content, provisional outline and ghost to the start state and
+  writes no history entry. The same rule applies to resize and rotate.
+- Multi-node drags draw one provisional outline per node plus one group outline (below).
+
+### Multi-selection (R2)
+
+- **Group bounds**: 1px dashed `--accent-strong`, 4px outside the union of selected
+  boxes, with a count badge at its top-left (`--panel` fill, 1px `--border-strong`,
+  `--radius-sm`, 12px tabular `--text`, e.g. `3`).
+- **Per-node outlines**: the primary node (the one whose values the inspector shows)
+  keeps the existing 2px solid `--accent`; secondary nodes get 1px dashed `--accent`.
+- **Handles** attach to the group bounds and resize/move the selection as one rigid
+  unit; a single-node selection is unchanged.
+- **Inspector shared state**: header reads `N nodes selected` (13px `--text`) with a
+  12px `--muted` subtitle `Editing shared properties`. Only properties present on
+  every selected def are listed, labelled from the primary node. A field whose values
+  agree shows the value normally; a field that differs shows `Mixed` as a `--muted`
+  placeholder (enum: an extra `Mixed` option selected first; colour: a 12px swatch
+  with a 2px dashed `--muted` border plus the word `Mixed`). Editing writes the value
+  to every selected node at the active scope; Reset clears the override on all.
+- **Override chips** keep their breakpoint name and append nodes-with-override over
+  the selection size, e.g. `768 · 2/4`.
+- Hierarchy rows keep the existing selection styling; the canvas badge is the only
+  new count display.
+
+### Resize and rotate handles (R3)
+
+- Eight resize grips: four edge grips 10x24 (E/W) or 24x10 (N/S), four corner grips
+  12x12. Visual style stays the existing accent fill with a 1px `--text` border
+  (replacing the hardcoded `#fff`). Corners are 2px radius. Cursors: `ew-resize`,
+  `ns-resize`, `nwse-resize` (NW/SE), `nesw-resize` (NE/SW).
+- **Hit area** is at least 24x24 for every grip via a transparent pseudo-element, so
+  the 12x12 corner still meets WCAG 2.2 target size; the visible grip does not grow.
+- **States**: rest = `--accent` fill; hover = `--accent-strong`; active/dragging =
+  `--accent-action` with `--text` border; instance grips for non-exposed dimensions
+  stay hidden (existing).
+- **Rotate grip**: 12x12, 2px radius, `--panel-2` fill with 1px `--text` border,
+  centred 16px above the top edge and joined to it by a 1px `--accent` leader line;
+  `grab`/`grabbing` cursor; hover `--accent` fill, active `--accent-action`. It rotates
+  around the node's `transform-origin` (default centre).
+- **Angle readout**: a badge beside the grip while rotating - `--panel` fill, 1px
+  `--border-strong`, `--radius-sm`, 12px tabular `--text`, format `45°`. Holding
+  **Shift** snaps to 15° steps and appends a `--muted` hint: `45° · 15° steps`.
+  The readout is text, never a colour-only signal.
+
+### Smart guides and snapping (R5/R6)
+
+- **Snap lines**: 1px solid `--accent`, spanning the snapped edge plus 8px overshoot
+  each side. Edges and centres of the dragged box snap to the parent frame and visible
+  siblings within **6 screen px** (constant at any zoom). The guide appearing *is* the
+  snap feedback; no extra magnet icon.
+- **Gap/size badges**: `--panel` fill, 1px `--border-strong`, `--radius-sm`, 2px 4px
+  padding, 12px tabular `--text` (e.g. `24`), centred on the measured gap with 1px
+  `--border-strong` leader ticks.
+- **Alt to suspend**: holding Alt hides smart guides and badges and shows a small
+  `Snap off` chip (same badge style, `--muted` text) at the drag box's top-left. Alt
+  still performs the existing modifier-move on flow nodes - one key, two effects;
+  Ctrl/Meta keep modifier-move only.
+- **Ruler guides** (R6): created by dragging from a ruler; the ghost during creation is
+  1px solid `--accent`. A placed guide is 1px solid `--border-strong` (muted by
+  default, `--accent` on hover or active snap) and shows its coordinate in the ruler
+  margin (12px tabular `--muted`). Move by dragging the line or its margin handle;
+  delete by dragging back to the ruler, pressing Delete on the focused handle, or the
+  handle's context menu. Guides are **editor-only** per-page session state - the
+  handle's accessible description says "Editor only, not exported".
+- **Keyboard path for guides**: each guide's margin handle is a focusable 24x24 button
+  (`aria-label` "Horizontal guide at 240 pixels, editor only"). Arrows move it 1px
+  (Shift 10px), Delete removes it, Escape returns focus to the canvas. A "Add guide"
+  command with a numeric field lives in the viewport menu for pointer-free creation.
+
+### Keyboard and accessibility (R4/R6)
+
+- **Nudge**: Arrow 1px, Shift+Arrow 10px, writing the same pixel/translate/inset props
+  as a drag at the active breakpoint. Alt+Arrow keeps its hierarchy-reorder meaning.
+  Nudge is inert while a text field or inline text editor has focus.
+- **Escape** cancels move/resize/rotate/guide drags; **Enter** is never required to commit.
+- Transform grips remain pointer-only (established exception) because Width, Height,
+  Rotate and the Arrange grid are the keyboard equivalents. Guide handles are
+  focusable because no inspector field represents a guide.
+- Focus-visible ring: `--accent` 2px with 2px offset (existing rule) on guide handles
+  and the "Mixed" controls.
+- Nothing relies on colour alone: snap state has the badge text, rotation has the angle
+  readout, multi-selection has the count badge, mixed values say `Mixed`.
+- Reduced motion: no transitions on guides or badges; states change immediately.
 
 ## M6 editor patterns (SPEC-0005)
 
