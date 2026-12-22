@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.1](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.7.0...website-builder-v1.7.1) (2026-12-22)
+
+
+### Performance Improvements
+
+* **bundle:** recover strict budget by lazy-loading interaction-only modules ([#143](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/143)) ([f8a73d5](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/f8a73d55e95875f7ba04c246cd1cea693641b20d))
+* **canvas:** restore NodeView memoization on recursive children ([#140](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/140)) ([e897da7](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/e897da7fdfc6023b077b773f8caf2eb392061918))
+
 ## [1.7.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.6.0...website-builder-v1.7.0) (2026-12-22)
 
 
