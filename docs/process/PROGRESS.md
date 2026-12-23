@@ -13,8 +13,9 @@
   CMS collections M10 v1 (#130, SPEC-0009), and the M7.8/S7 closeout
   (`feat/m7.8-quick-wins`: R12–R15 Godot quick wins + token graph polish +
   README screenshot refresh). Deferred by design: Connect-mode drag, custom
-  code (ADR-gated), deep exposing, CMS listing pages/relations. Rich text as
-  nested inline runs (SPEC-0006 R19) shipped on `feat/rich-text-inline`.
+  code (ADR-gated), CMS listing pages/relations. Rich text as nested inline
+  runs (SPEC-0006 R19) and deep component exposing (R21) shipped on
+  `feat/rich-text-inline` / `feat/deep-component-exposing`.
 - **State**: M6 merged (#47, milestone #7 closed); releases v1.1.0 (#48),
   v1.2.0 (#53), v1.3.0 (#58), v1.4.0 (#69), v1.5.0 (#128), v1.6.0 (#135)
   and v1.7.0 (#137) published. Post-M6 editor work #52–#68 shipped without

@@ -113,7 +113,8 @@ interface NodeAction {
 
 interface ComponentInstance {
   componentId: string;
-  overrides?: Record<string, PropertyValue>; // exposed definition properties
+  overrides?: Record<string, PropertyValue>; // exposed keys: root prop, scoped key, or deep id path
+  allowChildren?: boolean;                   // R21: instance-owned children render after the definition tree
   slots?: Record<string, SceneNode[]>;        // slot name -> children
   actionOverrides?: NodeAction[];             // M6: whole-list override when `actions` is exposed
 }
@@ -133,6 +134,17 @@ them into `::before`/`::after` CSS rules and never emit elements for them.
 Nesting is structurally free except hard parent rules on defs
 (`allowedParentTypes`: li, table parts, option, figcaption) enforced in
 core tree ops; pre-existing violations load with warnings (grandfathered).
+
+M7 deep component exposing (SPEC-0006 R21): `ComponentDef.exposedProps` entries
+are either a root PropertyDef name (legacy flat key), a scoped key
+(`state:hover:color`, `pseudo:before:content`, `actions`), or a deep id path
+`root.<nodeId>.<property>`. Id-path storage is a format commitment: node ids are
+stable across renames, so only reparenting changes a path. `ComponentInstance.
+overrides` uses the same keys, and `allowChildren?: boolean` lets an instance
+carry extra children after the expanded definition tree instead of being
+rejected. A deep path that no longer resolves is ignored at expansion (the
+override is kept, never silently applied elsewhere), so subscene edits cannot
+break existing instances. Flat keys behave exactly as before.
 
 M7 rich text (SPEC-0006 R19): inline formatting is ordinary nested phrasing
 children (`strong`, `em`, `code`, `link`, `span`, ...) under any text-bearing
