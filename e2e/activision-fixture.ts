@@ -124,6 +124,22 @@ export const ACTIVISION_MEDIA: readonly ActivisionMedia[] = [
     license: 'CC BY-SA 3.0',
     caption: ACTIVISION_CONTENT.gamescomCaption,
   },
+  {
+    path: 'assets/arrow-left.svg',
+    file: 'arrow-left.svg',
+    mime: 'image/svg+xml',
+    source: 'Authored for this demo',
+    license: 'CC0',
+    caption: '',
+  },
+  {
+    path: 'assets/arrow-right.svg',
+    file: 'arrow-right.svg',
+    mime: 'image/svg+xml',
+    source: 'Authored for this demo',
+    license: 'CC0',
+    caption: '',
+  },
 ];
 
 const ASSET_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'activision');
