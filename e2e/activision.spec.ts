@@ -21,7 +21,7 @@ function fixtureZip(): Uint8Array {
   return zipSync(entries, { level: 6 });
 }
 
-test('Activision-style marketing site: import, browse, edit, undo and export', async ({ page }) => {
+test('Activision-style marketing site: import, browse, edit, undo and export', async ({ page }, testInfo) => {
   // The import asks to discard the current (fresh) project.
   page.on('dialog', (dialog) => void dialog.accept());
   await page.goto('/');
@@ -46,6 +46,42 @@ test('Activision-style marketing site: import, browse, edit, undo and export', a
     await expect(canvas.getByText(ACTIVISION_CONTENT.heroHeading, { exact: true })).toBeVisible();
     await expect(canvas.getByAltText('Activision logo').first()).toBeVisible();
     await expect(canvas.getByText(ACTIVISION_CONTENT.featuredHeading, { exact: true })).toBeVisible();
+  });
+
+  await test.step('Mobile breakpoint renders home and captures a screenshot', async () => {
+    // The breakpoint canvas shows one frame per enabled breakpoint; Mobile is
+    // the narrowest. Select the hero heading, then scope the editor to Mobile
+    // through the inspector's breakpoint select (same pattern as golden.spec).
+    const mobileFrame = page.locator('.breakpoint-frame[aria-label="Mobile, 375px"]');
+    const mobileCanvas = mobileFrame.locator('.viewport-canvas');
+    await mobileCanvas.getByText(ACTIVISION_CONTENT.heroHeading, { exact: true }).click();
+    await page.getByLabel('Editing breakpoint').selectOption({ label: 'Mobile (375px)' });
+    await expect(mobileFrame.locator('.breakpoint-frame-header')).toHaveAttribute('aria-current', 'true');
+
+    await expect(mobileCanvas.getByText(ACTIVISION_CONTENT.heroHeading, { exact: true })).toBeVisible();
+    await expect(mobileCanvas.getByAltText('Activision logo').first()).toBeVisible();
+
+    // Diagnostic only: horizontal overflow is reported, never asserted as an
+    // expected broken state. The frame is fixed at 375px, so anything wider
+    // than the frame is content spilling out of the mobile viewport.
+    const overflowPx = await mobileCanvas.evaluate((el) => {
+      const content = el.querySelector('.frame-content');
+      return content ? Math.max(0, content.scrollWidth - el.clientWidth) : 0;
+    });
+    if (overflowPx > 1) {
+      testInfo.annotations.push({
+        type: 'warning',
+        description: `Mobile canvas horizontally overflows by ${overflowPx}px`,
+      });
+    }
+
+    const canvasPath = testInfo.outputPath('activision-mobile.png');
+    await mobileCanvas.screenshot({ path: canvasPath });
+    await testInfo.attach('activision-mobile', { path: canvasPath, contentType: 'image/png' });
+
+    const pagePath = testInfo.outputPath('activision-mobile-page.png');
+    await page.screenshot({ path: pagePath });
+    await testInfo.attach('activision-mobile-page', { path: pagePath, contentType: 'image/png' });
   });
 
   await test.step('Games page shows its heading and photo cards', async () => {
