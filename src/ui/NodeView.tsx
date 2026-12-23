@@ -17,7 +17,8 @@ import { isRadialContainer, radialChildDeclarations, radialInputFrom } from '../
 import { isPseudoType } from '../core/types';
 import { resolveNodeDef } from '../core/registry';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
-import type { PropertyValue, SceneNode } from '../core/types';
+import { PropertyHint, type PropertyValue, type SceneNode } from '../core/types';
+import { sanitizeSnippetHtml } from '../core/snippets';
 import { booleanAttributeNames, resolveAttributes, resolveContent, resolveStyle } from '../render/style';
 import { resolveViewportStyles, type ViewportSize } from './viewport-units';
 
@@ -156,6 +157,9 @@ export const NodeView = memo(function NodeViewRender({ node, selectedIds, onSele
   const attributes = resolveAttributes(def, node, effectiveProps);
   const content = resolveContent(def, node, effectiveProps);
   const contentProperty = def.properties.find((property) => property.content);
+  // Rich-HTML content (SPEC-0006 R22) renders sanitized markup, never
+  // editable text: the same sanitizer the export uses runs here first.
+  const richContent = contentProperty?.hint === PropertyHint.RichHtml;
   // Prefer the human-facing attribute when a node has several (input value
   // before type, link href before target, image src before alt).
   const attrProperty =
@@ -168,6 +172,7 @@ export const NodeView = memo(function NodeViewRender({ node, selectedIds, onSele
   const canInlineEdit =
     !previewMode &&
     contentProperty !== undefined &&
+    !richContent &&
     selectId === node.id &&
     node.children.length === 0 &&
     !VOID_TAGS.has(def.tag) &&
@@ -357,8 +362,12 @@ export const NodeView = memo(function NodeViewRender({ node, selectedIds, onSele
   const effectiveForSelf = effectiveProps;
   const radialInput = isRadialContainer(node, effectiveForSelf) ? radialInputFrom(effectiveForSelf) : null;
   const ringChildren = radialInput ? node.children.filter((child) => !isPseudoType(child.type)) : [];
+  if (richContent && content) {
+    // Sanitized markup only: no script, event handler or unsafe URL survives.
+    props.dangerouslySetInnerHTML = { __html: sanitizeSnippetHtml(content).html };
+  }
   const children = [
-    ...(content && def.tag !== 'textarea' ? [content] : []),
+    ...(content && !richContent && def.tag !== 'textarea' ? [content] : []),
     ...node.children.map((child) => {
       const ringIndex = radialInput ? ringChildren.indexOf(child) : -1;
       return (

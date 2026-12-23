@@ -12,7 +12,8 @@ import { slugify } from '../lib/download';
 import { isInlineNodeType, resolveNodeDef } from '../core/registry';
 import { formatPropertyValue, tokensToCss } from '../core/tokens';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
-import { INTERACTIVE_STATES, isPseudoType, type PageFile, type ProjectFile, type SceneNode } from '../core/types';
+import { INTERACTIVE_STATES, isPseudoType, PropertyHint, type PageFile, type ProjectFile, type SceneNode } from '../core/types';
+import { sanitizeSnippetHtml } from '../core/snippets';
 import { trackKeyframes } from '../core/animations';
 import { buildRuntimeScript, type RuntimeActionEntry, type RuntimeAnimation } from './runtime';
 import {
@@ -579,6 +580,10 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number, inline 
   const className = ctx.classByNodeId.get(node.id) ?? nodeClassName(ctx.slug, node.id);
   const attributes = resolveAttributes(def, node);
   const content = resolveContent(def, node);
+  // Rich-HTML content (SPEC-0006 R22) is sanitized, not escaped, before it
+  // reaches the page; every other content prop stays plain text.
+  const contentProperty = def.properties.find((property) => property.content);
+  const richContent = contentProperty?.hint === PropertyHint.RichHtml;
 
   // Form providers (SPEC-0006 M7.7): Netlify/Formspree markup injected here;
   // `provider`/`honeypot` are consumed props (no attr of their own).
@@ -656,7 +661,7 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number, inline 
   // phrasing children follow it in document order with no block whitespace.
   // Block children keep the ordinary indented layout.
   const inlineParts: string[] = [];
-  if (content) inlineParts.push(escapeHtml(content));
+  if (content) inlineParts.push(richContent ? sanitizeSnippetHtml(content).html : escapeHtml(content));
   const blockParts: string[] = [];
   // Pseudo nodes never become elements; they exist only as CSS rules.
   for (const child of node.children) {

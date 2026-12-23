@@ -1,5 +1,6 @@
 import { isInlineNodeType, resolveNodeDef } from '../core/registry';
-import type { ComponentDef, SceneNode } from '../core/types';
+import { PropertyHint, type ComponentDef, type SceneNode } from '../core/types';
+import { sanitizeSnippetHtml } from '../core/snippets';
 import { resolveAttributes, resolveContent, resolveStyle } from './style';
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'source']);
@@ -26,6 +27,8 @@ export function renderNodeToHtml(
   const style = resolveStyle(def, node);
   const attributes = resolveAttributes(def, node);
   const content = resolveContent(def, node);
+  const contentProperty = def.properties.find((property) => property.content);
+  const richContent = contentProperty?.hint === PropertyHint.RichHtml;
 
   // Resolved keys are canonical kebab-case already; this only guards any
   // legacy camelCase baseStyle keys. Custom properties (--x) are case-sensitive.
@@ -49,7 +52,7 @@ export function renderNodeToHtml(
   // Mixed content (SPEC-0006 R19): parent text first, then phrasing children
   // in order, with no block whitespace between runs.
   const inlineParts: string[] = [];
-  if (content) inlineParts.push(escapeHtml(content));
+  if (content) inlineParts.push(richContent ? sanitizeSnippetHtml(content).html : escapeHtml(content));
   const blockParts: string[] = [];
   for (const child of node.children) {
     if (isInlineNodeType(child.type)) inlineParts.push(renderNodeToHtml(child, 0, components, true));

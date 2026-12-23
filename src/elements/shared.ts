@@ -744,6 +744,7 @@ export const STYLE_CONSUMED_PROPS: ReadonlySet<string> = new Set([
   'scale',
   'skew-x',
   'skew-y',
+  'snippet-css',
   'mask-shape',
   'mask-points',
   'polygon-sides',

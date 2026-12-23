@@ -83,8 +83,8 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] M7.9a Signals presentation (vocabulary, hierarchy badges, Connections dialog + jump/disconnect; Connect-mode drag deferred)
 - [x] M7.9b Groups + `%` unique names + pointer-events (mouse_filter) + focus basics (tabindex)
 - [x] M7.9c Style presets (per-element-type bundles over tokens)
-- [ ] M7.10 Rich text (BBCode-lite) / deep component exposing (per Q2/Q3)
-- [ ] M7.11 Custom-code snippets (only after security ADR)
+- [x] M7.10 Rich text as nested inline nodes (R19) / deep component exposing (R21)
+- [x] M7.11 Custom-code snippets (R22) - ADR-0007 sanitized model, not verbatim
 - [x] M7.12 Playwright golden flows for M7 publish paths + docs closeout (14 flows: typed-link rename, chrome preset, print create+export, timeline scrub, form provider; caught and fixed structural props writing breakpoint overrides the exporter never sees)
 
 ## M8 - Editor layout, print & tokens (SPEC-0007 draft, decisions pending)
@@ -113,5 +113,5 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [ ] Connect-mode drag-to-wire (descoped: dialog + badges cover it)
 - [ ] Custom-code snippets (deferred, ADR-gated future candidate)
 - [x] CMS collections / data-driven pages (M10 v1, SPEC-0009: typed fields/items, template-page expansion at export, bind-field bindings, settings editor; listing pages/relations deferred)
-- [ ] Deep component exposing + nested-node rich-text editing (deferred future candidates)
+- [x] Deep component exposing + nested-node rich-text editing (shipped in M7.10)
 - [x] README screenshot refresh (current drawer/hierarchy layout, 2026-12-21)

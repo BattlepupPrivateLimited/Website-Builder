@@ -547,3 +547,28 @@ describe('rich text inline runs (SPEC-0006 R19)', () => {
     expect(home).not.toContain('<strong');
   });
 });
+
+describe('custom-code snippets (SPEC-0006 R22, ADR-0007)', () => {
+  it('exports sanitized snippet markup and CSS, never scripts or handlers', () => {
+    const { project, pages, assets } = sampleProject();
+    const snippet = createNode('html-snippet');
+    snippet.props = {
+      ...snippet.props,
+      html: '<p class="note">Safe <strong>bold</strong></p><script>alert(1)</script><a href="javascript:alert(2)" onclick="x()">bad</a>',
+      'snippet-css': 'color: red; background: url(https://evil.test/x);',
+    };
+    pages.home.root.children = [snippet];
+
+    const { files } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+
+    expect(home).toContain('<p class="note">Safe <strong>bold</strong></p>');
+    expect(home).not.toContain('alert(1)');
+    expect(home).not.toContain('javascript:');
+    expect(home).not.toContain('onclick');
+    const styles = files['styles.css'] as string;
+    expect(styles).toContain('color: red');
+    expect(styles).not.toContain('evil.test');
+    expect(styles).not.toContain('url(');
+  });
+});

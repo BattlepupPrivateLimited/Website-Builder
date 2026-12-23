@@ -15,6 +15,7 @@ supersede them with a new record instead of rewriting history.
 | [0004](engineering/decisions/ADR-0004-breakpoint-removal-and-component-storage.md) | Breakpoint removal drops overrides; components are portable | Accepted |
 | [0005](engineering/decisions/ADR-0005-editor-session-and-canvas.md) | Editor session snapshots, project autosave, breakpoint frame strip | Accepted |
 | [0006](engineering/decisions/ADR-0006-project-io-draft-and-assets.md) | Project IO, IndexedDB draft, and the asset manifest | Accepted |
+| [0007](engineering/decisions/ADR-0007-custom-code-snippets.md) | Custom-code snippets are sanitized, never verbatim | Accepted |
 
 ## Format
 
