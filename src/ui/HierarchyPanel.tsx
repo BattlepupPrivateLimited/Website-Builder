@@ -163,6 +163,9 @@ function TreeRow({
   const dropZone = dropTarget?.id === node.id ? dropTarget.zone : null;
 
   const handleClick = (event: MouseEvent) => {
+    // Move focus onto the clicked row: leaving it in an editor input would
+    // route Ctrl+Z to native input undo instead of editor history.
+    (event.currentTarget as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.focus();
     onFocusRow(node.id);
     onSelect(node.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
   };
