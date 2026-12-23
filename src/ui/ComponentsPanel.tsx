@@ -1,5 +1,5 @@
 import { useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { collectSlotNames } from '../core/components';
+import { collectSlotNames, exposedPathKey } from '../core/components';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
 import type { ComponentDef, SceneNode } from '../core/types';
@@ -52,6 +52,30 @@ function scopedExposedEntries(root: SceneNode): { name: string; label: string }[
       }
     }
   }
+  return entries;
+}
+
+/**
+ * Nested expose candidates (SPEC-0006 R21): every inspector property of every
+ * descendant, keyed by its stable id path. Pseudo nodes are skipped - the
+ * root scoped entries already cover the definition root's pseudo/state.
+ */
+function nestedExposedEntries(def: ComponentDef): { key: string; label: string }[] {
+  const entries: { key: string; label: string }[] = [];
+  const walk = (node: SceneNode, nodeIds: string[]): void => {
+    for (const child of node.children) {
+      if (child.type === 'pseudo-before' || child.type === 'pseudo-after') continue;
+      const ids = [...nodeIds, child.id];
+      for (const property of resolveNodeDef(child.type).properties.filter(isInspectorProperty)) {
+        entries.push({
+          key: exposedPathKey(ids, property.name),
+          label: `${child.name} › ${property.label}`,
+        });
+      }
+      walk(child, ids);
+    }
+  };
+  walk(def.root, []);
   return entries;
 }
 
@@ -202,6 +226,7 @@ export function ComponentsPanel({
             const duplicates = duplicateSlotNames(def);
             const rootDef = resolveNodeDef(def.root.type);
             const rootPropsOfDef = rootDef.properties.filter(isInspectorProperty);
+            const nestedExposed = nestedExposedEntries(def);
             return (
               <li key={def.id} className="component-item">
                 <label className="sr-only" htmlFor={`component-rename-${def.id}`}>Name for component {def.name}</label>
@@ -284,6 +309,25 @@ export function ComponentsPanel({
                       {entry.label}
                     </label>
                   ))}
+                  {nestedExposed.length > 0 && (
+                    <details className="component-exposed">
+                      <summary>Nested properties ({nestedExposed.length})</summary>
+                      <p className="panel-hint">
+                        Exposed by id path (<code>root.node.property</code>). Paths survive renames; reparenting
+                        a node changes its path, and a stale override is ignored with the value kept.
+                      </p>
+                      {nestedExposed.map((entry) => (
+                        <label key={entry.key} className="component-expose-option">
+                          <input
+                            type="checkbox"
+                            checked={def.exposedProps.includes(entry.key)}
+                            onChange={(event) => onToggleExposed(def.id, entry.key, event.target.checked)}
+                          />
+                          {entry.label}
+                        </label>
+                      ))}
+                    </details>
+                  )}
                 </details>
               </li>
             );

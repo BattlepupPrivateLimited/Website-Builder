@@ -179,7 +179,10 @@ remain in `tokens.ts`.
 ```ts
 COMPONENT_TYPE = 'component'; COMPONENT_SLOT_TYPE = 'component-slot'
 createComponentDef({ id?, name, description?, root, exposedProps?, slots? }): ComponentDef
-createInstance(def, { id?, name?, overrides?, slots? }): SceneNode   // validates exposed/slots
+createInstance(def, { id?, name?, overrides?, slots?, allowChildren? }): SceneNode   // validates exposed/slots
+exposedPathKey(nodeIds, property): string          // 'root.<id>.<property>' (SPEC-0006 R21)
+parseExposedPath(key): { nodeIds, property } | null // null for legacy/scoped keys
+resolveExposedNode(root, nodeIds): SceneNode | undefined
 setInstanceOverride(instance, property, value): SceneNode
 setInstanceSlot(instance, slotName, children): SceneNode
 findComponentDef(project, componentId): ComponentDef | undefined

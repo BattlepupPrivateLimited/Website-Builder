@@ -231,6 +231,12 @@ export function parseSceneNode(value: unknown, ctx = 'node'): SceneNode {
     }
     const actionOverrides = parseActions(value.component.actionOverrides, `${ctx} (${id}).component.actionOverrides`);
     if (actionOverrides) component.actionOverrides = actionOverrides;
+    if (value.component.allowChildren !== undefined) {
+      if (typeof value.component.allowChildren !== 'boolean') {
+        fail(`${ctx} (${id}): component.allowChildren must be a boolean.`);
+      }
+      if (value.component.allowChildren) component.allowChildren = true;
+    }
     node.component = component;
   }
 

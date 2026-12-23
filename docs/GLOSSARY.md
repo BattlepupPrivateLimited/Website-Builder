@@ -34,5 +34,7 @@ Use these words exactly in code, docs and conversation.
 | **Phrasing node** | An inline element definition (`NodeDef.inline`): `strong`, `em`, `code`, `link`, `span`, ... |
 | **Inline run** | A phrasing child of a text container that formats part of its content (bold/italic/link/code). |
 | **Mixed content** | A text container's content prop followed by its inline runs, in document order, each rendered once. |
+| **Exposed path** | A deep component property key `root.<nodeId>.<property>`; stable across renames, changed by reparenting. |
+| **Added children** | Instance-owned children rendered after a component's definition tree when `allowChildren` is on. |
 | **CSS Override** | A typed CSS declaration pinned by hand as an ordinary prop under the reserved `css:` prefix (`css:padding`), carried through breakpoints, history and serialization unchanged. |
 | **Blocked abstraction** | An inspector control disabled because a CSS Override pins a declaration it writes; badged `Blocked by css:<name>`. |

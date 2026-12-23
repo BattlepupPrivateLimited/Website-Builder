@@ -1,5 +1,5 @@
 import { resolveEffectiveProps } from './breakpoints';
-import { cloneWithNewIds, uid } from './document';
+import { cloneWithNewIds, uid, updateNode } from './document';
 import {
   PSEUDO_AFTER_TYPE,
   PSEUDO_BEFORE_TYPE,
@@ -34,6 +34,69 @@ import {
 
 export const COMPONENT_TYPE = 'component';
 export const COMPONENT_SLOT_TYPE = 'component-slot';
+
+/**
+ * Deep exposed-property paths (SPEC-0006 R21). A legacy key with no dot is a
+ * property on the definition root. A deep key is `root.<nodeId>.….<property>`
+ * where each node id is a definition-tree id (stable across renames; a
+ * reparent changes the path). The format is a commitment: ids never change,
+ * and paths are stored verbatim in `ComponentDef.exposedProps` and
+ * `ComponentInstance.overrides`.
+ */
+export interface ExposedPath {
+  /** Definition node ids from the root's child down to the target node. */
+  nodeIds: string[];
+  /** PropertyDef name on the target node. */
+  property: string;
+}
+
+export function exposedPathKey(nodeIds: readonly string[], property: string): string {
+  return ['root', ...nodeIds, property].join('.');
+}
+
+/** Decode a deep path key; null for legacy (root) and scoped keys. */
+export function parseExposedPath(key: string): ExposedPath | null {
+  if (!key.includes('.')) return null;
+  const parts = key.split('.');
+  if (parts[0] !== 'root' || parts.length < 3) return null;
+  const property = parts[parts.length - 1];
+  const nodeIds = parts.slice(1, -1);
+  if (!property || nodeIds.some((id) => id === '')) return null;
+  return { nodeIds, property };
+}
+
+/** Follow a definition id path from a root (id-only; ignores props). */
+export function resolveExposedNode(root: SceneNode, nodeIds: readonly string[]): SceneNode | undefined {
+  let node: SceneNode | undefined = root;
+  for (const id of nodeIds) {
+    node = node?.children.find((child) => child.id === id);
+    if (!node) return undefined;
+  }
+  return node;
+}
+
+/**
+ * The id an expanded definition node carries inside an instance: expansion
+ * remints definition ids as `<id>__<instanceId>` (same scheme as cloneNode).
+ */
+function expandedId(defId: string, instanceId: string): string {
+  return `${defId}__${instanceId}`;
+}
+
+/** Find an expanded definition node by its id path, tolerating unsuffixed ids. */
+function resolveExpandedNode(
+  root: SceneNode,
+  nodeIds: readonly string[],
+  instanceId: string,
+): SceneNode | undefined {
+  let node: SceneNode | undefined = root;
+  for (const id of nodeIds) {
+    if (!node) return undefined;
+    const wanted = expandedId(id, instanceId);
+    node = node.children.find((child) => child.id === wanted || child.id === id);
+  }
+  return node;
+}
 
 function cloneValue(value: PropertyValue): PropertyValue {
   return typeof value === 'object' ? { ...value } : value;
@@ -179,6 +242,7 @@ export function createInstance(
     name?: string;
     overrides?: Record<string, PropertyValue>;
     slots?: Record<string, SceneNode[]>;
+    allowChildren?: boolean;
   } = {},
 ): SceneNode {
   if (options.overrides) assertExposed(def, options.overrides);
@@ -190,6 +254,7 @@ export function createInstance(
     }
   }
   const component: SceneNode['component'] = { componentId: def.id };
+  if (options.allowChildren) component.allowChildren = true;
   if (options.overrides && Object.keys(options.overrides).length > 0) {
     component.overrides = cloneProps(options.overrides);
   }
@@ -485,7 +550,7 @@ function expandComponentInstanceInternal(
       throw new Error(`unknown slot "${slotName}" for component "${def.id}" (supplied content would be dropped).`);
     }
   }
-  if (instance.children.length > 0) {
+  if (instance.children.length > 0 && !instance.component?.allowChildren) {
     throw new Error(
       `Component instance ${instance.id} has direct children; supply content through named slots instead.`,
     );
@@ -518,11 +583,23 @@ function expandComponentInstanceInternal(
       children: expandChildren(tree.children, instance, defs, nextExpanding, breakpoints, targetId),
     };
   }
+  // "Allow added children" (SPEC-0006 R21): instance-owned children append
+  // to the expanded root instead of being rejected. Cloned so page data never
+  // aliases the instance tree.
+  if (instance.children.length > 0) {
+    tree = { ...tree, children: [...tree.children, ...instance.children.map((child) => cloneNode(child))] };
+  }
   // Apply after slot replacement so overrides on a root-slot definition are not lost.
   const plain: Record<string, PropertyValue> = {};
   const scoped: [string, PropertyValue][] = [];
+  // Deep paths grouped by their id path, applied to the target node below.
+  const deep = new Map<string, Record<string, PropertyValue>>();
   for (const [key, value] of Object.entries(applied)) {
-    if (decodeScopedOverrideKey(key) || key === 'actions') scoped.push([key, value]);
+    const path = parseExposedPath(key);
+    if (path) {
+      const groupKey = path.nodeIds.join('.');
+      deep.set(groupKey, { ...(deep.get(groupKey) ?? {}), [path.property]: value });
+    } else if (decodeScopedOverrideKey(key) || key === 'actions') scoped.push([key, value]);
     else plain[key] = value;
   }
   let result: SceneNode = { ...tree, props: { ...tree.props, ...plain } };
@@ -547,6 +624,17 @@ function expandComponentInstanceInternal(
         result = { ...result, children };
       }
     }
+  }
+  // Deep exposed paths (SPEC-0006 R21): apply each group to its target node.
+  // A path that no longer resolves (node reparented/removed in the subscene)
+  // is skipped rather than breaking the instance; the override stays stored.
+  for (const [groupKey, props] of deep) {
+    const target = resolveExpandedNode(result, groupKey === '' ? [] : groupKey.split('.'), instance.id);
+    if (!target) continue;
+    result = updateNode(result, target.id, (node) => ({
+      ...node,
+      props: { ...node.props, ...props },
+    }));
   }
   // Exposed actions (Req 31): `actions` in exposedProps + instance list override.
   if (def.exposedProps.includes('actions') && instance.component?.actionOverrides) {

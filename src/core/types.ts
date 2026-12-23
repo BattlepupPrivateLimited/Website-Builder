@@ -150,8 +150,17 @@ export interface ComponentSlotDef {
 
 export interface ComponentInstance {
   componentId: string;
-  /** Exposed definition properties overridden by this instance. */
+  /**
+   * Exposed definition properties overridden by this instance. Keys are
+   * PropertyDef names on the definition root, or deep id paths
+   * `root.<nodeId>.<property>` (SPEC-0006 R21).
+   */
   overrides?: Record<string, PropertyValue>;
+  /**
+   * Allow instance-owned children in addition to the definition tree
+   * (SPEC-0006 R21). Default false keeps the "use slots" rule.
+   */
+  allowChildren?: boolean;
   /** Slot name -> children supplied by this instance. */
   slots?: Record<string, SceneNode[]>;
   /**
@@ -206,7 +215,11 @@ export interface ComponentDef {
   name: string;
   description?: string;
   root: SceneNode;
-  /** Property names (on the definition root) instances may override. */
+  /**
+   * Properties instances may override: a root PropertyDef name, a scoped key
+   * (`state:hover:color`), or a deep id path `root.<nodeId>.<property>`
+   * (SPEC-0006 R21).
+   */
   exposedProps: string[];
   slots: ComponentSlotDef[];
 }
