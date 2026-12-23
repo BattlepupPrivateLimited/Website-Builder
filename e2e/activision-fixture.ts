@@ -94,6 +94,15 @@ const MUTED = '#b9b9cc';
 const FAINT = '#8b8ba3';
 const BORDER = '#26263a';
 
+/**
+ * Mobile-only override bucket (375px frame), merged through `make`. The
+ * cascade is mobile-first, so a Mobile value also applies at wider frames
+ * unless the Tablet breakpoint restores the base value.
+ */
+function mobileOnly(mobileProps: Props, tabletProps: Props): Partial<SceneNode> {
+  return { overrides: { mobile: mobileProps, tablet: tabletProps } };
+}
+
 function siteHeader(): SceneNode {
   return make(
     'header',
@@ -143,8 +152,9 @@ function siteHeader(): SceneNode {
           color: '#ffffff',
           'text-decoration': 'none',
         }),
-      ]),
+      ], mobileOnly({ gap: '16px' }, { gap: '28px' })),
     ],
+    mobileOnly({ padding: '14px 20px' }, { padding: '18px 48px' }),
   );
 }
 
@@ -173,6 +183,7 @@ function siteFooter(): SceneNode {
         margin: '0px',
       }),
     ],
+    mobileOnly({ padding: '24px 20px' }, { padding: '32px 48px' }),
   );
 }
 
@@ -217,7 +228,7 @@ function photoCard(options: {
 
 function newsItem(title: string, body: string): SceneNode {
   return make('stack', { gap: '6px', padding: '0px' }, [
-    make('heading', { text: title, 'font-size': '22px', 'font-weight': '700', margin: '0px' }),
+    make('heading', { text: title, 'font-size': '22px', 'font-weight': '700', margin: '0px', color: '#ffffff' }),
     make('paragraph', { text: body, 'font-size': '15px', color: MUTED, margin: '0px' }),
   ]);
 }
@@ -235,7 +246,11 @@ function buildHomePage(): PageFile {
       'max-width': '900px',
     },
     [],
-    { id: ACTIVISION_IDS.homeHeroHeading, name: 'Hero heading' },
+    {
+      id: ACTIVISION_IDS.homeHeroHeading,
+      name: 'Hero heading',
+      overrides: { mobile: { 'font-size': '40px' }, tablet: { 'font-size': '64px' } },
+    },
   );
 
   const page = createPage({
@@ -298,16 +313,23 @@ function buildHomePage(): PageFile {
                     'border-style': 'solid',
                   },
                 ),
-              ]),
+              ], mobileOnly({ direction: 'column', align: 'flex-start' }, { direction: 'row', align: 'stretch' })),
             ],
+            mobileOnly({ padding: '48px 20px', gap: '16px' }, { padding: '72px 48px', gap: '20px' }),
           ),
           make('section', { padding: '56px 48px', gap: '24px', 'background-color': DARK_BG }, [
-            make('heading', {
-              text: ACTIVISION_CONTENT.featuredHeading,
-              'font-size': '36px',
-              'font-weight': '800',
-              margin: '0px',
-            }),
+            make(
+              'heading',
+              {
+                text: ACTIVISION_CONTENT.featuredHeading,
+                'font-size': '36px',
+                'font-weight': '800',
+                margin: '0px',
+                color: '#ffffff',
+              },
+              [],
+              mobileOnly({ 'font-size': '28px' }, { 'font-size': '36px' }),
+            ),
             make(
               'grid',
               { columns: 3, gap: '24px', padding: '0px' },
@@ -334,16 +356,26 @@ function buildHomePage(): PageFile {
                   attribution: ACTIVISION_CONTENT.hqCaption,
                 }),
               ],
-              { id: ACTIVISION_IDS.homeFeaturedGrid, name: 'Featured grid' },
+              {
+                id: ACTIVISION_IDS.homeFeaturedGrid,
+                name: 'Featured grid',
+                overrides: { mobile: { columns: 1 }, tablet: { columns: 3 } },
+              },
             ),
-          ]),
+          ], mobileOnly({ padding: '40px 20px' }, { padding: '56px 48px' })),
           make('section', { padding: '56px 48px', gap: '20px', 'background-color': '#101018' }, [
-            make('heading', {
-              text: ACTIVISION_CONTENT.newsHeading,
-              'font-size': '36px',
-              'font-weight': '800',
-              margin: '0px',
-            }),
+            make(
+              'heading',
+              {
+                text: ACTIVISION_CONTENT.newsHeading,
+                'font-size': '36px',
+                'font-weight': '800',
+                margin: '0px',
+                color: '#ffffff',
+              },
+              [],
+              mobileOnly({ 'font-size': '28px' }, { 'font-size': '36px' }),
+            ),
             make('stack', { gap: '20px', padding: '0px' }, [
               newsItem('Season update rolls out this week', 'New maps, a fresh playlist and quality-of-life fixes for every platform.'),
               make('divider', { 'border-color': BORDER }),
@@ -351,7 +383,7 @@ function buildHomePage(): PageFile {
               make('divider', { 'border-color': BORDER }),
               newsItem('Careers at the studio', 'Designers, engineers and artists: come build the next world with us.'),
             ]),
-          ]),
+          ], mobileOnly({ padding: '40px 20px' }, { padding: '56px 48px' })),
         ]),
         siteFooter(),
       ],
@@ -374,7 +406,11 @@ function buildGamesPage(): PageFile {
             'heading',
             { text: ACTIVISION_CONTENT.gamesHeading, 'font-size': '72px', 'font-weight': '900', margin: '0px' },
             [],
-            { id: ACTIVISION_IDS.gamesHeading, name: 'Games heading' },
+            {
+              id: ACTIVISION_IDS.gamesHeading,
+              name: 'Games heading',
+              overrides: { mobile: { 'font-size': '44px' }, tablet: { 'font-size': '72px' } },
+            },
           ),
           make('paragraph', {
             text: ACTIVISION_CONTENT.gamesIntro,
@@ -383,9 +419,9 @@ function buildGamesPage(): PageFile {
             'max-width': '720px',
             margin: '0px',
           }),
-        ]),
+        ], mobileOnly({ padding: '40px 20px' }, { padding: '56px 48px' })),
         make('section', { padding: '56px 48px', gap: '24px', 'background-color': DARK_BG }, [
-          make('heading', { text: 'LINE-UP', 'font-size': '36px', 'font-weight': '800', margin: '0px' }),
+          make('heading', { text: 'LINE-UP', 'font-size': '36px', 'font-weight': '800', margin: '0px', color: '#ffffff' }),
           make('grid', { columns: 3, gap: '24px', padding: '0px' }, [
             photoCard({
               src: 'assets/e3-booth.jpg',
@@ -408,10 +444,10 @@ function buildGamesPage(): PageFile {
               blurb: 'Where the teams behind the games plan, playtest and ship.',
               attribution: ACTIVISION_CONTENT.hqCaption,
             }),
-          ]),
-        ]),
+          ], mobileOnly({ columns: 1 }, { columns: 3 })),
+        ], mobileOnly({ padding: '40px 20px' }, { padding: '56px 48px' })),
         make('section', { padding: '0px 48px 56px', gap: '12px', 'background-color': DARK_BG }, [
-          make('heading', { text: 'PLAYER SUPPORT', 'font-size': '28px', 'font-weight': '800', margin: '0px' }),
+          make('heading', { text: 'PLAYER SUPPORT', 'font-size': '28px', 'font-weight': '800', margin: '0px', color: '#ffffff' }),
           make('paragraph', {
             text: 'Need a hand? Browse troubleshooting guides, or reach out to the community team.',
             'font-size': '16px',
@@ -419,7 +455,7 @@ function buildGamesPage(): PageFile {
             margin: '0px',
           }),
           make('link', { text: 'Visit support', href: 'https://example.com/support', 'font-size': '16px', color: '#ff6b6b' }),
-        ]),
+        ], mobileOnly({ padding: '0px 20px 40px' }, { padding: '0px 48px 56px' })),
       ]),
       siteFooter(),
     ],
@@ -442,7 +478,11 @@ function buildAboutPage(): PageFile {
             'heading',
             { text: ACTIVISION_CONTENT.aboutHeading, 'font-size': '72px', 'font-weight': '900', margin: '0px' },
             [],
-            { id: ACTIVISION_IDS.aboutHeading, name: 'About heading' },
+            {
+              id: ACTIVISION_IDS.aboutHeading,
+              name: 'About heading',
+              overrides: { mobile: { 'font-size': '44px' }, tablet: { 'font-size': '72px' } },
+            },
           ),
           make('paragraph', {
             text: ACTIVISION_CONTENT.aboutIntro,
@@ -451,9 +491,9 @@ function buildAboutPage(): PageFile {
             'max-width': '760px',
             margin: '0px',
           }),
-        ]),
+        ], mobileOnly({ padding: '40px 20px' }, { padding: '56px 48px' })),
         make('section', { padding: '56px 48px', gap: '20px', 'background-color': DARK_BG }, [
-          make('heading', { text: 'Our story', 'font-size': '32px', 'font-weight': '800', margin: '0px' }),
+          make('heading', { text: 'Our story', 'font-size': '32px', 'font-weight': '800', margin: '0px', color: '#ffffff' }),
           make('paragraph', {
             text: 'What started as a handful of arcade cabinets grew into a global publisher: studios on several continents, a catalogue spanning generations of hardware, and communities that keep every title alive long after launch.',
             'font-size': '16px',
@@ -482,24 +522,24 @@ function buildAboutPage(): PageFile {
             color: FAINT,
             margin: '0px',
           }),
-        ]),
+        ], mobileOnly({ padding: '40px 20px' }, { padding: '56px 48px' })),
         make('section', { padding: '0px 48px 56px', gap: '16px', 'background-color': DARK_BG }, [
-          make('heading', { text: 'What we value', 'font-size': '32px', 'font-weight': '800', margin: '0px' }),
+          make('heading', { text: 'What we value', 'font-size': '32px', 'font-weight': '800', margin: '0px', color: '#ffffff' }),
           make('grid', { columns: 3, gap: '24px', padding: '0px' }, [
             make('stack', { 'background-color': PANEL_BG, padding: '24px', gap: '8px', 'border-radius': '16px' }, [
-              make('heading', { text: 'Players first', 'font-size': '22px', margin: '0px' }),
+              make('heading', { text: 'Players first', 'font-size': '22px', margin: '0px', color: '#ffffff' }),
               make('paragraph', { text: 'Every decision starts with the person holding the controller.', 'font-size': '14px', color: MUTED, margin: '0px' }),
             ]),
             make('stack', { 'background-color': PANEL_BG, padding: '24px', gap: '8px', 'border-radius': '16px' }, [
-              make('heading', { text: 'Craft matters', 'font-size': '22px', margin: '0px' }),
+              make('heading', { text: 'Craft matters', 'font-size': '22px', margin: '0px', color: '#ffffff' }),
               make('paragraph', { text: 'Small details compound into worlds that feel real.', 'font-size': '14px', color: MUTED, margin: '0px' }),
             ]),
             make('stack', { 'background-color': PANEL_BG, padding: '24px', gap: '8px', 'border-radius': '16px' }, [
-              make('heading', { text: 'Better together', 'font-size': '22px', margin: '0px' }),
+              make('heading', { text: 'Better together', 'font-size': '22px', margin: '0px', color: '#ffffff' }),
               make('paragraph', { text: 'Great games come from teams that trust each other.', 'font-size': '14px', color: MUTED, margin: '0px' }),
             ]),
-          ]),
-        ]),
+          ], mobileOnly({ columns: 1 }, { columns: 3 })),
+        ], mobileOnly({ padding: '0px 20px 40px' }, { padding: '0px 48px 56px' })),
       ]),
       siteFooter(),
     ],
