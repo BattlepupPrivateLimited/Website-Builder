@@ -65,6 +65,16 @@ describe('HierarchyPanel power-user interactions', () => {
     now.mockRestore();
   });
 
+  it('moves focus out of a focused input when a tree row is clicked', () => {
+    render(<HierarchyPanel root={tree} selectedIds={[]} onSelect={vi.fn()} onToggleCollapsed={vi.fn()} />);
+    const search = screen.getByLabelText('Search hierarchy') as HTMLInputElement;
+    search.focus();
+    expect(document.activeElement).toBe(search);
+    fireEvent.click(screen.getByText('Beta'));
+    expect(document.activeElement).not.toBe(search);
+    expect(document.activeElement).toBe(screen.getByText('Beta').closest('[role="treeitem"]'));
+  });
+
   it('filters rows by search query and clears it', () => {
     render(
       <HierarchyPanel root={tree} selectedIds={[]} onSelect={vi.fn()} onToggleCollapsed={vi.fn()} />,
