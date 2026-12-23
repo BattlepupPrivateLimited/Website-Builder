@@ -175,6 +175,57 @@ describe('Inspector breakpoint editing', () => {
   });
 });
 
+describe('Inspector content properties', () => {
+  registerNode({
+    type: 'test/content-heading',
+    label: 'Content Heading',
+    category: 'Test',
+    tag: 'h2',
+    properties: [
+      exportedProp({ name: 'text', label: 'Text', type: 'text', default: 'Hello', content: true }),
+      exportedProp({ name: 'color', label: 'Color', type: 'string', default: 'black', css: 'color' }),
+    ],
+  });
+
+  const contentNode: SceneNode = {
+    id: 'content-1',
+    type: 'test/content-heading',
+    name: 'Heading',
+    props: { text: 'Hello', color: 'black' },
+    children: [],
+  };
+
+  afterEach(() => cleanup());
+
+  it('writes content props to the base scope at a breakpoint, CSS props to the override', () => {
+    const onChange = vi.fn();
+    const onChangeAtBreakpoint = vi.fn();
+    render(
+      <Inspector
+        node={contentNode}
+        canDelete
+        breakpoints={[...DEFAULT_BREAKPOINTS]}
+        activeBreakpointId="tablet"
+        onActivateBreakpoint={() => undefined}
+        onChange={onChange}
+        onChangeAtBreakpoint={onChangeAtBreakpoint}
+        onClearOverride={() => undefined}
+        onRename={() => undefined}
+        onDelete={() => undefined}
+      />,
+    );
+
+    // Content becomes element text, not CSS: a breakpoint override never exports.
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Hi' } });
+    expect(onChange).toHaveBeenCalledWith('text', 'Hi');
+    expect(onChangeAtBreakpoint).not.toHaveBeenCalled();
+
+    // A normal CSS property still writes the breakpoint override.
+    fireEvent.change(screen.getByLabelText('Color'), { target: { value: 'red' } });
+    expect(onChangeAtBreakpoint).toHaveBeenCalledWith('tablet', 'color', 'red');
+  });
+});
+
 describe('Inspector property search', () => {
   registerNode({
     type: 'test/card',

@@ -216,8 +216,14 @@ const OFFSET_EDGE_PROPS: Record<string, AnchorEdge> = {
   'offset-left': 'left',
 };
 
-/** Props consumed from base props at export (never breakpoint-overridden). */
-function isStructuralProperty(name: string): boolean {
+/**
+ * Props consumed from base props at export (never breakpoint-overridden).
+ * Content properties (`PropertyDef.content`) are structural too: their value
+ * becomes element text, not CSS, so a media-query override would never export.
+ */
+function isStructuralProperty(property: PropertyDef | string): boolean {
+  if (typeof property !== 'string' && property.content) return true;
+  const name = typeof property === 'string' ? property : property.name;
   return (
     name === 'href-page-id' ||
     name === 'href-fragment' ||
@@ -479,10 +485,11 @@ export function Inspector({
         />
       );
     }
-    // Structural props (link destinations, form provider) are consumed from
-    // base props at export, so they always read/write base regardless of
-    // scope — a breakpoint override here would silently never export.
-    const isStructural = isStructuralProperty(property.name);
+    // Structural props (link destinations, form provider, content text) are
+    // consumed from base props at export, so they always read/write base
+    // regardless of scope — a breakpoint override here would silently never
+    // export.
+    const isStructural = isStructuralProperty(property);
     const badge = isStructural ? null : badgeFor(property);
     const overriddenHere = !isStructural && active !== null && badge?.tone === 'accent';
     const blockedBy = stateTab === 'default' ? blocked.get(property.name) : undefined;
