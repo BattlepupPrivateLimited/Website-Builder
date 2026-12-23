@@ -759,7 +759,10 @@ export const appearanceProps: PropertyDef[] = [
     name: 'background-color',
     label: 'Background',
     type: 'color',
-    default: '#ffffff',
+    // Elements paint nothing by default: the page root owns the canvas
+    // background, and an opaque white default turned every text node
+    // (heading, paragraph, …) into a white box on dark themes.
+    default: 'transparent',
     hint: PropertyHint.Color,
     group: 'Appearance',
     css: 'background-color',

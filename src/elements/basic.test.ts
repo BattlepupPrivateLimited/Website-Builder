@@ -83,6 +83,20 @@ describe('built-in element library', () => {
     expect(createNode('page').props.padding).toBe('0px');
   });
 
+  it('paints no opaque default background on elements (text nodes stay transparent)', () => {
+    for (const type of ['heading', 'paragraph', 'stack', 'grid', 'section']) {
+      const node = createNode(type);
+      expect(resolveStyle(resolveNodeDef(type), node)['background-color'], type).not.toBe('#ffffff');
+    }
+    expect(resolveStyle(resolveNodeDef('heading'), createNode('heading'))['background-color']).toBe('transparent');
+    // The page root still owns the canvas background…
+    expect(resolveStyle(resolveNodeDef('page'), createNode('page'))['background-color']).toBe('#ffffff');
+    // …and an explicit background choice is still emitted.
+    const heading = createNode('heading');
+    heading.props['background-color'] = '#ffffff';
+    expect(resolveStyle(resolveNodeDef('heading'), heading)['background-color']).toBe('#ffffff');
+  });
+
   it('covers landmarks, lists, media, forms and tables via the PropertyDef contract', () => {
     const expectedTags: Record<string, string> = {
       header: 'header',

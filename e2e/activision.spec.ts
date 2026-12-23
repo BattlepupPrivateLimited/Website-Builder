@@ -61,19 +61,15 @@ test('Activision-style marketing site: import, browse, edit, undo and export', a
     await expect(mobileCanvas.getByText(ACTIVISION_CONTENT.heroHeading, { exact: true })).toBeVisible();
     await expect(mobileCanvas.getByAltText('Activision logo').first()).toBeVisible();
 
-    // Diagnostic only: horizontal overflow is reported, never asserted as an
-    // expected broken state. The frame is fixed at 375px, so anything wider
-    // than the frame is content spilling out of the mobile viewport.
+    // The frame is fixed at 375px, so anything wider than the frame is content
+    // spilling out of the mobile viewport. The fixture carries Mobile
+    // overrides (hero size, section padding, one-column grids), so the home
+    // page must fit the frame.
     const overflowPx = await mobileCanvas.evaluate((el) => {
       const content = el.querySelector('.frame-content');
       return content ? Math.max(0, content.scrollWidth - el.clientWidth) : 0;
     });
-    if (overflowPx > 1) {
-      testInfo.annotations.push({
-        type: 'warning',
-        description: `Mobile canvas horizontally overflows by ${overflowPx}px`,
-      });
-    }
+    expect(overflowPx, 'Mobile home page must not overflow horizontally').toBeLessThanOrEqual(1);
 
     const canvasPath = testInfo.outputPath('activision-mobile.png');
     await mobileCanvas.screenshot({ path: canvasPath });
@@ -114,11 +110,16 @@ test('Activision-style marketing site: import, browse, edit, undo and export', a
     await expect(sizeField).toHaveValue('64');
     await sizeField.fill('72');
     await sizeField.press('Enter');
-    await expect(canvas.getByText(ACTIVISION_CONTENT.heroHeadingEdited, { exact: true })).toHaveCSS(
-      'font-size',
-      ACTIVISION_CONTENT.heroFontSizeEdited,
-    );
+    // The base value is edited (overrides are CSS-only, so they would never
+    // reach the exported HTML). The hero heading carries a Mobile override,
+    // and the cascade is mobile-first, so the frame keeps the 40px override
+    // while the inspector holds the new base value.
     await expect(sizeField).toHaveValue('72');
+    const mobileCanvas = page.locator('.breakpoint-frame[aria-label="Mobile, 375px"] .viewport-canvas');
+    await expect(mobileCanvas.getByText(ACTIVISION_CONTENT.heroHeadingEdited, { exact: true })).toHaveCSS(
+      'font-size',
+      '40px',
+    );
 
     // Move focus out of the inspector: the editor deliberately ignores undo
     // while the user is typing in a field (otherwise the browser's native
