@@ -49,7 +49,10 @@ function treeRow(page: Page, name: string): Locator {
 async function selectNode(page: Page, name: string): Promise<void> {
   const row = treeRow(page, name);
   await expect(row, `hierarchy row "${name}"`).toHaveCount(1);
-  await row.click();
+  // Click inside the row's own left indent padding. The row's center can land
+  // on the leading collapse toggle (which stops propagation, so nothing gets
+  // selected), and the name label is squeezed to zero width on deep rows.
+  await row.click({ position: { x: 2, y: 2 } });
   await expect(page.getByLabel('Node name')).toHaveValue(name);
 }
 
