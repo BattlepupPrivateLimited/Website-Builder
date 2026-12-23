@@ -134,6 +134,16 @@ Nesting is structurally free except hard parent rules on defs
 (`allowedParentTypes`: li, table parts, option, figcaption) enforced in
 core tree ops; pre-existing violations load with warnings (grandfathered).
 
+M7 rich text (SPEC-0006 R19): inline formatting is ordinary nested phrasing
+children (`strong`, `em`, `code`, `link`, `span`, ...) under any text-bearing
+node. `NodeDef.inline` marks phrasing defs; `isInlineNodeType` is the shared
+predicate. Mixed-content rule: a text container's content prop is the leading
+run, then inline children render in document order with no block whitespace,
+and non-inline children keep the ordinary block layout. Canvas, Preview and
+export all use that order, so a run renders once. No schema change: runs are
+`SceneNode`s and round-trip through the existing serializer; a node with no
+runs serializes and renders exactly as before.
+
 M7 typed link destinations (SPEC-0006 R1/R2): `link`/`area` nodes may carry
 consumed string props `href-page-id` (a project page id) and `href-fragment`
 (an anchor id without `#`). The site renderer resolves them at export to
