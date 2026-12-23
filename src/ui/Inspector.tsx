@@ -8,7 +8,7 @@ import { parseGroupsInput } from '../core/groups';
 import { blockedProperties, isCssOverrideKey } from '../core/css-overrides';
 import { uid } from '../core/document';
 import { isInspectorProperty } from '../core/properties';
-import { resolveNodeDef } from '../core/registry';
+import { isInlineNodeType, resolveNodeDef } from '../core/registry';
 import {
   INTERACTIVE_STATES,
   isPseudoType,
@@ -101,6 +101,13 @@ interface InspectorProps {
   focusProperty?: { property: string; signal: number };
   /** Quick align/expand/layout commands (Arrange section). */
   onArrange?: (command: ArrangeCommand) => void;
+  /**
+   * Wrap this node's text into a phrasing run child (SPEC-0006 R19). The run
+   * type is a built-in inline element: strong, em, code or link.
+   */
+  onWrapInline?: (type: 'strong' | 'em' | 'code' | 'link') => void;
+  /** Merge phrasing runs back into the parent text and remove them. */
+  onUnwrapInline?: () => void;
 }
 
 const GROUP_ORDER = [
@@ -373,6 +380,8 @@ export function Inspector({
   onToggleHidden,
   focusProperty,
   onArrange,
+  onWrapInline,
+  onUnwrapInline,
 }: InspectorProps) {
   const def = resolveNodeDef(node.type);
   const [overridesOnly, setOverridesOnly] = useState(false);
@@ -451,6 +460,8 @@ export function Inspector({
 
   const hasBefore = node.children.some((child) => child.type === 'pseudo-before');
   const hasAfter = node.children.some((child) => child.type === 'pseudo-after');
+  const hasContentProperty = def.properties.some((property) => property.content);
+  const inlineRunCount = node.children.filter((child) => isInlineNodeType(child.type)).length;
   const actions = node.actions ?? [];
 
   const updateAction = (index: number, patch: Partial<NodeAction>) => {
@@ -541,6 +552,50 @@ export function Inspector({
           <p className="constraint-warning" role="alert">
             ⚠ {constraintWarning}
           </p>
+        )}
+        {hasContentProperty && (onWrapInline || onUnwrapInline) && (
+          <div className="node-inline-runs">
+            <span className="field-label" id="inline-runs-label">
+              Inline runs
+            </span>
+            <span className="node-inline-actions" role="group" aria-labelledby="inline-runs-label">
+              {onWrapInline &&
+                (
+                  [
+                    ['strong', 'Bold'],
+                    ['em', 'Italic'],
+                    ['code', 'Code'],
+                    ['link', 'Link'],
+                  ] as const
+                ).map(([type, label]) => (
+                  <button
+                    key={type}
+                    type="button"
+                    className="button ghost"
+                    onClick={() => onWrapInline(type)}
+                    title={`Wrap this node's text in a ${type} run`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              {onUnwrapInline && inlineRunCount > 0 && (
+                <button
+                  type="button"
+                  className="button ghost"
+                  onClick={onUnwrapInline}
+                  title="Merge inline runs back into the parent text"
+                >
+                  Merge runs
+                </button>
+              )}
+            </span>
+            {inlineRunCount > 0 && (
+              <p className="panel-hint">
+                {inlineRunCount} run{inlineRunCount === 1 ? '' : 's'} render after the text, in order.
+                Select a run in the hierarchy to edit its words or link.
+              </p>
+            )}
+          </div>
         )}
         {onEditorMeta && (
           <div className="node-groups">

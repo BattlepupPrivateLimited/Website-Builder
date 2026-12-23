@@ -1,4 +1,4 @@
-import { resolveNodeDef } from '../core/registry';
+import { isInlineNodeType, resolveNodeDef } from '../core/registry';
 import type { ComponentDef, SceneNode } from '../core/types';
 import { resolveAttributes, resolveContent, resolveStyle } from './style';
 
@@ -15,7 +15,12 @@ function escapeAttr(value: string): string {
   return escapeHtml(value).replaceAll('"', '&quot;');
 }
 
-export function renderNodeToHtml(node: SceneNode, indent = 0, components?: readonly ComponentDef[]): string {
+export function renderNodeToHtml(
+  node: SceneNode,
+  indent = 0,
+  components?: readonly ComponentDef[],
+  inline = false,
+): string {
   const def = resolveNodeDef(node.type);
   const pad = '  '.repeat(indent);
   const style = resolveStyle(def, node);
@@ -39,11 +44,21 @@ export function renderNodeToHtml(node: SceneNode, indent = 0, components?: reado
 
   const open = `<${def.tag}${attrs ? ` ${attrs}` : ''}`;
 
-  if (VOID_TAGS.has(def.tag)) return `${pad}${open} />`;
+  if (VOID_TAGS.has(def.tag)) return inline ? `${open} />` : `${pad}${open} />`;
 
-  const inner: string[] = [];
-  if (content) inner.push(pad + '  ' + escapeHtml(content));
-  for (const child of node.children) inner.push(renderNodeToHtml(child, indent + 1, components));
+  // Mixed content (SPEC-0006 R19): parent text first, then phrasing children
+  // in order, with no block whitespace between runs.
+  const inlineParts: string[] = [];
+  if (content) inlineParts.push(escapeHtml(content));
+  const blockParts: string[] = [];
+  for (const child of node.children) {
+    if (isInlineNodeType(child.type)) inlineParts.push(renderNodeToHtml(child, 0, components, true));
+    else blockParts.push(renderNodeToHtml(child, indent + 1, components));
+  }
+  if (inline) return `${open}>${inlineParts.join('')}${blockParts.join('')}</${def.tag}>`;
+
+  const inner = [...blockParts];
+  if (inlineParts.length > 0) inner.unshift(pad + '  ' + inlineParts.join(''));
 
   if (inner.length === 0) return `${pad}${open}></${def.tag}>`;
   return `${pad}${open}>\n${inner.join('\n')}\n${pad}</${def.tag}>`;

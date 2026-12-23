@@ -23,6 +23,15 @@ export function resolveNodeDef(type: string): NodeDef {
   );
 }
 
+/**
+ * True when `type` is a phrasing (inline) element (SPEC-0006 R19). Inline
+ * children of a text container render inside its content flow, in order.
+ * Unknown types are treated as block so exports never silently inline them.
+ */
+export function isInlineNodeType(type: string): boolean {
+  return registry.get(type)?.inline === true;
+}
+
 export function allNodeDefs(): NodeDef[] {
   return [...registry.values()];
 }

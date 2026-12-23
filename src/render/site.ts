@@ -9,7 +9,7 @@ import { isRadialContainer, radialChildDeclarations, radialInputFrom } from '../
 import { naturalDisplay } from './display';
 export { naturalDisplay };
 import { slugify } from '../lib/download';
-import { resolveNodeDef } from '../core/registry';
+import { isInlineNodeType, resolveNodeDef } from '../core/registry';
 import { formatPropertyValue, tokensToCss } from '../core/tokens';
 import { sanitizeUrl, URL_ATTRIBUTE_NAMES } from '../core/urls';
 import { INTERACTIVE_STATES, isPseudoType, type PageFile, type ProjectFile, type SceneNode } from '../core/types';
@@ -573,7 +573,7 @@ function rewriteSrcset(value: string, ctx: RenderContext): string {
   return candidates.join(', ');
 }
 
-function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string {
+function renderNode(node: SceneNode, ctx: RenderContext, indent: number, inline = false): string {
   const def = resolveNodeDef(node.type);
   const pad = '  '.repeat(indent);
   const className = ctx.classByNodeId.get(node.id) ?? nodeClassName(ctx.slug, node.id);
@@ -650,15 +650,24 @@ function renderNode(node: SceneNode, ctx: RenderContext, indent: number): string
   if (isCurrentPageLink && !('aria-current' in attributes)) attrParts.push('aria-current="page"');
   if (def.tag === 'iframe' && !('sandbox' in attributes)) attrParts.push('sandbox=""');
   const open = `<${def.tag} ${attrParts.join(' ')}`;
-  if (VOID_TAGS.has(def.tag)) return `${pad}${open} />`;
+  if (VOID_TAGS.has(def.tag)) return inline ? `${open} />` : `${pad}${open} />`;
 
-  const inner: string[] = [];
-  if (content) inner.push(`${pad}  ${escapeHtml(content)}`);
+  // Mixed content (SPEC-0006 R19): the parent's text prop is the leading run;
+  // phrasing children follow it in document order with no block whitespace.
+  // Block children keep the ordinary indented layout.
+  const inlineParts: string[] = [];
+  if (content) inlineParts.push(escapeHtml(content));
+  const blockParts: string[] = [];
   // Pseudo nodes never become elements; they exist only as CSS rules.
   for (const child of node.children) {
     if (isPseudoType(child.type)) continue;
-    inner.push(renderNode(child, ctx, indent + 1));
+    if (isInlineNodeType(child.type)) inlineParts.push(renderNode(child, ctx, 0, true));
+    else blockParts.push(renderNode(child, ctx, indent + 1));
   }
+  if (inline) return `${open}>${inlineParts.join('')}${blockParts.join('')}</${def.tag}>`;
+
+  const inner: string[] = [...blockParts];
+  if (inlineParts.length > 0) inner.unshift(`${pad}  ${inlineParts.join('')}`);
   if (formInjected.length > 0) {
     inner.splice(0, 0, ...formInjected.map((injected) => `${pad}  ${injected}`));
   }
