@@ -106,6 +106,40 @@ pruneBreakpointOverrides(root, breakpointId): SceneNode   // removal drops overr
 `source` is the breakpoint id the value came from, or `'base'` when inherited — the
 inspector's inherited-vs-overridden seam.
 
+## CSS overrides (`src/core/css-overrides.ts`)
+
+The Godot-style control layer (SPEC-0011): typed overrides stored as ordinary props
+under the `css:` prefix. Pure, framework-free, no DOM.
+
+```ts
+const CSS_OVERRIDE_PREFIX = 'css:';
+interface CssOverride { property: string; value: string; key: string }
+
+canonicalPropertyName(name): string        // kebab-case; --custom props keep their case
+isValidCssPropertyName(name): boolean
+isValidCssOverrideValue(value): boolean    // non-empty, no ; { }
+isCssOverrideKey(key): boolean
+cssOverrideKey(property): string           // "padding" -> "css:padding"
+cssOverrideName(key): string               // "css:padding" -> "padding"
+
+parseCssOverrides(props): CssOverride[]    // valid overrides, insertion order, invalid skipped
+cssOverrideDeclarations(props): Record<string, string>  // declaration -> value (later wins)
+declarationsForProperty(property: PropertyDef): string[] // CSS a control writes (css + consumed)
+blockedProperties(def, props): Map<string, CssOverride>  // abstraction name -> blocking override
+overridableDeclarations(def): string[]     // every declaration a def can write (picker catalog)
+
+type CssValueKind = 'color' | 'length' | 'number' | 'keyword' | 'text';
+cssValueKind(property): CssValueKind       // widget family for a declaration
+cssValueOptions(property): readonly string[]  // keyword suggestions (datalist/select)
+const COMMON_OVERRIDE_PROPERTIES: readonly string[]  // extra picker entries
+```
+
+Consumers: `resolveStyle` (`src/render/style.ts`) merges
+`cssOverrideDeclarations(props)` last (before `custom-css`), so canvas and export
+agree; `CssOverridesSection` (`src/ui/CssOverridesSection.tsx`) edits rows and
+`blockedProperties` drives the disabled controls + `Blocked by css:<name>` badge.
+The prop namespace is owned by [DATA_MODEL](DATA_MODEL.md#css-override-props-reserved-css-namespace).
+
 ## Tokens (`src/core/tokens.ts`)
 
 ```ts

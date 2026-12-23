@@ -1,8 +1,8 @@
 import { CUSTOM_CSS_PROPERTY } from '../core/properties';
 import { registerNode } from '../core/registry';
-import type { NodeDef } from '../core/types';
+import { INSPECTOR_USAGE, PropertyUsage, type NodeDef, type PropertyDef } from '../core/types';
 import { basicNodeDefs } from './basic';
-import { advancedCssProp, universalProps } from './shared';
+import { advancedCssProp, LOW_LEVEL_PROPERTY_NAMES, universalProps } from './shared';
 
 let registered = false;
 
@@ -17,6 +17,14 @@ function defaultDisplayFor(def: NodeDef): string {
   if (INLINE_BLOCK_TAGS.has(def.tag)) return 'inline-block';
   if (def.tag === 'table') return 'table';
   return 'block';
+}
+
+/** Fold low-level CSS controls into the Advanced group (SPEC-0011). */
+function simplify(property: PropertyDef): PropertyDef {
+  if (!LOW_LEVEL_PROPERTY_NAMES.has(property.name)) return property;
+  const usage = property.usage ?? INSPECTOR_USAGE;
+  if ((usage & PropertyUsage.Advanced) !== 0) return property;
+  return { ...property, usage: usage | PropertyUsage.Advanced };
 }
 
 /**
@@ -34,7 +42,7 @@ export function registerBuiltinNodes(): void {
       .map((p) =>
         p.name === 'display' ? { ...p, default: defaultDisplayFor(def) } : p,
       );
-    const withUniversal = [...def.properties, ...extras];
+    const withUniversal = [...def.properties, ...extras].map(simplify);
     const properties = withUniversal.some((p) => p.name === CUSTOM_CSS_PROPERTY)
       ? withUniversal
       : [...withUniversal, advancedCssProp];

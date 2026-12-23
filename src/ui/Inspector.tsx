@@ -5,6 +5,7 @@ import {
   resolveProperty,
 } from '../core/breakpoints';
 import { parseGroupsInput } from '../core/groups';
+import { blockedProperties, isCssOverrideKey } from '../core/css-overrides';
 import { uid } from '../core/document';
 import { isInspectorProperty } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
@@ -20,6 +21,7 @@ import {
   type TokenGroup,
 } from '../core/types';
 import { InspectorField } from './InspectorField';
+import { CssOverridesSection } from './CssOverridesSection';
 import { NumberField } from './NumberField';
 import { AlignGrid, AnchorGrid } from './AlignGrid';
 import { ArrangeControls } from './ArrangeControls';
@@ -56,6 +58,8 @@ interface InspectorProps {
   scopeNote?: string;
   /** Edit a base prop (base mode). */
   onChange: (property: string, value: unknown) => void;
+  /** Remove a base prop entirely (typed CSS override rows). */
+  onRemoveProperty?: (property: string) => void;
   /** Edit a prop at the active breakpoint (writes an override). */
   onChangeAtBreakpoint: (breakpointId: string, property: string, value: unknown) => void;
   onClearOverride: (breakpointId: string, property: string) => void;
@@ -340,6 +344,7 @@ export function Inspector({
   onActivateBreakpoint,
   scopeNote,
   onChange,
+  onRemoveProperty,
   onChangeAtBreakpoint,
   onClearOverride,
   onRename,
@@ -388,8 +393,8 @@ export function Inspector({
   const counts = useMemo(() => {
     const result: Record<string, number> = {};
     for (const bpId of Object.keys(overrideCounts(node))) {
-      const visible = Object.keys(node.overrides?.[bpId] ?? {}).filter((key) =>
-        inspectorNames.has(key),
+      const visible = Object.keys(node.overrides?.[bpId] ?? {}).filter(
+        (key) => inspectorNames.has(key) || isCssOverrideKey(key),
       ).length;
       if (visible > 0) result[bpId] = visible;
     }
@@ -400,6 +405,10 @@ export function Inspector({
     () => resolveEffectiveProps(node, breakpoints, activeId),
     [node, breakpoints, activeId],
   );
+
+  // Typed CSS overrides shadow the abstractions that write the same
+  // declaration; the blocked controls are disabled rather than silently losing.
+  const blocked = useMemo(() => blockedProperties(def, effectiveProps), [def, effectiveProps]);
 
   const isOverriddenHere = (property: string) =>
     active !== null &&
@@ -476,6 +485,7 @@ export function Inspector({
     const isStructural = isStructuralProperty(property.name);
     const badge = isStructural ? null : badgeFor(property);
     const overriddenHere = !isStructural && active !== null && badge?.tone === 'accent';
+    const blockedBy = stateTab === 'default' ? blocked.get(property.name) : undefined;
     return (
       <InspectorField
         key={property.name}
@@ -483,6 +493,7 @@ export function Inspector({
         value={isStructural ? node.props[property.name] : effectiveProps[property.name]}
         badgeText={badge?.text}
         badgeTone={badge?.tone}
+        blockedText={blockedBy ? `Blocked by ${blockedBy.key}` : undefined}
         tokenGroups={tokenGroups}
         pages={pages}
         controlOptions={property.name === 'bind-field' ? collectionFieldOptions : controlOptions}
@@ -805,6 +816,20 @@ export function Inspector({
           {groupProps.map(renderField)}
         </InspectorGroup>
       ))}
+
+      {stateTab === 'default' && (
+        <InspectorGroup id="css-overrides" title="CSS Overrides" ariaLabel="CSS overrides">
+          <CssOverridesSection
+            def={def}
+            props={effectiveProps}
+            onChange={(key, value) => writeProperty(key, value)}
+            onRemove={(key) => {
+              if (active) onClearOverride(active.id, key);
+              else onRemoveProperty?.(key);
+            }}
+          />
+        </InspectorGroup>
+      )}
 
       {onTogglePseudo && !isPseudoType(node.type) && (
         <InspectorGroup id="pseudo-elements" title="Pseudo elements" ariaLabel="Pseudo elements">

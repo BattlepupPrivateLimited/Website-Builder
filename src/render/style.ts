@@ -1,3 +1,4 @@
+import { canonicalPropertyName, cssOverrideDeclarations } from '../core/css-overrides';
 import { CUSTOM_CSS_PROPERTY } from '../core/properties';
 import { resolveNodeDef } from '../core/registry';
 import { isMaskShape, shapeMaskDataUri, shapePointsAttribute } from '../core/shapes';
@@ -92,6 +93,10 @@ export function resolveStyle(
   if (typeof customCss === 'string' && customCss.trim() !== '') {
     Object.assign(style, parseCustomCss(customCss));
   }
+
+  // Typed CSS overrides win last: they are the explicit, typed escape hatch
+  // that shadows (blocks) the abstraction that writes the same declaration.
+  Object.assign(style, cssOverrideDeclarations(props));
 
   return style;
 }
@@ -243,20 +248,9 @@ export function pseudoStyleDeclarations(
 
 const CUSTOM_PROPERTY_NAME = /^-{0,2}[a-zA-Z_][a-zA-Z0-9_-]*$/;
 
-/**
- * Canonical CSS property name: lowercase kebab-case for standard/vendor
- * properties (camelCase and ALL-CAPS spellings accepted), exact spelling
- * preserved after `--` because custom property names are case-sensitive.
- */
-export function canonicalPropertyName(name: string): string {
-  if (name.startsWith('--')) return name;
-  if (/^[A-Z-]+$/.test(name)) return name.toLowerCase();
-  const kebab = name
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
-    .toLowerCase();
-  return /^ms[A-Z]/.test(name) ? `-${kebab}` : kebab;
-}
+// Canonicalization lives in core (shared with typed CSS overrides); kept
+// re-exported here because existing callers import it from the renderer.
+export { canonicalPropertyName };
 
 /** Remove CSS comments outside quoted strings. */
 function stripComments(text: string): string {
