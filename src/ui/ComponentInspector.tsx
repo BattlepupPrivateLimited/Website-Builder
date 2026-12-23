@@ -1,4 +1,4 @@
-import { decodeScopedOverrideKey } from '../core/components';
+import { decodeScopedOverrideKey, parseExposedPath, resolveExposedNode } from '../core/components';
 import { resolveNodeDef } from '../core/registry';
 import type { ComponentDef, PropertyDef, PropertyValue, SceneNode, TokenGroup } from '../core/types';
 import { InspectorField } from './InspectorField';
@@ -19,6 +19,8 @@ interface ComponentInspectorProps {
   onSelectNode: (id: string) => void;
   /** Toggle editor visibility for the instance (same as the hierarchy eye). */
   onToggleHidden?: () => void;
+  /** Toggle "allow added children" on the instance (SPEC-0006 R21). */
+  onToggleAllowChildren?: (allow: boolean) => void;
 }
 
 const SLOT_ADD_TYPES: { type: string; label: string }[] = [
@@ -46,6 +48,7 @@ export function ComponentInspector({
   onSlotClear,
   onSelectNode,
   onToggleHidden,
+  onToggleAllowChildren,
 }: ComponentInspectorProps) {
   const instance = node.component;
   return (
@@ -132,13 +135,20 @@ export function ComponentInspector({
                 const pseudoChild = def.root.children.find((child) => child.type === pseudoType);
                 scopedValue = pseudoChild?.props[scoped.property];
               } else {
-                property = rootDef.properties.find((p) => p.name === propertyName) ?? {
-                  name: propertyName,
-                  label: propertyName,
+                // Deep path (SPEC-0006 R21): resolve the target node by id path
+                // and edit the named property on it. A stale path falls back to
+                // a plain text field so the override is still visible/clearable.
+                const deep = parseExposedPath(propertyName);
+                const target = deep ? resolveExposedNode(def.root, deep.nodeIds) : def.root;
+                const targetDef = resolveNodeDef(target?.type ?? def.root.type);
+                const propName = deep ? deep.property : propertyName;
+                property = targetDef.properties.find((p) => p.name === propName) ?? {
+                  name: propName,
+                  label: propName,
                   type: 'string',
                   default: '',
                 };
-                scopedValue = def.root.props[propertyName];
+                scopedValue = target?.props[propName];
               }
               // Scoped keys keep their full key as the override name, but the
               // field edits the underlying property definition.
@@ -162,6 +172,23 @@ export function ComponentInspector({
               );
             })}
           </section>
+
+          {onToggleAllowChildren && (
+            <section className="inspector-group" aria-label="Added children">
+              <label className="component-expose-option">
+                <input
+                  type="checkbox"
+                  checked={instance.allowChildren === true}
+                  onChange={(event) => onToggleAllowChildren(event.target.checked)}
+                />
+                Allow added children
+              </label>
+              <p className="panel-hint">
+                Extra children you add to this instance render after the definition tree. Slots stay the
+                recommended way to supply structured content.
+              </p>
+            </section>
+          )}
 
           {def.slots.map((slot) => {
             const supplied = instance.slots?.[slot.name];

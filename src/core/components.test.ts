@@ -9,9 +9,12 @@ import {
   detachInstance,
   expandComponentInstance,
   expandComponentInstances,
+  exposedPathKey,
   findComponentDef,
   findInstances,
+  parseExposedPath,
   removeInstanceOverrides,
+  resolveExposedNode,
   setInstanceOverride,
   setInstanceSlot,
   slotsFromRoot,
@@ -19,7 +22,8 @@ import {
   upsertComponentDef,
 } from './components';
 import { createProject } from './project';
-import type { ComponentDef, SceneNode } from './types';
+import { parsePage, serializePage } from './serialize';
+import type { ComponentDef, PageFile, SceneNode } from './types';
 
 function heading(id: string, text: string): SceneNode {
   return { id, type: 'heading', name: 'Heading', props: { text }, children: [] };
@@ -296,5 +300,100 @@ describe('subscene authoring helpers (SPEC-0002)', () => {
     expect(findInstances(page, 'card')[0].component?.overrides).toEqual({ padding: '8px' });
     // No-op returns the input tree.
     expect(removeInstanceOverrides(page, 'missing', 'padding')).toBe(page);
+  });
+});
+
+describe('deep component exposing (SPEC-0006 R21)', () => {
+  const deepDef: ComponentDef = {
+    id: 'deep',
+    name: 'Deep',
+    root: {
+      id: 'deep-root',
+      type: 'stack',
+      name: 'Root',
+      props: { padding: '0px' },
+      children: [
+        {
+          id: 'deep-card',
+          type: 'stack',
+          name: 'Card',
+          props: { 'background-color': '#fff' },
+          children: [heading('deep-title', 'Hi')],
+        },
+      ],
+    },
+    exposedProps: [
+      'padding',
+      exposedPathKey(['deep-card'], 'background-color'),
+      exposedPathKey(['deep-card', 'deep-title'], 'text'),
+    ],
+    slots: [],
+  };
+
+  it('parses and resolves id paths', () => {
+    const key = exposedPathKey(['a', 'b'], 'text');
+    expect(key).toBe('root.a.b.text');
+    expect(parseExposedPath(key)).toEqual({ nodeIds: ['a', 'b'], property: 'text' });
+    expect(parseExposedPath('padding')).toBeNull();
+    expect(parseExposedPath('state:hover:color')).toBeNull();
+    expect(resolveExposedNode(deepDef.root, ['deep-card', 'deep-title'])?.id).toBe('deep-title');
+    expect(resolveExposedNode(deepDef.root, ['missing'])).toBeUndefined();
+  });
+
+  it('applies nested overrides while flat root keys keep working', () => {
+    const instance = createInstance(deepDef, {
+      overrides: {
+        padding: '8px',
+        [exposedPathKey(['deep-card'], 'background-color')]: '#000',
+        [exposedPathKey(['deep-card', 'deep-title'], 'text')]: 'Changed',
+      },
+    });
+    const expanded = expandComponentInstance(instance, deepDef);
+    expect(expanded.props.padding).toBe('8px');
+    expect(expanded.children[0].props['background-color']).toBe('#000');
+    expect(expanded.children[0].children[0].props.text).toBe('Changed');
+  });
+
+  it('ignores a stale path (reparented node) without breaking the instance', () => {
+    const def: ComponentDef = { ...deepDef, exposedProps: [exposedPathKey(['gone'], 'text')] };
+    const instance = createInstance(def, {
+      overrides: { [exposedPathKey(['gone'], 'text')]: 'orphan' },
+    });
+    expect(() => expandComponentInstance(instance, def)).not.toThrow();
+  });
+
+  it('allows instance-added children only when the instance opts in', () => {
+    const extra = heading('extra', 'Extra');
+    const blocked = createInstance(deepDef);
+    blocked.children = [extra];
+    expect(() => expandComponentInstance(blocked, deepDef)).toThrow(/direct children/);
+
+    const allowed = createInstance(deepDef, { allowChildren: true });
+    allowed.children = [extra];
+    const expanded = expandComponentInstance(allowed, deepDef);
+    expect(expanded.children.some((child) => child.props.text === 'Extra')).toBe(true);
+  });
+
+  it('round-trips allowChildren and deep override keys through the page format', () => {
+    const instance = createInstance(deepDef, {
+      allowChildren: true,
+      overrides: { [exposedPathKey(['deep-card'], 'background-color')]: '#123456' },
+    });
+    instance.children = [heading('extra', 'Extra')];
+    const page: PageFile = {
+      version: 1,
+      id: 'p',
+      name: 'P',
+      slug: '',
+      title: '',
+      description: '',
+      root: { id: 'body', type: 'body', name: 'Body', props: {}, children: [instance] },
+    };
+    const parsed = parsePage(serializePage(page)).root.children[0];
+    expect(parsed.component?.allowChildren).toBe(true);
+    expect(parsed.component?.overrides).toEqual({
+      [exposedPathKey(['deep-card'], 'background-color')]: '#123456',
+    });
+    expect(parsed.children[0].props.text).toBe('Extra');
   });
 });

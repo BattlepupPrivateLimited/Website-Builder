@@ -2981,6 +2981,16 @@ export function App() {
               onSlotRemove={(slot, childId) => handleSlotRemove(selectedNode.id, slot, childId)}
               onSlotClear={(slot) => handleSlotClear(selectedNode.id, slot)}
               onSelectNode={(id) => selectEffective([id])}
+              onToggleAllowChildren={(allow) =>
+                editNode(
+                  selectedNode.id,
+                  (n) =>
+                    n.component?.allowChildren === allow || (!allow && n.component?.allowChildren === undefined)
+                      ? n
+                      : { ...n, component: { ...n.component!, allowChildren: allow || undefined } },
+                  `${selectedNode.id}:allow-children`,
+                )
+              }
               onToggleHidden={() =>
                 editNode(
                   selectedNode.id,
