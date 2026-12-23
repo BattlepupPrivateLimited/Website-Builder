@@ -3028,6 +3028,18 @@ export function App() {
                   `${selectedNode.id}:${property}`,
                 )
               }
+              onRemoveProperty={(property) =>
+                editNode(
+                  selectedNode.id,
+                  (n) => {
+                    if (!Object.hasOwn(n.props, property)) return n;
+                    const props = { ...n.props };
+                    delete props[property];
+                    return { ...n, props };
+                  },
+                  `${selectedNode.id}:${property}:remove`,
+                )
+              }
               onRename={(name) =>
                 editNode(
                   selectedNode.id,

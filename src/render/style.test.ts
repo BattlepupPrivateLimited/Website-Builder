@@ -253,3 +253,64 @@ describe('token-valued properties in rendering', () => {
     });
   });
 });
+
+describe('typed CSS overrides in rendering', () => {
+  const colorDef: NodeDef = {
+    type: 'test/color-box',
+    label: 'Color Box',
+    category: 'Test',
+    tag: 'div',
+    baseStyle: { color: 'black' },
+    properties: [
+      exportedProp({ name: 'color', label: 'Color', type: 'color', default: '#000000', css: 'color' }),
+    ],
+  };
+
+  it('lets a css:color override win over a color PropertyDef and baseStyle', () => {
+    // The PropertyDef already wins over baseStyle; the override wins over both.
+    expect(resolveStyle(colorDef, node({ color: 'blue' }))).toEqual({ color: 'blue' });
+    expect(resolveStyle(colorDef, node({ color: 'blue', 'css:color': 'red' }))).toEqual({ color: 'red' });
+  });
+
+  it('applies an override even when the def declares no matching property', () => {
+    const bareDef: NodeDef = { type: 'test/bare', label: 'Bare', category: 'Test', tag: 'div', properties: [] };
+    expect(resolveStyle(bareDef, node({ 'css:opacity': '0.5' }))).toEqual({ opacity: '0.5' });
+  });
+
+  it('keeps invalid override values inert', () => {
+    expect(resolveStyle(colorDef, node({ color: 'blue', 'css:color': 'red; background: pink' }))).toEqual({
+      color: 'blue',
+    });
+    expect(resolveStyle(colorDef, node({ color: 'blue', 'css:color': '' }))).toEqual({ color: 'blue' });
+    expect(resolveStyle(colorDef, node({ color: 'blue', 'css:': 'red' }))).toEqual({ color: 'blue' });
+  });
+
+  it('resolves a breakpoint override of css:padding and wins at that breakpoint', () => {
+    const paddingDef: NodeDef = { type: 'test/padded', label: 'Padded', category: 'Test', tag: 'div', properties: [] };
+    const overridden = setOverride(node({ 'css:padding': '4px' }), 'tablet', 'css:padding', '12px');
+
+    const atBase = resolveEffectiveProps(overridden, DEFAULT_BREAKPOINTS, null);
+    const atTablet = resolveEffectiveProps(overridden, DEFAULT_BREAKPOINTS, 'tablet');
+
+    expect(resolveStyle(paddingDef, overridden, atBase)).toEqual({ padding: '4px' });
+    expect(resolveStyle(paddingDef, overridden, atTablet)).toEqual({ padding: '12px' });
+    // A cleared override falls back to the base value.
+    const cleared = clearOverride(overridden, 'tablet', 'css:padding');
+    expect(resolveStyle(paddingDef, cleared, resolveEffectiveProps(cleared, DEFAULT_BREAKPOINTS, 'tablet'))).toEqual({
+      padding: '4px',
+    });
+  });
+
+  it('round-trips a css:box-shadow prop and its breakpoint override', () => {
+    const overridden = setOverride(
+      node({ 'css:box-shadow': '0 1px 2px red' }),
+      'tablet',
+      'css:box-shadow',
+      '0 2px 4px blue',
+    );
+    const doc = { version: 1 as const, name: 'T', root: overridden, updatedAt: 'now' };
+    const roundTripped = parseDocument(serializeDocument(doc));
+    expect(roundTripped.root.props['css:box-shadow']).toBe('0 1px 2px red');
+    expect(roundTripped.root.overrides?.tablet?.['css:box-shadow']).toBe('0 2px 4px blue');
+  });
+});

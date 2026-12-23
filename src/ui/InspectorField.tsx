@@ -30,6 +30,8 @@ interface InspectorFieldProps {
   badgeTone?: 'accent' | 'muted';
   /** When set, a Reset button clears the override at the active breakpoint. */
   onReset?: () => void;
+  /** A typed CSS override shadows this control: disable it and explain why. */
+  blockedText?: string;
   /** Project token groups; eligible fields get a Raw/Token picker (SPEC-0002 Q3). */
   tokenGroups?: readonly TokenGroup[];
   /** Bump to focus (and select) this control, e.g. from a canvas double-click. */
@@ -51,7 +53,7 @@ export function isTokenEligible(property: PropertyDef): boolean {
 }
 
 /** One Godot-style property row: label + widget chosen from type/hint. */
-export function InspectorField({ property, value, onChange, pages, controlOptions, badgeText, badgeTone, onReset, tokenGroups, focusSignal }: InspectorFieldProps) {
+export function InspectorField({ property, value, onChange, pages, controlOptions, badgeText, badgeTone, onReset, blockedText, tokenGroups, focusSignal }: InspectorFieldProps) {
   const id = `prop-${property.name}`;
   useEffect(() => {
     if (focusSignal === undefined) return;
@@ -61,7 +63,8 @@ export function InspectorField({ property, value, onChange, pages, controlOption
     if (element instanceof HTMLInputElement) element.select();
   }, [focusSignal, id]);
   const disabled =
-    property.usage !== undefined && (property.usage & PropertyUsage.ReadOnly) !== 0;
+    blockedText !== undefined ||
+    (property.usage !== undefined && (property.usage & PropertyUsage.ReadOnly) !== 0);
   const tokenBound = isTokenRef(value);
   const boundToken = tokenBound && tokenGroups ? findToken(tokenGroups, value.token) : undefined;
   const displayValue = tokenBound ? formatPropertyValue(value) : value;
@@ -307,11 +310,12 @@ export function InspectorField({ property, value, onChange, pages, controlOption
           </select>
         )}
         {control}
-        {(badgeText || showReset) && (
+        {(badgeText || blockedText || showReset) && (
           <div className="field-badge-row">
             {badgeText && (
               <span className={`field-badge is-${badgeTone ?? 'muted'}`}>{badgeText}</span>
             )}
+            {blockedText && <span className="field-badge is-warning">{blockedText}</span>}
             {showReset && (
               <button
                 type="button"

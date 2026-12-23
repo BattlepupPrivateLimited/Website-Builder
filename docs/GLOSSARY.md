@@ -31,3 +31,5 @@ Use these words exactly in code, docs and conversation.
 | **Draft** | Browser-autosaved working copy, distinct from the saved project. |
 | **Export** | Static HTML/CSS/assets output. |
 | **Escape hatch** | The Advanced raw-CSS field for a node. |
+| **CSS Override** | A typed CSS declaration pinned by hand as an ordinary prop under the reserved `css:` prefix (`css:padding`), carried through breakpoints, history and serialization unchanged. |
+| **Blocked abstraction** | An inspector control disabled because a CSS Override pins a declaration it writes; badged `Blocked by css:<name>`. |

@@ -3524,3 +3524,107 @@ textarea:focus-visible,
   flex: 0 0 64px;
   width: 64px;
 }
+
+/* ------------------------------------------------------- CSS overrides */
+
+.css-overrides {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.css-override-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.css-override-name {
+  justify-self: start;
+  max-width: 100%;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+  color: var(--accent-strong);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.css-override-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.css-override-value input {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.css-override-value input[type='color'] {
+  flex: 0 0 30px;
+  width: 30px;
+  min-height: 26px;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.css-override-value input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.css-override-remove {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 8px;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.css-override-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.css-override-add select,
+.css-override-add input {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.css-override-add .button {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.field-badge.is-warning {
+  color: #e8b93e;
+}

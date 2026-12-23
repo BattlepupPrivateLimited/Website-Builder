@@ -149,6 +149,34 @@ value from the nearest enabled breakpoint with width <= B.width, falling back to
 Disabled breakpoints are skipped (overrides retained); removing a breakpoint drops its
 overrides — `pruneBreakpointOverrides` (ADR-0004).
 
+## CSS override props (reserved `css:` namespace)
+
+`css:<declaration>` is a reserved prop-name prefix (SPEC-0011, `CSS_OVERRIDE_PREFIX` in
+`src/core/css-overrides.ts`): the key is `css:` plus a canonical kebab-case CSS
+declaration name, and the value is a CSS declaration value as a plain string.
+
+```ts
+props: {
+  'padding': '8px',            // abstraction
+  'css:padding': '4px 12px',   // typed override wins
+  'css:--brand': '#7b6cf6',    // custom property, spelling kept
+}
+```
+
+- Values use the ordinary `PropertyValue` string slot, so they are carried in
+  `props` and `overrides[breakpointId]` exactly like any other string prop:
+  breakpoint resolution, undo history, serialization and asset-free export need no
+  special case. No schema change.
+- Names are canonicalised (`canonicalPropertyName`); `--*` custom properties keep
+  their case. Values are trimmed and must be non-empty without `;`, `{`, `}`.
+- Malformed entries (bad name or value) are kept in the document but ignored by
+  readers (`parseCssOverrides`), so a hand-edited file never crashes a load.
+- `resolveStyle` applies overrides after PropertyDef and consumed-anchor/transform
+  CSS, so they win on conflict; `custom-css` still applies last.
+
+Owned by SPEC-0011; the helper surface is in
+[INTERFACES](INTERFACES.md#css-overrides-srccorecss-overridests).
+
 ## Components
 
 ```ts

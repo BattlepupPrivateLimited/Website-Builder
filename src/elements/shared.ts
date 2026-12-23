@@ -680,6 +680,55 @@ export const universalProps: PropertyDef[] = [
   }),
 ];
 
+/**
+ * Low-level CSS knobs demoted to the Advanced fold at registration (the
+ * Godot-style control pivot, SPEC-0011): the inspector leads with the
+ * artist-facing abstractions, and anything narrower stays one fold away
+ * instead of filling the panel.
+ */
+export const LOW_LEVEL_PROPERTY_NAMES: ReadonlySet<string> = new Set([
+  'flex-wrap',
+  'align-content',
+  'row-gap',
+  'column-gap',
+  'clear',
+  'float',
+  'min-width',
+  'max-width',
+  'min-height',
+  'max-height',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'flex-shrink',
+  'flex-basis',
+  'order',
+  'grid-template-columns',
+  'grid-template-rows',
+  'grid-auto-flow',
+  'justify-items',
+  'grid-column',
+  'grid-row',
+  'grid-column-start',
+  'grid-column-end',
+  'grid-row-start',
+  'grid-row-end',
+  'grid-area',
+  'justify-self',
+  'overflow-x',
+  'overflow-y',
+  'pointer-events',
+  'tabindex',
+  'transform-origin',
+  'skew-x',
+  'skew-y',
+]);
+
 /** Property names consumed directly by `resolveStyle` (no own css slot). */
 export const STYLE_CONSUMED_PROPS: ReadonlySet<string> = new Set([
   'anchor',

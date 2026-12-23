@@ -85,6 +85,32 @@ and non-active canvas frames rendered inert/out of the tab order.
   control; a bound value shows token name + `var(--…)` chip instead of the raw widget
   (the picker is how you detach; detaching keeps the token's current value).
 
+## CSS Overrides (SPEC-0011)
+
+The inspector's explicit raw layer, below the property groups and above Advanced. Flat
+chrome only (1px borders, 2px radius, no shadows). Owned by
+[SPEC-0011](../specs/SPEC-0011-godot-control-layer.md).
+
+- **Group**: a collapsible `CSS Overrides` section using the shared `CollapsibleSection`
+  toggle (`aria-expanded`, persisted collapsed state). A muted hint explains that
+  overrides disable matching controls and apply last on canvas and in export. When
+  empty: "No overrides. The controls above are unblocked."
+- **Rows**: one row per `css:<declaration>` prop - declaration name (accent code, read-only)
+  + typed value editor + **Remove** (ghost, danger on hover, `aria-label`
+  `Remove css:<name>`). The editor follows `cssValueKind`: colour swatch for colour
+  declarations, number field for numbers, length field for lengths, keyword
+  select/datalist from `cssValueOptions`, plain text otherwise. The value is always
+  text-editable; no row relies on colour alone.
+- **Add**: a picker select listing `overridableDeclarations(def)` plus
+  `COMMON_OVERRIDE_PROPERTIES` (already-used declarations omitted), and a custom-name
+  text field accepting any valid declaration (including `--*`). Invalid or duplicate
+  names are refused inline with a `role=alert` message; Add is disabled while invalid.
+- **Blocked control badge**: a control disabled by an override keeps its label and shows
+  a muted `Blocked by css:<name>` badge plus a Clear action that removes the override.
+  The disabled field keeps its value visible (it is the effective value) but is inert.
+- **Scope**: rows read the active breakpoint scope, so the existing override badge and
+  Reset apply unchanged; removing at base deletes the prop.
+
 ## Project design tokens (editor patterns)
 
 - Bottom-drawer "Tokens" tab (SPEC-0007 S1–S3): list on the left, selected

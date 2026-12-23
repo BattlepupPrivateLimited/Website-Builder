@@ -22,7 +22,10 @@
   performance polish) merged 2026-12-22: 444 Vitest tests across 54 files,
   16 Playwright golden flows, `tsc` clean. M7.8/S7 bundle budget remains
   strict-green (initial JS 129.9 kB / 130 kB, CSS 8.0 / 8 kB, lazy 48.5 kB
-  across 17 files).
+  across 17 files). Shipped on `feat/godot-control-layer` (#146): the
+  Godot-style control-layer pivot - `src/core/css-overrides.ts` stores typed
+  CSS overrides as `css:`-prefixed props, blocks matching abstractions and is
+  wired into the inspector ([SPEC-0011](../specs/SPEC-0011-godot-control-layer.md)).
 
 ## Done
 
