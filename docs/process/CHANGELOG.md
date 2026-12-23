@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.10.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.9.0...website-builder-v1.10.0) (2026-12-23)
+
+
+### Features
+
+* **e2e:** rebuild the Activision hero as a carousel prefab ([#165](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/165)) ([43910e1](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/43910e1e798124173761eb68f49c42a8a3c4ce12))
+
+
+### Bug Fixes
+
+* **e2e:** bring the Activision recreation closer to the real design ([#166](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/166)) ([0ec693e](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/0ec693eec08d2a0c264d22579a4fe9b3c360b179))
+* **e2e:** select hierarchy rows by exact name ([#163](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/163)) ([0bf357c](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/0bf357c82e52752db5b5af99f66571ea285cd015))
+
 ## [1.9.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.8.0...website-builder-v1.9.0) (2026-12-23)
 
 
