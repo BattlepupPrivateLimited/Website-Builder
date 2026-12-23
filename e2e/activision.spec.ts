@@ -18,7 +18,7 @@ import { ACTIVISION_CONTENT, ACTIVISION_MEDIA, activisionAssetFiles } from './ac
  * banner and a multi-column footer.
  */
 
-test.describe.configure({ timeout: 480_000 });
+test.describe.configure({ timeout: 1_200_000 });
 test.use({ actionTimeout: 20_000 });
 
 const ARTIFACT_DIR = process.env.ACTIVISION_ARTIFACT_DIR;
@@ -66,7 +66,10 @@ const ENUM_VALUES: Record<string, string> = {
   'Space Between': 'space-between',
   Center: 'center',
   'Flex Start': 'flex-start',
+  'Flex End': 'flex-end',
   Stretch: 'stretch',
+  Relative: 'relative',
+  Hidden: 'hidden',
   Flex: 'flex',
   Grid: 'grid',
   'Extra Bold': '800',
@@ -102,12 +105,22 @@ async function setColor(field: Locator, value: string): Promise<void> {
 
 /** Inspector control for a property, tolerating the ", Inherited from …" badge in its name. */
 function inspectorField(page: Page, label: string): Locator {
-  return inspectorOf(page).getByLabel(new RegExp(`^${escapeRegExp(label)}(,|$)`));
+  // Some labels (Anchor) also name a surrounding group widget, so keep only
+  // real form controls.
+  return inspectorOf(page)
+    .getByLabel(new RegExp(`^${escapeRegExp(label)}(,|$)`))
+    .and(inspectorOf(page).locator('input, select, textarea'));
 }
 
 /** Set one inspector property on the selected node at the active scope. */
 async function setProp(page: Page, label: string, value: string, kind: PropKind = 'text'): Promise<void> {
-  const field = inspectorField(page, label);
+  let field = inspectorField(page, label);
+  // Low-level knobs (max-width, flex-basis, per-side spacing, …) live in the
+  // folded Advanced group; open it only when the field is not already shown.
+  if ((await field.count()) === 0) {
+    await openInspectorGroup(page, 'Advanced');
+    field = inspectorField(page, label);
+  }
   await field.scrollIntoViewIfNeeded();
   if (kind === 'enum') {
     const mapped = ENUM_VALUES[value];
@@ -308,13 +321,16 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
   await test.step('build the header: logo, primary nav and utility links', async () => {
     await addStyled(page, 'Body', 'Header', 'Site header', [
       ['Background', '#000000', 'color'],
-      ['Padding', '18px 32px'],
+      ['Padding', '20px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
+      ['Align Self', 'Center', 'enum'],
       ['Direction', 'Row', 'enum'],
       ['Justify', 'Space Between', 'enum'],
       ['Align', 'Center', 'enum'],
       ['Gap', '24px'],
-      ['Border Width', '0px 0px 1px 0px'],
-      ['Border Color', '#333333', 'color'],
+      ['Border Width', '1px'],
+      ['Border Color', '#1c1c1c', 'color'],
     ]);
 
     await addStyled(page, 'Site header', 'Stack', 'Header logo', [
@@ -386,12 +402,17 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
 
   await test.step('build the hero carousel from the Carousel preset', async () => {
     await addStyled(page, 'Body', 'Main', 'Page main', [
+      ['Display', 'Flex', 'enum'],
+      ['Direction', 'Column', 'enum'],
+      ['Align', 'Center', 'enum'],
       ['Padding', '0px'],
       ['Gap', '0px'],
     ]);
     await addStyled(page, 'Page main', 'Section', 'Hero band', [
       ['Background', '#000000', 'color'],
-      ['Padding', '96px 48px'],
+      ['Padding', '32px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '24px'],
       ['Align', 'Flex Start', 'enum'],
     ]);
@@ -417,10 +438,13 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     const slideProps: PropEntry[] = [
       ['Width', '100%'],
       ['Shrink', '0', 'number'],
-      ['Padding', '48px'],
-      ['Min Height', '360px'],
-      ['Gap', '16px'],
-      ['Justify', 'Center', 'enum'],
+      ['Padding', '56px'],
+      ['Min Height', '440px'],
+      ['Gap', '20px'],
+      ['Justify', 'Flex End', 'enum'],
+      ['Align', 'Flex Start', 'enum'],
+      ['Position', 'Relative', 'enum'],
+      ['Overflow', 'Hidden', 'enum'],
       ['Background', '#0d0d0d', 'color'],
       ['Corner Radius', '0px'],
     ];
@@ -429,34 +453,58 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Weight', 'Extra Bold', 'enum'],
       ['Line Height', '1.05em'],
       ['Text Color', '#ffffff', 'color'],
+      ['Max Width', '760px'],
       ['Margin', '0px'],
     ];
     const kickerProps = (text: string): PropEntry[] => [
       ['Text', text],
-      ['Font Size', '13px'],
+      ['Font Size', '12px'],
       ['Weight', 'Bold', 'enum'],
       ['Text Color', '#0768af', 'color'],
       ['Margin', '0px'],
     ];
     const taglineProps = (text: string): PropEntry[] => [
       ['Text', text],
-      ['Font Size', '20px'],
+      ['Font Size', '18px'],
       ['Text Color', '#b3b6b7', 'color'],
+      ['Max Width', '560px'],
       ['Margin', '0px'],
     ];
     const actionsProps: PropEntry[] = [
       ['Direction', 'Row', 'enum'],
       ['Align', 'Center', 'enum'],
-      ['Gap', '16px'],
+      ['Gap', '12px'],
       ['Padding', '0px'],
     ];
     const primaryCtaProps = (label: string): PropEntry[] => [
       ['Label', label],
       ['Background', '#0768af', 'color'],
       ['Text Color', '#ffffff', 'color'],
-      ['Padding', '14px 24px'],
-      ['Corner Radius', '4px'],
+      ['Padding', '12px'],
+      ['Corner Radius', '2px'],
       ['Weight', 'Semibold', 'enum'],
+    ];
+
+    // Licensed Activision photos as a dark background layer behind each
+    // slide's copy, anchored to the slide so the hero reads as key art.
+    const heroArtwork = [
+      'assets/gamescom-booth.jpg',
+      'assets/e3-booth.jpg',
+      'assets/activision-headquarters.jpg',
+      'assets/gamescom-booth.jpg',
+    ];
+    const artworkProps = (url: string): PropEntry[] => [
+      ['Image URL', url],
+      ['Description', ''],
+      ['Anchor', 'Stretch', 'enum'],
+      ['Offset X', '0px'],
+      ['Offset Y', '0px'],
+      ['Width', '100%'],
+      ['Height', '100%'],
+      ['Fit', 'Cover', 'enum'],
+      ['Stack Order (Z)', '-1', 'number'],
+      ['Opacity', '0.4', 'number'],
+      ['Corner Radius', '0px'],
     ];
 
     // Slides 1-3 come with the preset; rename their parts and fill real copy.
@@ -487,11 +535,12 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
           ['Border Width', '1px'],
           ['Border Color', '#ffffff', 'color'],
           ['Border Style', 'Solid', 'enum'],
-          ['Padding', '14px 24px'],
-          ['Corner Radius', '4px'],
+          ['Padding', '12px'],
+          ['Corner Radius', '2px'],
           ['Weight', 'Semibold', 'enum'],
         ]);
       }
+      await addStyled(page, name, 'Image', `${name} artwork`, artworkProps(heroArtwork[index]));
     }
 
     // The preset ships three slides; the fourth is a plain Stack appended to
@@ -508,12 +557,15 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     await addStyled(page, 'Hero slide 4', 'Paragraph', 'Hero slide 4 tagline', taglineProps(fourth.tagline));
     await addStyled(page, 'Hero slide 4', 'Stack', 'Hero slide 4 actions', actionsProps);
     await addStyled(page, 'Hero slide 4 actions', 'Button', 'Hero slide 4 CTA', primaryCtaProps(fourth.cta));
+    await addStyled(page, 'Hero slide 4', 'Image', 'Hero slide 4 artwork', artworkProps(heroArtwork[3]));
 
-    // Round arrow/dot controls; the dot text colour doubles as the active
-    // outline colour Preview draws around the current dot.
+    // Circular arrow buttons and thin dot indicators. The arrow button keeps
+    // its "Previous"/"Next" label as the accessible name (font size 0 hides the
+    // text visually) and shows a chevron image instead; the dot text colour
+    // doubles as the active outline colour Preview draws around the current dot.
     const roundControlProps: PropEntry[] = [
-      ['Width', '44px'],
-      ['Height', '44px'],
+      ['Width', '48px'],
+      ['Height', '48px'],
       ['Padding', '0px'],
       ['Corner Radius', '999px'],
       ['Background', '#111111', 'color'],
@@ -521,17 +573,33 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Border Width', '1px'],
       ['Border Color', '#333333', 'color'],
       ['Weight', 'Bold', 'enum'],
+      ['Font Size', '0px'],
+      ['Display', 'Flex', 'enum'],
+      ['Align', 'Center', 'enum'],
+      ['Justify', 'Center', 'enum'],
+      ['Gap', '0px'],
+    ];
+    const arrowProps = (url: string): PropEntry[] => [
+      ['Image URL', url],
+      ['Description', ''],
+      ['Width', '16px'],
+      ['Height', '16px'],
+      ['Fit', 'Contain', 'enum'],
+      ['Corner Radius', '0px'],
+      ['Background', '#111111', 'color'],
+      // The chevron is decoration: let clicks fall through to the button so
+      // its carousel action fires in Preview.
+      ['Pointer Events', 'None', 'enum'],
     ];
     const dotProps: PropEntry[] = [
-      ['Width', '36px'],
-      ['Height', '36px'],
+      ['Width', '10px'],
+      ['Height', '10px'],
       ['Padding', '0px'],
       ['Corner Radius', '999px'],
-      ['Background', '#111111', 'color'],
+      ['Background', '#3a3a3a', 'color'],
       ['Text Color', '#0768af', 'color'],
-      ['Border Width', '1px'],
-      ['Border Color', '#333333', 'color'],
-      ['Weight', 'Bold', 'enum'],
+      ['Border Width', '0px'],
+      ['Font Size', '0px'],
     ];
     await renameNode(page, 'Carousel Controls', 'Hero controls');
     await setProps(page, [
@@ -542,30 +610,36 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     ]);
     await renameNode(page, 'Carousel Previous', 'Hero previous');
     await setProps(page, roundControlProps);
+    await addStyled(page, 'Hero previous', 'Image', 'Hero previous arrow', arrowProps('assets/arrow-left.svg'));
     for (let dot = 1; dot <= 3; dot += 1) {
       await renameNode(page, `Carousel Dot ${dot}`, `Hero dot ${dot}`);
       await setProps(page, dotProps);
     }
     await renameNode(page, 'Carousel Next', 'Hero next');
     await setProps(page, roundControlProps);
+    await addStyled(page, 'Hero next', 'Image', 'Hero next arrow', arrowProps('assets/arrow-right.svg'));
   });
 
   await test.step('build the featured games grid as typographic cards', async () => {
     await addStyled(page, 'Page main', 'Section', 'Featured games', [
       ['Background', '#000000', 'color'],
-      ['Padding', '64px 48px'],
+      ['Padding', '64px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '24px'],
     ]);
     await addStyled(page, 'Featured games', 'Heading', 'Featured heading', [
       ['Text', ACTIVISION_CONTENT.sectionHeadings[0]],
-      ['Font Size', '36px'],
+      ['Font Size', '30px'],
       ['Weight', 'Extra Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
+      ['Line Height', '1.1'],
       ['Margin', '0px'],
+      ['Order', '-1', 'number'],
     ]);
     await addStyled(page, 'Featured games', 'Grid', 'Games grid', [
       ['Columns', '3', 'number'],
-      ['Gap', '24px'],
+      ['Gap', '20px'],
       ['Padding', '0px'],
     ]);
     for (const [index, game] of ACTIVISION_CONTENT.games.entries()) {
@@ -573,22 +647,28 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       await addStyled(page, 'Games grid', 'Article', card, [
         ['Background', '#111111', 'color'],
         ['Padding', '20px'],
-        ['Gap', '8px'],
-        ['Corner Radius', '8px'],
+        ['Gap', '10px'],
+        ['Corner Radius', '4px'],
         ['Border Width', '1px'],
         ['Border Color', '#222222', 'color'],
       ]);
+      await addStyled(page, card, 'Divider', `${card} accent`, [
+        ['Background', '#0768af', 'color'],
+        ['Height', '3px'],
+        ['Width', '48px'],
+        ['Margin', '0px'],
+      ]);
       await addStyled(page, card, 'Heading', `${card} title`, [
         ['Text', game.title],
-        ['Font Size', '20px'],
+        ['Font Size', '18px'],
         ['Weight', 'Bold', 'enum'],
         ['Text Color', '#ffffff', 'color'],
         ['Margin', '0px'],
       ]);
       await addStyled(page, card, 'Paragraph', `${card} genre`, [
         ['Text', game.genre],
-        ['Font Size', '13px'],
-        ['Text Color', '#b3b6b7', 'color'],
+        ['Font Size', '12px'],
+        ['Text Color', '#8a8f98', 'color'],
         ['Margin', '0px'],
       ]);
     }
@@ -598,21 +678,26 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Text Color', '#0768af', 'color'],
       ['Font Size', '15px'],
       ['Decoration', 'None', 'enum'],
+      ['Order', '1', 'number'],
     ]);
   });
 
   await test.step('build the Latest News & Articles list', async () => {
     await addStyled(page, 'Page main', 'Section', 'Latest news', [
       ['Background', '#000000', 'color'],
-      ['Padding', '64px 48px'],
+      ['Padding', '64px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '20px'],
     ]);
     await addStyled(page, 'Latest news', 'Heading', 'News heading', [
       ['Text', ACTIVISION_CONTENT.sectionHeadings[1]],
-      ['Font Size', '36px'],
+      ['Font Size', '30px'],
       ['Weight', 'Extra Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
+      ['Line Height', '1.1'],
       ['Margin', '0px'],
+      ['Order', '-1', 'number'],
     ]);
     await addStyled(page, 'Latest news', 'Link', 'All news link', [
       ['Label', 'All News'],
@@ -621,26 +706,26 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Font Size', '15px'],
       ['Decoration', 'None', 'enum'],
     ]);
-    await addStyled(page, 'Latest news', 'Stack', 'News list', [['Gap', '20px'], ['Padding', '0px']]);
+    await addStyled(page, 'Latest news', 'Stack', 'News list', [['Gap', '16px'], ['Padding', '0px']]);
     for (const [index, item] of ACTIVISION_CONTENT.news.entries()) {
       if (index > 0) {
         await addStyled(page, 'News list', 'Divider', `News divider ${index}`, [
-          ['Background', '#333333', 'color'],
+          ['Background', '#262626', 'color'],
           ['Height', '1px'],
           ['Margin', '0px'],
         ]);
       }
       const row = `News item ${index + 1}`;
-      await addStyled(page, 'News list', 'Stack', row, [['Gap', '6px'], ['Padding', '0px']]);
+      await addStyled(page, 'News list', 'Stack', row, [['Gap', '4px'], ['Padding', '0px']]);
       await addStyled(page, row, 'Paragraph', `${row} date`, [
         ['Text', item.date],
-        ['Font Size', '12px'],
-        ['Text Color', '#b3b6b7', 'color'],
+        ['Font Size', '11px'],
+        ['Text Color', '#8a8f98', 'color'],
         ['Margin', '0px'],
       ]);
       await addStyled(page, row, 'Heading', `${row} title`, [
         ['Text', item.title],
-        ['Font Size', '22px'],
+        ['Font Size', '20px'],
         ['Weight', 'Bold', 'enum'],
         ['Text Color', '#ffffff', 'color'],
         ['Margin', '0px'],
@@ -651,6 +736,7 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
         ['Text Color', '#0768af', 'color'],
         ['Font Size', '14px'],
         ['Decoration', 'None', 'enum'],
+        ['Order', '1', 'number'],
       ]);
     }
   });
@@ -658,19 +744,21 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
   await test.step('build the Support and Careers bands', async () => {
     await addStyled(page, 'Page main', 'Section', 'Support band', [
       ['Background', '#0d0d0d', 'color'],
-      ['Padding', '56px 48px'],
+      ['Padding', '64px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '12px'],
     ]);
     await addStyled(page, 'Support band', 'Heading', 'Support heading', [
       ['Text', ACTIVISION_CONTENT.sectionHeadings[2]],
-      ['Font Size', '32px'],
+      ['Font Size', '30px'],
       ['Weight', 'Extra Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
       ['Margin', '0px'],
     ]);
     await addStyled(page, 'Support band', 'Paragraph', 'Support text', [
       ['Text', 'Answers, server status and a support team one click away.'],
-      ['Font Size', '16px'],
+      ['Font Size', '15px'],
       ['Text Color', '#b3b6b7', 'color'],
       ['Margin', '0px'],
     ]);
@@ -678,25 +766,28 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Label', 'Visit Support'],
       ['Background', '#0768af', 'color'],
       ['Text Color', '#ffffff', 'color'],
-      ['Padding', '12px 20px'],
-      ['Corner Radius', '4px'],
+      ['Padding', '10px'],
+      ['Corner Radius', '2px'],
+      ['Align Self', 'Flex Start', 'enum'],
     ]);
 
     await addStyled(page, 'Page main', 'Section', 'Careers band', [
       ['Background', '#000000', 'color'],
-      ['Padding', '64px 48px'],
+      ['Padding', '64px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '12px'],
     ]);
     await addStyled(page, 'Careers band', 'Heading', 'Careers heading', [
       ['Text', ACTIVISION_CONTENT.sectionHeadings[3]],
-      ['Font Size', '36px'],
+      ['Font Size', '30px'],
       ['Weight', 'Extra Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
       ['Margin', '0px'],
     ]);
     await addStyled(page, 'Careers band', 'Paragraph', 'Careers text', [
       ['Text', 'Join the teams that design, build and ship the games.'],
-      ['Font Size', '16px'],
+      ['Font Size', '15px'],
       ['Text Color', '#b3b6b7', 'color'],
       ['Margin', '0px'],
     ]);
@@ -704,13 +795,14 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Label', 'Join Us'],
       ['Background', '#0768af', 'color'],
       ['Text Color', '#ffffff', 'color'],
-      ['Padding', '12px 20px'],
-      ['Corner Radius', '4px'],
+      ['Padding', '10px'],
+      ['Corner Radius', '2px'],
+      ['Align Self', 'Flex Start', 'enum'],
     ]);
     await addStyled(page, 'Careers band', 'Paragraph', 'Teams line', [
       ['Text', 'Our teams: Game Design · Art & Animation · Production · Engineering · QA'],
-      ['Font Size', '14px'],
-      ['Text Color', '#b3b6b7', 'color'],
+      ['Font Size', '13px'],
+      ['Text Color', '#8a8f98', 'color'],
       ['Margin', '0px'],
     ]);
   });
@@ -718,14 +810,17 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
   await test.step('build the multi-column footer', async () => {
     await addStyled(page, 'Body', 'Footer', 'Site footer', [
       ['Background', '#000000', 'color'],
-      ['Padding', '48px 32px'],
-      ['Border Width', '1px 0px 0px 0px'],
-      ['Border Color', '#333333', 'color'],
+      ['Padding', '40px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
+      ['Align Self', 'Center', 'enum'],
+      ['Border Width', '1px'],
+      ['Border Color', '#1c1c1c', 'color'],
       ['Gap', '24px'],
     ]);
     await addStyled(page, 'Site footer', 'Grid', 'Footer columns', [
       ['Columns', '3', 'number'],
-      ['Gap', '32px'],
+      ['Gap', '24px'],
       ['Padding', '0px'],
     ]);
     const columns: { name: string; heading: string; links: string[] }[] = [
@@ -734,20 +829,21 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       { name: 'Legal column', heading: 'LEGAL', links: ['Terms of Use', 'Privacy Policy', 'Online Safety'] },
     ];
     for (const column of columns) {
-      await addStyled(page, 'Footer columns', 'Stack', column.name, [['Gap', '8px'], ['Padding', '0px']]);
+      await addStyled(page, 'Footer columns', 'Stack', column.name, [['Gap', '6px'], ['Padding', '0px']]);
       await addStyled(page, column.name, 'Heading', `${column.name} heading`, [
         ['Text', column.heading],
-        ['Font Size', '14px'],
+        ['Font Size', '12px'],
         ['Weight', 'Bold', 'enum'],
         ['Text Color', '#ffffff', 'color'],
         ['Margin', '0px'],
+        ['Order', '-1', 'number'],
       ]);
       for (const link of column.links) {
         await addStyled(page, column.name, 'Link', `${column.name} ${link}`, [
           ['Label', link],
           ['Destination', '#'],
-          ['Text Color', '#b3b6b7', 'color'],
-          ['Font Size', '14px'],
+          ['Text Color', '#8a8f98', 'color'],
+          ['Font Size', '12px'],
           ['Decoration', 'None', 'enum'],
         ]);
       }
@@ -763,6 +859,7 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Weight', 'Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
       ['Margin', '0px'],
+      ['Order', '-1', 'number'],
     ]);
     for (const network of ['Facebook', 'Twitter', 'YouTube']) {
       await addStyled(page, 'Social row', 'Link', `Social ${network}`, [
@@ -794,17 +891,17 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       [
         ['Direction', 'Column', 'enum'],
         ['Gap', '12px'],
-        ['Padding', '16px 20px'],
+        ['Padding', '16px'],
       ],
       [
         ['Direction', 'Row', 'enum'],
         ['Gap', '24px'],
-        ['Padding', '18px 32px'],
+        ['Padding', '20px'],
       ],
     );
     await setResponsive(page, 'Primary nav', [['Gap', '8px']], [['Gap', '16px']]);
-    await setResponsive(page, 'Hero band', [['Padding', '32px 20px']], [['Padding', '96px 48px']]);
-    await setResponsive(page, 'Hero slide 1', [['Padding', '24px']], [['Padding', '48px']]);
+    await setResponsive(page, 'Hero band', [['Padding', '20px']], [['Padding', '32px']]);
+    await setResponsive(page, 'Hero slide 1', [['Padding', '24px']], [['Padding', '56px']]);
     await setResponsive(
       page,
       'Hero heading',
@@ -813,7 +910,7 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     );
     await setResponsive(page, 'Games grid', [['Columns', '1', 'number']], [['Columns', '3', 'number']]);
     await setResponsive(page, 'Footer columns', [['Columns', '1', 'number']], [['Columns', '3', 'number']]);
-    await setResponsive(page, 'Site footer', [['Padding', '32px 20px']], [['Padding', '48px 32px']]);
+    await setResponsive(page, 'Site footer', [['Padding', '24px']], [['Padding', '40px']]);
   });
 
   await test.step('promote the header and footer to site chrome', async () => {
@@ -839,15 +936,23 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
 
   await test.step('author the Games page', async () => {
     await openPage(page, 'Games');
-    await addStyled(page, 'Body', 'Main', 'Games main', [['Padding', '0px'], ['Gap', '0px']]);
+    await addStyled(page, 'Body', 'Main', 'Games main', [
+      ['Display', 'Flex', 'enum'],
+      ['Direction', 'Column', 'enum'],
+      ['Align', 'Center', 'enum'],
+      ['Padding', '0px'],
+      ['Gap', '0px'],
+    ]);
     await addStyled(page, 'Games main', 'Section', 'Games hero', [
       ['Background', '#000000', 'color'],
-      ['Padding', '64px 48px'],
+      ['Padding', '48px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '16px'],
     ]);
     await addStyled(page, 'Games hero', 'Heading', 'Games title', [
       ['Text', ACTIVISION_CONTENT.gamesHeading],
-      ['Font Size', '64px'],
+      ['Font Size', '48px'],
       ['Weight', 'Extra Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
       ['Margin', '0px'],
@@ -860,7 +965,9 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     ]);
     await addStyled(page, 'Games main', 'Section', 'Games list band', [
       ['Background', '#000000', 'color'],
-      ['Padding', '0px 48px 64px'],
+      ['Padding', '48px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '16px'],
     ]);
     await addStyled(page, 'Games list band', 'Grid', 'Games list', [
@@ -895,15 +1002,23 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
 
   await test.step('author the About page', async () => {
     await openPage(page, 'About');
-    await addStyled(page, 'Body', 'Main', 'About main', [['Padding', '0px'], ['Gap', '0px']]);
+    await addStyled(page, 'Body', 'Main', 'About main', [
+      ['Display', 'Flex', 'enum'],
+      ['Direction', 'Column', 'enum'],
+      ['Align', 'Center', 'enum'],
+      ['Padding', '0px'],
+      ['Gap', '0px'],
+    ]);
     await addStyled(page, 'About main', 'Section', 'About hero', [
       ['Background', '#000000', 'color'],
-      ['Padding', '64px 48px'],
+      ['Padding', '48px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '16px'],
     ]);
     await addStyled(page, 'About hero', 'Heading', 'About title', [
       ['Text', ACTIVISION_CONTENT.aboutHeading],
-      ['Font Size', '64px'],
+      ['Font Size', '48px'],
       ['Weight', 'Extra Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
       ['Margin', '0px'],
@@ -917,11 +1032,13 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     await addStyled(page, 'About main', 'Section', 'About story', [
       ['Background', '#0d0d0d', 'color'],
       ['Padding', '48px'],
+      ['Max Width', '1200px'],
+      ['Width', '100%'],
       ['Gap', '16px'],
     ]);
     await addStyled(page, 'About story', 'Heading', 'Story heading', [
       ['Text', 'OUR STORY'],
-      ['Font Size', '32px'],
+      ['Font Size', '30px'],
       ['Weight', 'Extra Bold', 'enum'],
       ['Text Color', '#ffffff', 'color'],
       ['Margin', '0px'],
