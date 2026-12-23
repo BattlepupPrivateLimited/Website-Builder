@@ -176,6 +176,68 @@ async function addStyled(
   if (props.length > 0) await setProps(page, props);
 }
 
+/** Rename the selected node through the inspector's Node name field. */
+async function renameNode(page: Page, from: string, to: string): Promise<void> {
+  await selectNode(page, from);
+  const field = page.getByLabel('Node name');
+  await field.fill(to);
+  await field.blur();
+  await expect(treeRow(page, to), `renamed hierarchy row "${to}"`).toHaveCount(1);
+}
+
+/** Expand a folded inspector group (Advanced holds low-level CSS controls). */
+async function openInspectorGroup(page: Page, title: string): Promise<void> {
+  const toggle = inspectorOf(page).getByRole('button', { name: title, exact: true });
+  if ((await toggle.count()) === 0) return;
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+}
+
+/** Move the selected node up among its siblings from the inspector. */
+async function moveNodeUp(page: Page, times = 1): Promise<void> {
+  for (let i = 0; i < times; i += 1) {
+    await page.getByRole('button', { name: 'Move node up' }).click();
+  }
+}
+
+const DESKTOP_FRAME = '.breakpoint-frame[aria-label="Desktop, 1280px"]';
+
+/** data-node-id of the node currently selected in the desktop canvas. */
+async function selectedNodeId(page: Page): Promise<string> {
+  const id = await page
+    .locator(`${DESKTOP_FRAME} .viewport-canvas .is-selected`)
+    .first()
+    .getAttribute('data-node-id');
+  expect(id, 'selected node should render a data-node-id').toBeTruthy();
+  return id as string;
+}
+
+/**
+ * Read the carousel's current position from its inline translateX: the slide
+ * index and that slide's heading. Inline transform is set synchronously by the
+ * carousel action, so this never races the 300ms CSS transition.
+ */
+async function carouselPosition(page: Page, trackId: string): Promise<{ index: number; heading: string }> {
+  return page.evaluate(
+    ({ frame, id }) => {
+      const track = document.querySelector(
+        `${frame} .viewport-canvas [data-node-id="${id}"]`,
+      ) as HTMLElement | null;
+      if (!track) return { index: -1, heading: '' };
+      const step =
+        track.children.length > 1
+          ? (track.children[1] as HTMLElement).offsetLeft - (track.children[0] as HTMLElement).offsetLeft
+          : track.clientWidth;
+      const match = /translateX\((-?[\d.]+)px\)/.exec(track.style.transform);
+      // `|| 0` normalises the negative zero translateX(0px) rounds to.
+      const index = match && step ? Math.round(-Number(match[1]) / step) || 0 : 0;
+      const slide = track.children[index] as HTMLElement | undefined;
+      const heading = slide?.querySelector('h1,h2,h3,h4,h5,h6')?.textContent?.trim() ?? '';
+      return { index, heading };
+    },
+    { frame: DESKTOP_FRAME, id: trackId },
+  );
+}
+
 async function createPage(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: '+ Page' }).click();
   await page.getByLabel('Page name').fill(name);
@@ -322,7 +384,7 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     }
   });
 
-  await test.step('build the hero band for the featured game', async () => {
+  await test.step('build the hero carousel from the Carousel preset', async () => {
     await addStyled(page, 'Body', 'Main', 'Page main', [
       ['Padding', '0px'],
       ['Gap', '0px'],
@@ -333,50 +395,159 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
       ['Gap', '24px'],
       ['Align', 'Flex Start', 'enum'],
     ]);
-    await addStyled(page, 'Hero band', 'Paragraph', 'Hero kicker', [
-      ['Text', ACTIVISION_CONTENT.heroKicker],
-      ['Font Size', '13px'],
-      ['Weight', 'Bold', 'enum'],
-      ['Text Color', '#0768af', 'color'],
-      ['Margin', '0px'],
+
+    // The Carousel preset is a plain node group: a hidden-overflow Slides
+    // track, one slide per featured game, prev/next buttons and indexed dots
+    // whose carousel actions target the track.
+    await addNode(page, 'Hero band', 'Carousel', 'Hero carousel');
+    await setProps(page, [
+      ['Width', '100%'],
+      ['Padding', '0px'],
+      ['Gap', '16px'],
     ]);
-    await addStyled(page, 'Hero band', 'Heading', 'Hero heading', [
-      ['Text', ACTIVISION_CONTENT.heroHeading],
+    await renameNode(page, 'Slides', 'Hero slides');
+    await setProps(page, [
+      ['Width', '100%'],
+      ['Gap', '0px'],
+      ['Padding', '0px'],
+      ['Background', '#0d0d0d', 'color'],
+      ['Align', 'Stretch', 'enum'],
+    ]);
+
+    const slideProps: PropEntry[] = [
+      ['Width', '100%'],
+      ['Shrink', '0', 'number'],
+      ['Padding', '48px'],
+      ['Min Height', '360px'],
+      ['Gap', '16px'],
+      ['Justify', 'Center', 'enum'],
+      ['Background', '#0d0d0d', 'color'],
+      ['Corner Radius', '0px'],
+    ];
+    const headingProps: PropEntry[] = [
       ['Font Size', ACTIVISION_CONTENT.heroFontSize],
       ['Weight', 'Extra Bold', 'enum'],
       ['Line Height', '1.05em'],
       ['Text Color', '#ffffff', 'color'],
       ['Margin', '0px'],
-    ]);
-    await addStyled(page, 'Hero band', 'Paragraph', 'Hero tagline', [
-      ['Text', ACTIVISION_CONTENT.heroTagline],
+    ];
+    const kickerProps = (text: string): PropEntry[] => [
+      ['Text', text],
+      ['Font Size', '13px'],
+      ['Weight', 'Bold', 'enum'],
+      ['Text Color', '#0768af', 'color'],
+      ['Margin', '0px'],
+    ];
+    const taglineProps = (text: string): PropEntry[] => [
+      ['Text', text],
       ['Font Size', '20px'],
       ['Text Color', '#b3b6b7', 'color'],
       ['Margin', '0px'],
-    ]);
-    await addStyled(page, 'Hero band', 'Stack', 'Hero actions', [
+    ];
+    const actionsProps: PropEntry[] = [
       ['Direction', 'Row', 'enum'],
+      ['Align', 'Center', 'enum'],
       ['Gap', '16px'],
       ['Padding', '0px'],
-    ]);
-    await addStyled(page, 'Hero actions', 'Button', 'Get now button', [
-      ['Label', 'Get Now'],
+    ];
+    const primaryCtaProps = (label: string): PropEntry[] => [
+      ['Label', label],
       ['Background', '#0768af', 'color'],
       ['Text Color', '#ffffff', 'color'],
       ['Padding', '14px 24px'],
       ['Corner Radius', '4px'],
       ['Weight', 'Semibold', 'enum'],
+    ];
+
+    // Slides 1-3 come with the preset; rename their parts and fill real copy.
+    for (const [index, presetName] of ['Slide one', 'Slide two', 'Slide three'].entries()) {
+      const slide = ACTIVISION_CONTENT.heroSlides[index];
+      const name = `Hero slide ${index + 1}`;
+      await renameNode(page, presetName, name);
+      await openInspectorGroup(page, 'Advanced');
+      await setProps(page, slideProps);
+
+      const headingName = index === 0 ? 'Hero heading' : `${name} heading`;
+      await renameNode(page, `${presetName} Heading`, headingName);
+      await setProps(page, [['Text', slide.title], ...headingProps]);
+
+      await renameNode(page, `${presetName} Text`, `${name} tagline`);
+      await setProps(page, taglineProps(slide.tagline));
+
+      // The preset slide has no kicker: add one and lift it above the heading.
+      await addStyled(page, name, 'Paragraph', `${name} kicker`, kickerProps(slide.kicker));
+      await moveNodeUp(page, 2);
+
+      await addStyled(page, name, 'Stack', `${name} actions`, actionsProps);
+      await addStyled(page, `${name} actions`, 'Button', `${name} CTA`, primaryCtaProps(slide.cta));
+      if (slide.secondaryCta) {
+        await addStyled(page, `${name} actions`, 'Button', `${name} secondary CTA`, [
+          ['Label', slide.secondaryCta],
+          ['Text Color', '#ffffff', 'color'],
+          ['Border Width', '1px'],
+          ['Border Color', '#ffffff', 'color'],
+          ['Border Style', 'Solid', 'enum'],
+          ['Padding', '14px 24px'],
+          ['Corner Radius', '4px'],
+          ['Weight', 'Semibold', 'enum'],
+        ]);
+      }
+    }
+
+    // The preset ships three slides; the fourth is a plain Stack appended to
+    // the same track, authored in reading order.
+    const fourth = ACTIVISION_CONTENT.heroSlides[3];
+    await addNode(page, 'Hero slides', 'Stack', 'Hero slide 4');
+    await openInspectorGroup(page, 'Advanced');
+    await setProps(page, slideProps);
+    await addStyled(page, 'Hero slide 4', 'Paragraph', 'Hero slide 4 kicker', kickerProps(fourth.kicker));
+    await addStyled(page, 'Hero slide 4', 'Heading', 'Hero slide 4 heading', [
+      ['Text', fourth.title],
+      ...headingProps,
     ]);
-    await addStyled(page, 'Hero actions', 'Button', 'Visit site button', [
-      ['Label', 'Visit Site'],
+    await addStyled(page, 'Hero slide 4', 'Paragraph', 'Hero slide 4 tagline', taglineProps(fourth.tagline));
+    await addStyled(page, 'Hero slide 4', 'Stack', 'Hero slide 4 actions', actionsProps);
+    await addStyled(page, 'Hero slide 4 actions', 'Button', 'Hero slide 4 CTA', primaryCtaProps(fourth.cta));
+
+    // Round arrow/dot controls; the dot text colour doubles as the active
+    // outline colour Preview draws around the current dot.
+    const roundControlProps: PropEntry[] = [
+      ['Width', '44px'],
+      ['Height', '44px'],
+      ['Padding', '0px'],
+      ['Corner Radius', '999px'],
+      ['Background', '#111111', 'color'],
       ['Text Color', '#ffffff', 'color'],
       ['Border Width', '1px'],
-      ['Border Color', '#ffffff', 'color'],
-      ['Border Style', 'Solid', 'enum'],
-      ['Padding', '14px 24px'],
-      ['Corner Radius', '4px'],
-      ['Weight', 'Semibold', 'enum'],
+      ['Border Color', '#333333', 'color'],
+      ['Weight', 'Bold', 'enum'],
+    ];
+    const dotProps: PropEntry[] = [
+      ['Width', '36px'],
+      ['Height', '36px'],
+      ['Padding', '0px'],
+      ['Corner Radius', '999px'],
+      ['Background', '#111111', 'color'],
+      ['Text Color', '#0768af', 'color'],
+      ['Border Width', '1px'],
+      ['Border Color', '#333333', 'color'],
+      ['Weight', 'Bold', 'enum'],
+    ];
+    await renameNode(page, 'Carousel Controls', 'Hero controls');
+    await setProps(page, [
+      ['Direction', 'Row', 'enum'],
+      ['Align', 'Center', 'enum'],
+      ['Gap', '8px'],
+      ['Padding', '0px'],
     ]);
+    await renameNode(page, 'Carousel Previous', 'Hero previous');
+    await setProps(page, roundControlProps);
+    for (let dot = 1; dot <= 3; dot += 1) {
+      await renameNode(page, `Carousel Dot ${dot}`, `Hero dot ${dot}`);
+      await setProps(page, dotProps);
+    }
+    await renameNode(page, 'Carousel Next', 'Hero next');
+    await setProps(page, roundControlProps);
   });
 
   await test.step('build the featured games grid as typographic cards', async () => {
@@ -633,6 +804,7 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     );
     await setResponsive(page, 'Primary nav', [['Gap', '8px']], [['Gap', '16px']]);
     await setResponsive(page, 'Hero band', [['Padding', '32px 20px']], [['Padding', '96px 48px']]);
+    await setResponsive(page, 'Hero slide 1', [['Padding', '24px']], [['Padding', '48px']]);
     await setResponsive(
       page,
       'Hero heading',
@@ -826,6 +998,57 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     await openPage(page, 'Home');
   });
 
+  await test.step('Preview mode drives the carousel: next, prev, dot and loop', async () => {
+    // Only the active breakpoint frame is interactive/accessible.
+    await page.locator(`${DESKTOP_FRAME} .breakpoint-frame-header`).click();
+    await expect(page.locator(`${DESKTOP_FRAME} .breakpoint-frame-header`)).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await selectNode(page, 'Hero slides');
+    const trackId = await selectedNodeId(page);
+    const canvas = canvasOf(page);
+    const previewToggle = page
+      .locator('.viewport-controls')
+      .getByRole('button', { name: 'Edit', exact: true });
+    await previewToggle.click();
+    await expect(
+      page.locator('.viewport-controls').getByRole('button', { name: 'Preview', exact: true }),
+    ).toHaveClass(/is-on/);
+
+    expect((await carouselPosition(page, trackId)).heading).toBe(ACTIVISION_CONTENT.heroSlides[0].title);
+
+    await canvas.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect.poll(async () => (await carouselPosition(page, trackId)).index).toBe(1);
+    expect((await carouselPosition(page, trackId)).heading).toBe(ACTIVISION_CONTENT.heroSlides[1].title);
+
+    const slide2Shot = artifact('activision-carousel-slide-2.png');
+    await canvas.screenshot({ path: slide2Shot });
+    await testInfo.attach('activision-carousel-slide-2', { path: slide2Shot, contentType: 'image/png' });
+
+    await canvas.getByRole('button', { name: 'Previous', exact: true }).click();
+    await expect.poll(async () => (await carouselPosition(page, trackId)).index).toBe(0);
+    expect((await carouselPosition(page, trackId)).heading).toBe(ACTIVISION_CONTENT.heroSlides[0].title);
+
+    await canvas.locator('[data-carousel-index="1"]').click();
+    await expect.poll(async () => (await carouselPosition(page, trackId)).index).toBe(1);
+    await expect(canvas.locator('[data-carousel-index="1"]')).toHaveAttribute('aria-current', 'true');
+    await expect(canvas.locator('[data-carousel-index="0"]')).not.toHaveAttribute('aria-current', 'true');
+
+    // Walk to the fourth slide, then wrap because the track is carousel-loop.
+    await canvas.getByRole('button', { name: 'Next', exact: true }).click();
+    await canvas.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect.poll(async () => (await carouselPosition(page, trackId)).index).toBe(3);
+    expect((await carouselPosition(page, trackId)).heading).toBe(ACTIVISION_CONTENT.heroSlides[3].title);
+    await canvas.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect.poll(async () => (await carouselPosition(page, trackId)).index).toBe(0);
+
+    await page.locator('.viewport-controls').getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(
+      page.locator('.viewport-controls').getByRole('button', { name: 'Edit', exact: true }),
+    ).toBeVisible();
+  });
+
   await test.step('Mobile breakpoint renders home and captures a screenshot', async () => {
     const mobileFrame = page.locator('.breakpoint-frame[aria-label="Mobile, 375px"]');
     const mobileCanvas = mobileFrame.locator('.viewport-canvas');
@@ -833,14 +1056,21 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     await mobileFrame.locator('.breakpoint-frame-header').click();
     await expect(mobileFrame.locator('.breakpoint-frame-header')).toHaveAttribute('aria-current', 'true');
 
-    // Measure before selecting a node: the editor's selection outline and
-    // resize handles are canvas chrome, not page content, and they extend a
-    // few pixels past a full-width selected element.
+    // Measure in Preview, not Edit: the editor deliberately opens authored
+    // overflow containers (like the carousel track) so their clipped children
+    // stay selectable, which would report the whole track's content as
+    // overflow. Preview keeps the real clipped layout. Also measure before
+    // selecting a node: the selection outline and resize handles are canvas
+    // chrome, not page content, and they extend a few pixels past a
+    // full-width selected element.
+    const viewportControls = page.locator('.viewport-controls');
+    await viewportControls.getByRole('button', { name: 'Edit', exact: true }).click();
     const overflowPx = await mobileCanvas.evaluate((el) => {
       const content = el.querySelector('.frame-content');
       return content ? Math.max(0, content.scrollWidth - el.clientWidth) : 0;
     });
     expect(overflowPx, 'Mobile home page must not overflow horizontally').toBeLessThanOrEqual(1);
+    await viewportControls.getByRole('button', { name: 'Preview', exact: true }).click();
 
     await exactText(mobileCanvas, ACTIVISION_CONTENT.heroHeading).click();
     await setBreakpoint(page, 'Mobile (375px)');
@@ -909,6 +1139,12 @@ test('activision.com homepage recreation: author in the UI, edit, undo and expor
     expect(home).toContain(ACTIVISION_CONTENT.heroHeadingEdited);
     for (const label of ACTIVISION_CONTENT.navLabels) expect.soft(home).toContain(label);
     expect.soft(home).toContain(ACTIVISION_CONTENT.footerLink);
+    for (const slide of ACTIVISION_CONTENT.heroSlides.slice(1)) {
+      expect.soft(home, `hero carousel should export slide "${slide.title}"`).toContain(slide.title);
+    }
+    const runtime = files['runtime.js'] ? decoder.decode(files['runtime.js']) : '';
+    expect.soft(runtime, 'carousel interactions should ship the runtime').toContain('carousel-next');
+    expect.soft(runtime, 'carousel dots should ship go-to actions').toContain('carousel-go-to');
     expect.soft(decoder.decode(files['games/index.html'])).toContain(ACTIVISION_CONTENT.gamesHeading);
     expect.soft(decoder.decode(files['about/index.html'])).toContain(ACTIVISION_CONTENT.aboutHeading);
     expect.soft(files['assets/activision-logo.svg'], 'logo asset should ship with the site').toBeTruthy();

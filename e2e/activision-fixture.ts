@@ -22,6 +22,37 @@ export const ACTIVISION_CONTENT = {
   heroFontSizeEdited: '72px',
   heroKicker: 'FEATURED',
   heroTagline: 'First-person action, a new campaign and multiplayer for every platform.',
+  /** Featured lineup shown in the hero carousel, one slide each. */
+  heroSlides: [
+    {
+      kicker: 'FEATURED',
+      title: 'CALL OF DUTY: MODERN WARFARE 4',
+      tagline: 'First-person action, a new campaign and multiplayer for every platform.',
+      cta: 'Get Now',
+      secondaryCta: 'Visit Site',
+    },
+    {
+      kicker: 'NEW RELEASE',
+      title: 'SPYRO: A REALM BEYOND',
+      tagline: 'A familiar purple dragon, a brand-new realm and a platforming adventure for all ages.',
+      cta: 'Play Now',
+      secondaryCta: null,
+    },
+    {
+      kicker: 'REMASTERED',
+      title: "TONY HAWK'S PRO SKATER 3 + 4",
+      tagline: 'Two classic skate games rebuilt with new parks and the whole roster back on the board.',
+      cta: 'Pre-Order',
+      secondaryCta: null,
+    },
+    {
+      kicker: 'PLAY FREE',
+      title: 'CRASH TEAM RUMBLE',
+      tagline: 'Team multiplayer mayhem: grab the wumpa, hold the zone and rumble online.',
+      cta: 'Play Free',
+      secondaryCta: null,
+    },
+  ],
   navLabels: ['Games', 'About', 'Careers', 'Support'],
   utilityLabels: ['Login', 'Sign Up'],
   sectionHeadings: ['FEATURED GAMES', 'LATEST NEWS & ARTICLES', "WE'RE HERE TO HELP", 'HAVE FUN. MAKE GAMES.'],
