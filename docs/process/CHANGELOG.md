@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.9.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.8.0...website-builder-v1.9.0) (2026-12-23)
+
+
+### Features
+
+* **components:** deep component exposing ([#154](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/154)) ([#160](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/160)) ([0f3ac21](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/0f3ac21875ee3d6d544a780f117cd929d0b38391))
+* **editor:** custom-code snippets with a security ADR ([#155](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/155)) ([#161](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/161)) ([80d6a51](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/80d6a51582195bfd8663cf505ac09d0e62ef3036))
+* **elements:** rich text as nested inline nodes (SPEC-0006 R19) ([#158](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/158)) ([5c26f52](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/5c26f526673edd6fb69f8ed99be10e74395e2f72))
+
 ## [1.8.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.7.1...website-builder-v1.8.0) (2026-12-23)
 
 
