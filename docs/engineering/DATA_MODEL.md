@@ -135,6 +135,14 @@ Nesting is structurally free except hard parent rules on defs
 (`allowedParentTypes`: li, table parts, option, figcaption) enforced in
 core tree ops; pre-existing violations load with warnings (grandfathered).
 
+M7 custom-code snippets (SPEC-0006 R22, ADR-0007): the `html-snippet` element
+stores `html` (a content prop with `PropertyHint.RichHtml`) and `snippet-css`
+(consumed by `resolveStyle`). Both are sanitized in `src/core/snippets.ts`
+before canvas or export sees them: allowlisted tags/attributes, script-like
+elements dropped with contents, no event handlers, no unsafe URL schemes or
+CSS resource loads. No schema change - it is an ordinary node with string
+props.
+
 M7 deep component exposing (SPEC-0006 R21): `ComponentDef.exposedProps` entries
 are either a root PropertyDef name (legacy flat key), a scoped key
 (`state:hover:color`, `pseudo:before:content`, `actions`), or a deep id path

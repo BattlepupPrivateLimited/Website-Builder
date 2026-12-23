@@ -1,5 +1,6 @@
 import { canonicalPropertyName, cssOverrideDeclarations } from '../core/css-overrides';
 import { CUSTOM_CSS_PROPERTY } from '../core/properties';
+import { sanitizeSnippetCss } from '../core/snippets';
 import { resolveNodeDef } from '../core/registry';
 import { isMaskShape, shapeMaskDataUri, shapePointsAttribute } from '../core/shapes';
 import { formatPropertyValue, isTokenRef } from '../core/tokens';
@@ -44,6 +45,19 @@ export function resolveStyle(
     if (raw === undefined || raw === null || raw === '') continue;
     const value = formatValue(property, raw);
     if (value !== '') style[canonicalPropertyName(property.css)] = value;
+  }
+
+  // Custom-code snippet CSS (SPEC-0006 R22, ADR-0007): a sanitized
+  // declaration list merged into the wrapper style, shared by canvas/export.
+  const snippetCss = props['snippet-css'];
+  if (typeof snippetCss === 'string' && snippetCss.trim() !== '') {
+    for (const declaration of sanitizeSnippetCss(snippetCss).css.split('; ')) {
+      const colon = declaration.indexOf(':');
+      if (colon === -1) continue;
+      const name = declaration.slice(0, colon).trim();
+      const value = declaration.slice(colon + 1).trim();
+      if (name && value) style[canonicalPropertyName(name)] = value;
+    }
   }
 
   // Positioning anchors (Req 23): a set anchor overrides the inset edges

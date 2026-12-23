@@ -11,7 +11,7 @@ registerBuiltinNodes();
 describe('built-in element library', () => {
   it('registers unique types with labels, categories and tags', () => {
     const defs = allNodeDefs();
-    expect(defs.length).toBe(119); // 110 + SVG canvas + 8 shapes (svg-rect/circle/ellipse/line/polyline/polygon/path + star)
+    expect(defs.length).toBe(120); // 110 + SVG canvas + 8 shapes (svg-rect/circle/ellipse/line/polyline/polygon/path + star) + html-snippet
     expect(new Set(defs.map((def) => def.type)).size).toBe(defs.length);
     for (const def of defs) {
       expect(def.label, def.type).not.toBe('');
@@ -27,6 +27,8 @@ describe('built-in element library', () => {
       for (const property of def.properties) {
         // custom-css is consumed directly by resolveStyle, so it maps to none of these.
         if (property.name === CUSTOM_CSS_PROPERTY) continue;
+        // snippet-css is a sanitized declaration list merged by resolveStyle (ADR-0007).
+        if (property.name === 'snippet-css') continue;
         // Anchor/transform component props are composed by resolveStyle (M6).
         if (
           [

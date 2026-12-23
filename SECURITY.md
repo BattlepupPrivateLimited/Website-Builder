@@ -19,6 +19,11 @@ Assets and risks:
   access, never write outside it, always act on a user gesture.
 - **Exported HTML** is static by design. Do not execute project-provided scripts; the raw CSS
   escape hatch is styles-only.
+- **HTML snippets** (`html-snippet`, ADR-0007) are untrusted input even from the author:
+  `src/core/snippets.ts` rebuilds markup from a tag/attribute allowlist, drops script-like
+  elements with their contents, strips event handlers, rejects unsafe URL schemes and CSS
+  resource loads, and both canvas and export render only its output. Any allowlist change is
+  security-relevant.
 - **Service worker** caches the app shell, not project data.
 - **Dependencies** are supply-chain surface. Lockfile committed; review new packages; run
   `npm audit --omit=dev` before releases.

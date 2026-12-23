@@ -29,6 +29,11 @@ export enum PropertyHint {
   PageLink = 'page-link',
   /** Node-reference picker (options supplied as HTML ids by the inspector). */
   NodeRef = 'node-ref',
+  /**
+   * Content is HTML: renderers emit it after sanitizing with the shared
+   * snippet sanitizer instead of escaping it (SPEC-0006 R22, ADR-0007).
+   */
+  RichHtml = 'rich-html',
 }
 
 /** Godot-style usage flags. Combine with bitwise OR. */

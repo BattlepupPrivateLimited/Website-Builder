@@ -191,6 +191,9 @@ Godot-parity track:
     code fields rendered verbatim at export, behind an explicit Advanced
     warning; never executed in the edit canvas. Requires its own security ADR
     *before* any field exists - nothing in M7.0-M7.10 depends on it.
+    *Shipped as ADR-0007:* snippets are sanitized (allowlisted HTML, no
+    scripts/handlers/unsafe URLs, CSS declaration list only), not verbatim;
+    page-level head/body-end fields remain out of scope.
 
 ## Interface
 

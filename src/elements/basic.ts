@@ -1108,6 +1108,41 @@ const coreNodeDefs: NodeDef[] = [
     ],
     defaults: { name: '::after', props: { content: '' } },
   },
+  // --- Escape hatch (SPEC-0006 R22, ADR-0007) --------------------------------
+  {
+    // Sanitized custom markup: the documented exception to "use the element
+    // library". Canvas and export render the same sanitized HTML; scripts,
+    // event handlers, embeds and javascript: URLs never survive.
+    type: 'html-snippet',
+    label: 'HTML Snippet',
+    category: 'Advanced',
+    tag: 'div',
+    description: 'Allowlisted HTML plus a CSS declaration list, for what the element library cannot express.',
+    allowChildren: false,
+    properties: [
+      exportedProp({
+        name: 'html',
+        label: 'HTML (escape hatch)',
+        type: 'text',
+        default: '<p>Custom <strong>HTML</strong>.</p>',
+        hint: PropertyHint.RichHtml,
+        group: 'Content',
+        content: true,
+        tooltip:
+          'Allowlisted HTML only. Scripts, iframes, images, event handlers and javascript: URLs are removed before rendering.',
+      }),
+      exportedProp({
+        name: 'snippet-css',
+        label: 'CSS declarations',
+        type: 'text',
+        default: '',
+        hint: PropertyHint.Multiline,
+        group: 'Appearance',
+        tooltip: 'Declaration list applied to this wrapper, e.g. "color: red; padding: 4px". url(), @import and expressions are stripped.',
+      }),
+    ],
+    defaults: { name: 'HTML Snippet' },
+  },
   // --- Components (SPEC-0002) ------------------------------------------------
   {
     // Placeholder inside a component definition: instances supply content
