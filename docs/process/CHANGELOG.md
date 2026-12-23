@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.8.0](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.7.1...website-builder-v1.8.0) (2026-12-23)
+
+
+### Features
+
+* **inspector:** Godot-style control layer with typed CSS overrides ([#147](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/147)) ([dd567fc](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/dd567fc50b74caedf9a58a6e2dd0468b8798e4e1)), closes [#146](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/146)
+* **inspector:** search properties and give text blocks appearance controls ([#144](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/144)) ([c941f15](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/c941f151a94e2e05712b16e47b55d352c6395d87))
+
+
+### Bug Fixes
+
+* **e2e:** make the Activision recreation responsive ([#157](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/157)) ([221ef80](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/221ef80f5a5dc57423c8feb4901d101fba6573da))
+* **hierarchy:** focus the clicked tree row ([#149](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/149)) ([#152](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/152)) ([b034678](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/b03467826a2948b43a7834ff2059192666b0b970))
+* **inspector:** pin content properties to the base scope ([#148](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/148)) ([#151](https://github.com/BattlepupPrivateLimited/Website-Builder/issues/151)) ([865a7f3](https://github.com/BattlepupPrivateLimited/Website-Builder/commit/865a7f3d2d36fe1eb138ac2f4ef3b20397d958c2))
+
 ## [1.7.1](https://github.com/BattlepupPrivateLimited/Website-Builder/compare/website-builder-v1.7.0...website-builder-v1.7.1) (2026-12-22)
 
 

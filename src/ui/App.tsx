@@ -51,7 +51,7 @@ import { getCollection } from '../core/collections';
 // Project bundle <-> file-tree IO loads on demand (save/open/load).
 import type { ProjectBundle } from '../core/projectFiles';
 import { presentManifestAssetPaths, snapshotKey } from '../core/snapshot-key';
-import { resolveNodeDef } from '../core/registry';
+import { isInlineNodeType, resolveNodeDef } from '../core/registry';
 import { parseDocument } from '../core/serialize';
 import {
   addPage,
@@ -3066,6 +3066,38 @@ export function App() {
                 setNodeStateProp(selectedNode.id, state, property, value)
               }
               onActionsChange={(actions) => setNodeActions(selectedNode.id, actions)}
+              onWrapInline={(type) =>
+                editNode(
+                  selectedNode.id,
+                  (n) => {
+                    const text = typeof n.props.text === 'string' ? n.props.text : '';
+                    if (!text) return n;
+                    const base = createNode(type);
+                    const run = { ...base, props: { ...base.props, text } };
+                    return { ...n, props: { ...n.props, text: '' }, children: [...n.children, run] };
+                  },
+                  `${selectedNode.id}:inline:${type}:${Date.now()}`,
+                )
+              }
+              onUnwrapInline={() =>
+                editNode(
+                  selectedNode.id,
+                  (n) => {
+                    const runs = n.children.filter((child) => isInlineNodeType(child.type));
+                    if (runs.length === 0) return n;
+                    const text = [
+                      typeof n.props.text === 'string' ? n.props.text : '',
+                      ...runs.map((run) => (typeof run.props.text === 'string' ? run.props.text : '')),
+                    ].join('');
+                    return {
+                      ...n,
+                      props: { ...n.props, text },
+                      children: n.children.filter((child) => !isInlineNodeType(child.type)),
+                    };
+                  },
+                  `${selectedNode.id}:inline:unwrap:${Date.now()}`,
+                )
+              }
               pageNodes={pageNodeOptions}
               pages={project.pages
                 .filter((entry) => snapshot.pages[entry.id]?.kind !== 'print')

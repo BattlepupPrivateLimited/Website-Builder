@@ -331,6 +331,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'a',
     description: 'Navigates to another page or section.',
     allowChildren: true,
+    inline: true,
     properties: [
       textContentProp('Label', 'Learn more'),
       exportedProp({
@@ -443,6 +444,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'span',
     description: 'A run of inline text you can style separately.',
     allowChildren: true,
+    inline: true,
     properties: [textContentProp('Text', 'Inline text'), ...textProps],
   },
   {
@@ -452,6 +454,7 @@ const coreNodeDefs: NodeDef[] = [
     tag: 'code',
     description: 'A short fragment of computer code.',
     allowChildren: true,
+    inline: true,
     properties: [textContentProp('Text', 'code'), ...textProps],
     defaults: { props: { 'font-size': '0.9em' } },
   },
@@ -1160,6 +1163,7 @@ function inlineTextDef(type: string, label: string, tag: string, description: st
     tag,
     description,
     allowChildren: true,
+    inline: true,
     properties: [textContentProp('Text', label), ...textProps],
   };
 }

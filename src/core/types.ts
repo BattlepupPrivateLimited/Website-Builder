@@ -90,6 +90,12 @@ export interface NodeDef {
   baseStyle?: Record<string, string>;
   /** Whether the node can contain children. Defaults to true. */
   allowChildren?: boolean;
+  /**
+   * Phrasing (inline) element (SPEC-0006 R19): inline children of a text
+   * container render inside its content flow, in order, instead of as block
+   * siblings. Defaults to false. See `isInlineNodeType` in `registry.ts`.
+   */
+  inline?: boolean;
   /** Defaults for newly created nodes. */
   defaults?: { name?: string; props?: Record<string, PropertyValue> };
   /**

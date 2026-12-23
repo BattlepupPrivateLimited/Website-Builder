@@ -12,6 +12,7 @@ Deep modules: a lot of behaviour behind a small interface. These are the seams.
 registerNode(def: NodeDef): void
 getNodeDef(type: string): NodeDef | undefined
 resolveNodeDef(type: string): NodeDef   // generic fallback for unknown types
+isInlineNodeType(type: string): boolean // phrasing def (NodeDef.inline), SPEC-0006 R19
 allNodeDefs(): NodeDef[]
 nodeDefsByCategory(): { category: string; defs: NodeDef[] }[]
 ```

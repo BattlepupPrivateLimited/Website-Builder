@@ -508,3 +508,42 @@ describe('form presets + publish warnings (SPEC-0006 M7.7)', () => {
     expect(warnings.some((w) => w.includes('2 <main> elements'))).toBe(true);
   });
 });
+
+describe('rich text inline runs (SPEC-0006 R19)', () => {
+  it('renders parent text then phrasing runs once, in order, inside the text container', () => {
+    const { project, pages, assets } = sampleProject();
+    const para = createNode('paragraph');
+    const strong = { ...createNode('strong'), props: { ...createNode('strong').props, text: 'bold' } };
+    const em = { ...createNode('em'), props: { ...createNode('em').props, text: 'italic' } };
+    para.children = [{ ...strong, children: [em] }];
+    para.props = { ...para.props, text: 'Lead ' };
+    pages.home.root.children = [para];
+
+    const { files } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+
+    expect(home).toContain('<p ');
+    // Mixed content: parent text and each run appear exactly once, in order.
+    expect(home.match(/Lead /g)).toHaveLength(1);
+    expect(home.match(/bold/g)).toHaveLength(1);
+    expect(home.match(/italic/g)).toHaveLength(1);
+    expect(home.indexOf('Lead ')).toBeLessThan(home.indexOf('bold'));
+    expect(home.indexOf('bold')).toBeLessThan(home.indexOf('italic'));
+    // Inline, not block: no newline+indent between the runs.
+    expect(home).toContain('Lead <strong');
+    expect(home).toContain('<em ');
+  });
+
+  it('leaves a plain text paragraph byte-identical (no inline wrapper)', () => {
+    const { project, pages, assets } = sampleProject();
+    const para = createNode('paragraph');
+    para.props = { ...para.props, text: 'Just words' };
+    pages.home.root.children = [para];
+
+    const { files } = exportSite(project, pages, assets);
+    const home = files['index.html'] as string;
+    // Same block layout as before inline runs existed: text on its own line.
+    expect(home).toMatch(/<p [^>]*>\r?\n\s+Just words\r?\n\s+<\/p>/);
+    expect(home).not.toContain('<strong');
+  });
+});
